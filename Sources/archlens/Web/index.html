@@ -300,7 +300,29 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .state .meter { width: 280px; }
 .state .code { padding: 12px 20px; border-radius: 14px; background: var(--card); }
 
-@media (max-width: 1100px) { .triage { grid-template-columns: minmax(0, 1fr); } }
+.seen { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
+.seen > aside { position: sticky; top: 20px; }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px; }
+.ways h3 { margin-bottom: 14px; }
+.way { position: relative; display: grid; gap: 14px; }
+.way .way { margin: 14px 0 0 22px; padding-left: 26px; }
+.way .way > li::before { content: ""; position: absolute; left: -26px; top: -14px; width: 18px; height: 50px; border: solid var(--wire); border-width: 0 0 1.75px 1.75px; border-radius: 0 0 0 10px; }
+.way .way > li::after { content: ""; position: absolute; left: -15px; top: 31.5px; width: 7px; height: 7px; border: solid var(--wire); border-width: 1.75px 1.75px 0 0; rotate: 45deg; }
+.way .way > li:not(:last-child) > .stem { position: absolute; left: -26px; top: 0; bottom: -14px; border-left: 1.75px solid var(--wire); }
+.way li { position: relative; }
+.stop { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 8px 12px 8px 8px; border-radius: 16px; background: var(--well); transition: background-color .2s var(--ease); }
+.stop:hover { background: var(--fill); }
+.stop[aria-current] { box-shadow: 0 0 0 2.5px var(--blue); }
+.stop b { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.stop .sym { width: 40px; height: 56px; border-radius: 8px; }
+.stop .thumb { width: 40px; height: 56px; border-radius: 8px; }
+:root[data-theme=dark] .stop .sym img { filter: invert(1); }
+.stamp { position: absolute; right: -6px; top: -8px; padding: 0 9px; border-radius: 10px; background: var(--orange); color: #1d1d1f; font-size: 12px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
+.stamp:hover { text-decoration: underline; }
+.hops { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; align-items: baseline; }
+.hops > span:nth-child(even) { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.changed { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: color-mix(in srgb, var(--orange) 18%, transparent); }
+@media (max-width: 1100px) { .triage, .seen { grid-template-columns: minmax(0, 1fr); } .seen > aside { position: static; } }
 @media (max-width: 760px) {
   #ready { left: 50%; }
   body { height: auto; display: block; }
@@ -1054,26 +1076,55 @@ const HOW = { WindowGroup: "opens first", MenuBarExtra: "menu bar", Window: "win
   UIHostingController: "shows", sheet: "pop-up", fullScreenCover: "full screen", popover: "small pop-up", Tab: "tab", inside: "part of it" }
 const SCENES = ["WindowGroup", "MenuBarExtra", "Window", "Settings"]
 const ways = () => D.graph.edges.filter(edge => edge.kind === "navigates")
-/** The screens of one app and how they open, at most 7. Null when no way between them was found. */
-function screenMap(app, picked) {
+/** How the screens of one app open each other: `roots`, and `kids(id)` with `{ id, way }`. Null when no way between them was found. */
+function screenWays(app) {
   const own = ways().filter(edge => moduleOf(nodes.get(edge.from))?.id === app.id), from = group(own, edge => edge.from)
   if (!own.length) return null
-  const scenes = own.filter(edge => SCENES.includes(edge.detail)).sort((a, b) => SCENES.indexOf(a.detail) - SCENES.indexOf(b.detail)), start = scenes[0]?.to
-  // A screen can hold another one that opens things: `ContentView` has the grid, the grid has the pop-ups.
+  const scenes = own.filter(edge => SCENES.includes(edge.detail)).sort((a, b) => SCENES.indexOf(a.detail) - SCENES.indexOf(b.detail))
   const inside = group(D.graph.edges.filter(edge => ["calls", "references"].includes(edge.kind) && nodes.get(edge.to)?.kind === "screen" && from.has(edge.to) && D.ownerOf(nodes.get(edge.from)).id !== edge.to)
-    .map(edge => ({ id: edge.to, label: HOW.inside, owner: D.ownerOf(nodes.get(edge.from)).id })), each => each.owner)
-  const kids = id => [...(from.get(id) ?? []).map(edge => ({ id: edge.to, label: HOW[edge.detail] ?? "opens" })), ...inside.get(id) ?? []]
-  const reached = new Set(), reach = id => { if (!reached.has(id)) { reached.add(id); kids(id).forEach(kid => reach(kid.id)) } }
-  const roots = [...new Set(scenes.map(edge => edge.from))]
-  roots.forEach(reach)
-  // Parts that open something, but nothing was found that shows them.
-  for (const id of from.keys()) if (!reached.has(id)) { roots.push(id); reach(id) }
-  const isStart = id => !nodes.get(id) || nodes.get(id).kind !== "screen"
-  const map = tree(roots.map(id => ({ id })), kids, id => isStart(id) ? [120, 44] : [198, 84], 106, 8, (id, { x, y, w, h }) => isStart(id)
-    ? el("div", { className: "node", style: at(x, y, w, h) + ";background:none;box-shadow:inset 0 0 0 1px var(--line);text-align:center" }, el("b", { textContent: "App starts" }))
-    : el("button", { className: "node part" + (id === start ? " blue" : "") + (id === picked ? " on" : ""), style: at(x, y, w, h), data: { "aria-current": id === picked ? "true" : null, "data-tip": `${plainName(id)}: ${purposeOf(id)}` },
-      onclick: () => { ui.keep = true; go("screens", id) } }, el("b", { textContent: plainName(id) }), el("p", { textContent: purposeOf(id) })))
-  return map
+    .map(edge => ({ id: edge.to, way: "inside", owner: D.ownerOf(nodes.get(edge.from)).id })), each => each.owner)
+  const all = id => [...(from.get(id) ?? []).map(edge => ({ id: edge.to, way: edge.detail })), ...inside.get(id) ?? []]
+  // Nearest first: a screen is drawn once, where a person meets it first.
+  const kids = new Map(), roots = [...new Map(scenes.map(edge => [edge.to, { id: edge.to, way: edge.detail }])).values()], seen = new Set(roots.map(root => root.id))
+  const spread = level => { while (level.length) { const { id } = level.shift(), own = all(id).filter(kid => !seen.has(kid.id) && seen.add(kid.id)); kids.set(id, own); level.push(...own) } }
+  spread([...roots])
+  // Nothing was found that shows these: what other code opens, such as an app delegate, then the screens that open something.
+  const start = (id, way) => { if (!seen.has(id)) { seen.add(id); roots.push({ id, way }); spread([{ id }]) } }, isScreen = id => nodes.get(id)?.kind === "screen", opened = new Set(own.map(edge => edge.to))
+  for (const edge of own) if (!isScreen(edge.from)) start(edge.to, edge.detail)
+  for (const id of [...from.keys()].filter(isScreen).sort((a, b) => opened.has(a) - opened.has(b))) start(id)
+  return { app, roots, kids: id => kids.get(id) ?? [], ids: [...seen] }
+}
+const thumb = id => showsShots() && D.pictures.pictures[id] ? el("img", { className: "thumb", src: `/screen.png?name=${encodeURIComponent(D.pictures.pictures[id].file)}`, alt: "", loading: "lazy" }) : null
+/** A screen that the compared code changed itself. */
+const touched = id => D.screens.find(screen => screen.id === id && screen.changes)
+function wayList(map, list, picked, isTop) {
+  return el("ul", { className: "way" }, list.map(({ id, way }) => el("li", {}, el("i", { className: "stem" }),
+    el("div", { style: "position:relative" }, el("button", { className: "stop", data: { "aria-current": id === picked ? "true" : null }, onclick: () => { ui.keep = true; go("screens", id) } },
+      thumb(id) ?? symbol({ icon: isTop && id === map.roots[0].id ? "house" : WAYS[way] ?? "rectangle" }), el("span", {}, el("b", { textContent: plainName(id) }), el("small", { textContent: sentence(HOW[way] ?? "opens") }))),
+      touched(id) ? el("button", { className: "stamp", textContent: "Changed", title: "See what changed", onclick: () => go("changes") }) : null),
+    map.kids(id).length ? wayList(map, map.kids(id), picked) : null)))
+}
+/** Everything about one screen, next to the map. */
+function screenPanel(id) {
+  const node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node), hop = id => el("button", { className: "link", textContent: plainName(id), onclick: () => { ui.keep = true; go("screens", id) } })
+  const isView = id => nodes.get(id)?.kind === "screen"
+  const uses = D.graph.edges.filter(edge => ["calls", "references"].includes(edge.kind) && nodes.has(edge.from) && isView(edge.to)).map(edge => ({ from: D.ownerOf(nodes.get(edge.from)).id, to: edge.to })).filter(edge => edge.from !== edge.to)
+  const fromIds = [...new Set([...ways().filter(edge => edge.to === id).map(edge => edge.from), ...uses.filter(edge => edge.to === id && isView(edge.from)).map(edge => edge.from)])]
+  const toIds = [...new Set(ways().filter(edge => edge.from === id).map(edge => edge.to))], pieces = [...new Set(uses.filter(edge => edge.from === id).map(edge => edge.to))].filter(each => !toIds.includes(each))
+  // Its own switches, such as "is the pop-up open", are not information for the person.
+  const reads = [...new Map((node.reads ?? []).filter(read => !read.what.startsWith(`${node.name}.`)).map(read => [infoName(read.what), read])).keys()]
+  const change = touched(id), line = (title, ...kids) => [el("span", { className: "second", textContent: title }), el("span", {}, ...kids)]
+  return el("section", { className: "card block", id: "picked" },
+    el("div", { className: "stack", style: "gap:6px" }, el("h2", { textContent: `${plainName(id)}.` }), note(purposeOf(id)), el("small", { className: "code", textContent: node.name })),
+    change ? el("div", { className: "changed" }, el("span", {}, el("b", { textContent: "The last change touched this screen." })), more("See it", () => go("changes"))) : D.impact ? note("The last change did not touch this screen.") : null,
+    showsShots() && D.pictures.pictures[id] ? [el("div", { style: "max-width:200px" }, shot(id)), el("small", { textContent: "Made-up values." })] : null,
+    el("div", { className: "hops" },
+      line("Come from", ...fromIds.length ? [...fromIds.filter(isView).map(hop), fromIds.every(isView) ? null : "The app’s start"] : ["Nothing was found that shows it"]),
+      line("Go to", ...toIds.length ? toIds.map(each => hop(each)) : ["Nothing opens from here"]),
+      pieces.length ? line("Made of", ...pieces.slice(0, 4).map(each => hop(each)), pieces.length > 4 ? el("span", { className: "second", textContent: `and ${pieces.length - 4} more` }) : null) : null),
+    reads.length ? el("div", { className: "stack", style: "gap:8px" }, el("h3", { textContent: "What it shows" }), el("p", { textContent: listed(reads.length > 6 ? [...reads.slice(0, 5), `${reads.length - 5} more`] : reads) })) : null,
+    taps.length ? el("div", {}, el("h3", { textContent: "Its buttons" }), ...rows(taps, 6, tapRow)) : note("No buttons on this screen itself. Its pieces can have some."),
+    more("See its file", () => go("file", node.path)))
 }
 
 /** The symbol that says how a screen opens. */
@@ -1883,20 +1934,14 @@ const pages = {
     const node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node)
     if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
       el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
-    const drawn = new Set(), maps = D.plain.apps.map(app => ({ app, map: screenMap(app, id) })).filter(({ map }) => map)
-    for (const { map } of maps) for (const id of map.spots.keys()) drawn.add(id)
+    const maps = D.plain.apps.map(screenWays).filter(Boolean), drawn = new Set(maps.flatMap(map => map.ids))
     const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test)
       .map(node => ({ node, count: D.taps.filter(tap => tap.owner === node).length })).sort((a, b) => b.count - a.count || a.node.name.localeCompare(b.node.name))
-    const opened = node ? ways().filter(edge => edge.to === id) : []
-    return el("div", { className: "page" }, head("What can I see?", "Every screen and how you get there. Blue is where you start. Pick a screen to see its buttons."),
+    const open = node ? id : maps[0]?.roots[0]?.id
+    return el("div", { className: "page" }, head("What can I see?", "Start at the top and follow the arrows. Pick a screen to see what is on it."),
+      maps.length ? el("div", { className: "seen" }, el("section", { className: "card ways" }, maps.map(map => el("div", {}, el("h3", { textContent: map.app.name }), wayList(map, map.roots, open, true)))),
+        open ? el("aside", {}, screenPanel(open)) : null) : note("ArchLens could not see how the screens of this project open each other."),
       card(shooting()),
-      maps.map(({ app, map }) => card(cardHead(`${app.name}.`), map, map.cut ? note(`${plural(map.cut, "more screen")} in the list below.`) : null)),
-      maps.length ? null : note("ArchLens could not see how the screens of this project open each other."),
-      node ? el("section", { className: "card block", id: "picked" }, cardHead(`${plainName(id)}.`, purposeOf(id), more("See its file", () => go("file", node.path))),
-        el("small", { className: "code", textContent: node.name }),
-        opened.length ? note(`Opened from: ${listed([...new Set(opened.map(edge => nodes.get(edge.from).kind === "screen" ? plainName(edge.from) : "the app’s start"))])}.`) : null,
-        showsShots() && D.pictures.pictures[id] ? [shot(id), note(spots(id).length ? "Made-up values. Pick a button on the picture to see what it does." : "Made-up values.")] : null,
-        taps.length ? [el("h3", { textContent: "Its buttons" }), ...rows(taps, 10, tapRow)] : note("No buttons on this screen itself. Its pieces can have some.")) : null,
       others.length ? card(cardHead("Other screens and pieces.", "Most are pieces of the screens above."), ...rows(others, 6, ({ node, count }) =>
         el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, showsShots() ? el("span", { className: "bar", style: "gap:16px;flex-wrap:nowrap" }, D.pictures.pictures[node.id] ? el("img", { className: "thumb", src: `/screen.png?name=${encodeURIComponent(D.pictures.pictures[node.id].file)}`, alt: "", loading: "lazy" }) : null, named(plainName(node.id), node.name, purposeOf(node.id))) : named(plainName(node.id), node.name, purposeOf(node.id)),
           el("small", { className: "num", textContent: count ? plural(count, "button") : "" }))))) : null)
@@ -2118,7 +2163,8 @@ function render() {
   // Picking a box in a diagram keeps the diagram in view.
   $("main").scrollTop = ui.keep ? place : 0
   ui.keep = false
-  if ((page === "screens" || page === "how") && picked.length) $("picked")?.scrollIntoView({ block: "nearest" })
+  // Next to the map it is in view already.
+  if ((page === "screens" && innerWidth <= 1100 || page === "how") && picked.length) $("picked")?.scrollIntoView({ block: "nearest" })
   document.querySelector("nav [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" })
   document.title = `${NAMES[page] ?? { file: "File", files: "All files" }[page] ?? "Last build"}, ${D.name}`
 }
