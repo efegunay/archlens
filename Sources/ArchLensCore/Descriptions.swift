@@ -71,10 +71,11 @@ public struct DescriptionPlan: Sendable {
             return Item(target: target, key: digest.prefix(16).map { String(format: "%02x", $0) }.joined(), line: line)
         }
 
+        let secret = Set(Set(graph.nodes.map(\.path)).filter(Secrets.isSecret))
         // Tests have no plain texts, so they are not here either.
         let described = graph.nodes.filter { plain.purposes[$0.id] != nil && $0.declaration != "init" && $0.lineRange != nil }
         for (path, own) in Dictionary(grouping: described, by: \.path).sorted(by: { $0.key < $1.key }) {
-            guard !Secrets.isSecret(path) else { leftOut.append(path); continue }
+            guard !secret.contains(path) else { leftOut.append(path); continue }
             guard let text = source(path) else { continue }
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             func code(_ node: Node) -> ArraySlice<Substring> {
@@ -114,7 +115,7 @@ public struct DescriptionPlan: Sendable {
         }
 
         func names(_ types: [String]) -> String {
-            let names = types.compactMap { nodes[$0] }.filter { !Secrets.isSecret($0.path) }.map(\.name).sorted()
+            let names = types.compactMap { nodes[$0] }.filter { !secret.contains($0.path) }.map(\.name).sorted()
             return names.prefix(30).joined(separator: ", ") + (names.count > 30 ? " and \(names.count - 30) more" : "")
         }
         let apps = Dictionary(uniqueKeysWithValues: plain.apps.map { ($0.id, $0.name) })
@@ -213,7 +214,10 @@ public struct DescriptionPlan: Sendable {
 /// shortcut: finds the usual shapes of secrets; a short password in a plain string is not recognized. The person can read everything before it is sent.
 enum Secrets {
     static func isSecret(_ path: String) -> Bool {
-        path.split(separator: "/").contains {
+        // Every name the pattern below accepts has one of these in it. It is slow, and most paths have none.
+        let small = path.lowercased()
+        guard ["env", "secret", "credential", "passw", "key", "pem", "p12", "p8", "pfx", "mobileprovision"].contains(where: { small.contains($0) }) else { return false }
+        return path.split(separator: "/").contains {
             $0.contains(/(?i)^\.env|secret|credential|passw(or)?d|^(api|private|access|app|license|signing)?[ _-]?keys?(\.|$)|\.(pem|p12|p8|pfx|key|keystore|mobileprovision)$/)
         }
     }

@@ -19,11 +19,14 @@ public enum SwiftChanges {
 
         var old: [Part] = [], new: [Part] = []
         let before = try git.contents(of: files, at: base)
-        for path in files {
-            if let source = before[path] { old += parts(of: source, path: path, ids: nil) }
-            if let data = try? Data(contentsOf: root.appending(path: path)) {
-                new += parts(of: String(decoding: data, as: UTF8.self), path: path, ids: nodes[path]?.map(\.id) ?? [])
-            }
+        for (was, now) in try deepMap(files, { path in
+            (before[path].map { parts(of: $0, path: path, ids: nil) } ?? [],
+             (try? Data(contentsOf: root.appending(path: path))).map {
+                 parts(of: String(decoding: $0, as: UTF8.self), path: path, ids: nodes[path]?.map(\.id) ?? [])
+             } ?? [])
+        }) {
+            old += was
+            new += now
         }
         return ChangeSet(base: base, commits: try git.commits(since: base), files: files, changes: compare(old, new))
     }

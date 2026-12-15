@@ -7,23 +7,12 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
 
     public init() {}
 
-    // shortcut: one file at a time, use several of these threads if scans get slow.
     public func analyze(root: URL, excluding: Set<String>) async throws -> Graph {
         try link(root: root, excluding: excluding).graph(root: root, analyzer: name)
     }
 
     func link(root: URL, excluding: Set<String>) throws -> Linker {
-        // The parser recurses deeply: the 512 KB stack of a background thread is too small.
-        nonisolated(unsafe) var result: Result<Linker, any Error>!
-        let done = DispatchSemaphore(value: 0)
-        let thread = Thread {
-            result = Result { try scan(root: root, excluding: excluding) }
-            done.signal()
-        }
-        thread.stackSize = 256 << 20
-        thread.start()
-        done.wait()
-        return try result.get()
+        try deepMap([root]) { try scan(root: $0, excluding: excluding) }[0]
     }
 
     private func scan(root: URL, excluding: Set<String>) throws -> Linker {
@@ -52,12 +41,29 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
         let modules = try ModuleMap(root: root, manifests: manifests.sorted(), projects: projects.sorted())
         var texts = ProjectTexts()
         for path in written.sorted() { if let data = try? Data(contentsOf: root.appending(path: path)) { texts.add(data, path: path) } }
-        let files = try sources.sorted().map { path in
-            let source = String(decoding: try Data(contentsOf: root.appending(path: path)), as: UTF8.self)
-            return (facts: FactCollector.collect(path: path, source: source, texts: texts), module: modules.module(of: path))
+        let read = Self.memory.read(root, texts)
+        let files = try deepMap(sources.sorted()) { [texts] path in
+            let source = try Data(contentsOf: root.appending(path: path))
+            if let known = read[path], known.source == source { return (path, known) }
+            return (path, Memory.File(source: source, facts: FactCollector.collect(path: path, source: String(decoding: source, as: UTF8.self), texts: texts)))
         }
-        var linker = Linker(files: files)
+        Self.memory.keep(Dictionary(uniqueKeysWithValues: files), root, texts)
+        var linker = Linker(files: files.map { (facts: $0.1.facts, module: modules.module(of: $0.0)) })
         linker.link()
         return linker
+    }
+
+    private static let memory = Memory()
+
+    /// The files of the last scan: the next one reads only what changed. The facts depend on the project's texts too.
+    private final class Memory: @unchecked Sendable {
+        struct File { var source: Data, facts: FileFacts }
+        private let lock = NSLock()
+        private var last: (root: URL, texts: ProjectTexts, files: [String: File])?
+
+        func read(_ root: URL, _ texts: ProjectTexts) -> [String: File] {
+            lock.withLock { last?.root == root && last?.texts == texts ? last!.files : [:] }
+        }
+        func keep(_ files: [String: File], _ root: URL, _ texts: ProjectTexts) { lock.withLock { last = (root, texts, files) } }
     }
 }

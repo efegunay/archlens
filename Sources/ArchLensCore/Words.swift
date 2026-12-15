@@ -4,6 +4,16 @@ import Foundation
 package enum Words {
     /// `OBSClientState` as `OBS`, `client`, `state`.
     package static func split(_ name: String) -> [String] {
+        if let known = lock.withLock({ known[name] }) { return known }
+        let words = cut(name)
+        lock.withLock { known[name] = words }
+        return words
+    }
+    /// The same few thousand names come back many times, and at every reload.
+    nonisolated(unsafe) private static var known: [String: [String]] = [:]
+    private static let lock = NSLock()
+
+    private static func cut(_ name: String) -> [String] {
         let bare = name.prefix { $0 != "(" }.split(separator: ".").last.map(String.init) ?? name
         let words = bare.replacing(/([a-z0-9])([A-Z])/) { "\($0.1) \($0.2)" }.replacing(/([A-Z])([A-Z][a-z])/) { "\($0.1) \($0.2)" }
             .split { " _-+`$".contains($0) }.map(String.init)

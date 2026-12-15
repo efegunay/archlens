@@ -110,7 +110,7 @@ private struct IndexMerger {
             }
         }
 
-        var found: [String: [Effect]] = [:]
+        var found: [String: [Effect]] = [:], system: [String: Effect?] = [:]
         for (file, occurrences) in occurrences {
             let declarations = linker.files[file].facts.declarations
             for occurrence in occurrences where targets[occurrence.usr] == nil {
@@ -118,7 +118,9 @@ private struct IndexMerger {
                 if occurrence.roles.contains(.write), let name = properties[occurrence.usr] {
                     effect = Effect(kind: .state, what: name, line: line, source: .index)
                 } else if occurrence.roles.contains(.call) {
-                    effect = SystemCalls.effect(usr: occurrence.usr, name: occurrence.name, line: line)
+                    let known = system[occurrence.usr] ?? SystemCalls.effect(usr: occurrence.usr, name: occurrence.name, line: line)
+                    system[occurrence.usr] = .some(known)
+                    effect = known.map { var here = $0; here.line = line; return here }
                 } else {
                     effect = nil
                 }

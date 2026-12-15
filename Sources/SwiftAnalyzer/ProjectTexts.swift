@@ -1,7 +1,7 @@
 import Foundation
 
 /// Words on the screen that are not in the Swift code: translated texts and the titles in storyboards.
-struct ProjectTexts {
+struct ProjectTexts: Equatable {
     /// English, or the language the app is written in, by key.
     private(set) var strings: [String: String] = [:]
     /// Titles of the controls in `.storyboard` and `.xib` files, by the name of the function they call.
