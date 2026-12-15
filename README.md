@@ -112,7 +112,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - The short summary comes from a template. Claude's explanation can be wrong, and is gone when the page reloads.
 
 - Plain names are only as good as the names in the code, and parts are grouped by the last word of a type's name (`Store`, `Monitor`, `Client`...). The arrow from a phone app to a Mac app means that both use the network, not that a link was found.
-- `archlens tour` shows one tap, the one that passes through the most modules and files.
+- The tour shows at most 5 flows, from up to two apps: the ones that go through the most files and can update the most screens, each from another screen. The most code is not always what people use most.
 
 - A Flow shows everything that can run, not what runs each time: conditions are not read. Not followed: closures stored in a property and called later, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
 - The text and icon of a shared button are worked out from what is written in the code: cases, lists and `switch`es. What comes from a file, the network or a setting is not known, and such buttons stay one line.

@@ -14,6 +14,11 @@ private func graph(_ files: [String: String]) async throws -> Graph {
     return try await SwiftSyntaxAnalyzer().analyze(root: root, excluding: [])
 }
 
+private func tour(_ files: [String: String]) async throws -> Tour {
+    let graph = try await graph(files)
+    return Tour(graph, plain: Plain(graph))
+}
+
 @Test func readsTapsAndDocs() {
     let facts = FactCollector.collect(path: "A.swift", source: """
         /// Shows the cart (spec.md 5.1, "Cart") with prices (6.4, K7). And more.
@@ -41,7 +46,7 @@ private func graph(_ files: [String: String]) async throws -> Graph {
 }
 
 @Test func guidesThroughAProject() async throws {
-    let tour = Tour(try await graph([
+    let tour = try await tour([
         "App/App.swift": """
             import SwiftUI
             import Core
@@ -61,16 +66,17 @@ private func graph(_ files: [String: String]) async throws -> Graph {
         "App/Store.swift": "import Core\nfunc buy() { send(Order()) }",
         "Core/Core.swift": "public struct Order {}\npublic func send(_ order: Order) { write() }\nfunc write() {}",
         "CoreTests/T.swift": "import Core\nfunc testSend() { send(Order()) }",
-    ]))
-    #expect(tour.steps.map(\.kind) == [.start, .modules, .screens, .types, .flow])
+    ])
+    // The same file is not told twice: the most used ones are not also the most connected.
+    #expect(tour.steps.map(\.kind) == [.start, .screens, .flow, .used, .linked])
     #expect(tour.steps[0].items.map(\.name) == ["Shop"])
     #expect(tour.steps[0].items[0].note["en"] == "Starts App. Opens Home.")
-    #expect(tour.steps[1].items.map(\.name) == ["App", "Core", "CoreTests"])
-    #expect(tour.steps[1].items[1].note["en"]?.hasPrefix("Shared code for App. 1 file.") == true)
-    #expect(tour.steps[3].items.map(\.name) == ["Order"])
-    // It ends where the calls stop reaching new files.
-    #expect(tour.steps[4].items.map(\.name) == ["Home", "buy()", "send(_:)"])
-    #expect(tour.steps[4].items[0].note["tr"] == "Biri “Buy” düğmesine dokunur.")
+    #expect(tour.steps[1].items.map(\.name) == ["Home"])
+    // “Buy” goes through more files than “Look”, and one screen is told once.
+    #expect(tour.steps[2].title["tr"] == "Biri “Buy” düğmesini kullanır")
+    #expect(tour.steps[2].flow?.tap == 1)
+    #expect(tour.steps[2].flow?.files == 3)
+    #expect(Set(tour.steps[3].items.map(\.name)) == ["Core.swift", "Store.swift"])
 
     let text = tour.markdown(project: "Shop", language: "tr")
     #expect(text.hasPrefix("# Shop: projeye giriş turu\n\n## 1. Nerede başlıyor\n"))
@@ -78,24 +84,35 @@ private func graph(_ files: [String: String]) async throws -> Graph {
 }
 
 @Test func leavesOutStepsWithNothingToShow() async throws {
-    #expect(Tour(try await graph(["Lib/A.swift": "func a() {}"])).steps.map(\.kind) == [.modules])
+    #expect(try await tour(["Lib/A.swift": "func a() {}"]).steps.isEmpty)
 }
 
 @Test func showsTheAppBeforeItsMainType() async throws {
-    let tour = Tour(try await graph([
+    let tour = try await tour([
         "Host/A.swift": "@main enum Main { static func main() { Host.main() } }",
         "Host/B.swift": "struct Host: App { var body: some Scene { WindowGroup { Text(\"a\") } } }",
-    ]))
+    ])
     #expect(tour.steps[0].items.map(\.name) == ["Host", "Main"])
     #expect(tour.steps[0].items[1].note["en"] == "Also starts here: runs before Host.")
 }
 
 @Test func startsAtMainTypes() async throws {
-    let tour = Tour(try await graph([
+    let tour = try await tour([
         "Tool/Tool.swift": "@main struct Tool: AsyncParsableCommand { static func main() {} }",
         "Tool/A.swift": "struct A {}",
-    ]))
-    #expect(tour.steps.map(\.kind) == [.start, .modules])
+    ])
+    #expect(tour.steps.map(\.kind) == [.start])
     #expect(tour.steps[0].items.map(\.name) == ["Tool"])
-    #expect(tour.steps[1].items[0].note["en"] == "A program. 2 files.")
+}
+
+@Test func warnsAboutFilesThatWorkOutsideWithoutTests() async throws {
+    let save = "try? FileManager.default.removeItem(atPath: \"a\")"
+    let tour = try await tour([
+        "App/Disk.swift": "func clean() { \(save) }", "App/Safe.swift": "func tidy() { \(save) }",
+        "App/A.swift": "func a() { clean(); tidy() }", "App/B.swift": "func b() { clean(); tidy() }",
+        "AppTests/T.swift": "@testable import App\nfunc testTidy() { tidy() }",
+    ])
+    let risky = tour.steps.first { $0.kind == .risky }
+    #expect(risky?.items.map(\.name) == ["Disk.swift"])
+    #expect(risky?.items.first?.note["en"] == "Can write files. 2 files use it.")
 }

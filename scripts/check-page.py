@@ -64,7 +64,7 @@ const open = async (...parts) => {
 for (let i = 0; i < 600 && !D; i++) await wait(100)
 await wait(50)
 for (const page of ["home", "how", "files", "screens", "flows", "changes", "build"]) await open(page)
-for (let i = 0; i < 5; i++) await open("tour", i + 1)
+for (let i = 0; i < 8; i++) await open("tour", i + 1)
 for (const app of D.plain.apps) { ui.app = app.id; await open("how") }
 ui.app = null
 for (const part of D.plain.parts) await open("how", part.id)

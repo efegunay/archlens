@@ -50,6 +50,7 @@ func saysWhatAFunctionDoes(name: String, text: String) {
 @Test func namesThingsPlainly() {
     #expect(Words.thing("PageEditorView", isScreen: true) == "Page editor")
     #expect(Words.thing("ContentView", isScreen: true) == "Main screen")
+    #expect(Words.thing("connectedIDs") == "Connected IDs")
     #expect(Words.thing("OBSClientState") == "OBS client state")
     #expect(Words.thing("iPadConfig") == "iPad settings")
     let place = Node(id: "f", kind: .function, name: "body", path: "A.swift")

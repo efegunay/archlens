@@ -53,9 +53,48 @@ public struct Flow: Codable, Sendable {
     /// Files on the way that the compiler has not read since their last edit: calls can be missing there.
     public var unbuilt: [String]
 
+    /// What every flow of a graph needs. Made once when many flows are asked for.
+    struct Lookup {
+        var nodes: [String: Node]
+        var calls: [String: [Edge]] = [:], implementations: [String: [Edge]] = [:]
+        /// From an extension to the type it extends.
+        var extended: [String: String]
+        var readers: [String: [(screen: String, read: Read)]] = [:]
+        private let told = Told()
+
+        /// The conditions in plain words, by node. Finding the words is slow, and many flows pass the same code.
+        private final class Told { var known: [String: [Story.Case]] = [:] }
+
+        func branches(_ id: String) -> [(branch: Branch, when: Story.Case)] {
+            let own = nodes[id]?.branches ?? []
+            let cases = told.known[id] ?? own.map { Story.Case(text: $0.plain ?? $0.conditions.joined(separator: ", "), isPlain: $0.plain != nil, isError: $0.isError) }
+            told.known[id] = cases
+            return Array(zip(own, cases))
+        }
+
+        init(_ graph: Graph) {
+            nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
+            extended = Dictionary(graph.edges.filter { $0.detail == "extension" }.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
+            for edge in graph.edges + (graph.callbacks ?? []) where edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) {
+                if edge.detail == "override" { implementations[edge.to, default: []].append(edge) } else { calls[edge.from, default: []].append(edge) }
+            }
+            for node in graph.nodes {
+                guard let reads = node.reads else { continue }
+                var type: Node? = node
+                while let current = type, current.kind == .function { type = current.parent.flatMap { nodes[$0] } }
+                guard let type else { continue }
+                for read in reads { readers[read.what, default: []].append((extended[type.id] ?? type.id, read)) }
+            }
+        }
+    }
+
     /// Follows calls from a function, or from one of a declaration's taps. With `changes`, steps say what changed in them.
     public init?(from id: String, tap index: Int? = nil, in graph: Graph, depth: Int = 6, changes: ChangeSet? = nil) {
-        let nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
+        self.init(from: id, tap: index, in: graph, Lookup(graph), depth: depth, changes: changes)
+    }
+
+    init?(from id: String, tap index: Int? = nil, in graph: Graph, _ lookup: Lookup, depth: Int = 6, changes: ChangeSet? = nil) {
+        let nodes = lookup.nodes, calls = lookup.calls, implementations = lookup.implementations, readers = lookup.readers
         let trigger = id.hasPrefix("trigger:") ? graph.nodes.lazy.compactMap { node in node.triggers?.first { $0.id == id }.map { (node: node.id, lines: $0.lines) } }.first : nil
         let id = trigger?.node ?? id
         guard let start = nodes[id], index != nil || trigger != nil || start.kind == .function else { return nil }
@@ -63,11 +102,6 @@ public struct Flow: Codable, Sendable {
         if index != nil, tap == nil { return nil }
         let range = tap?.lines ?? trigger?.lines
         func inTap(_ line: Int) -> Bool { range.map { $0.start <= line && line <= $0.end } ?? true }
-
-        var calls: [String: [Edge]] = [:], implementations: [String: [Edge]] = [:]
-        for edge in graph.edges + (graph.callbacks ?? []) where edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) {
-            if edge.detail == "override" { implementations[edge.to, default: []].append(edge) } else { calls[edge.from, default: []].append(edge) }
-        }
 
         // Breadth first: each function is opened where it is closest to the start.
         struct Call { var to: String, line: Int?, confirmed: Bool, passed: Bool, implementation: Bool, lines: [Int] = [] }
@@ -192,20 +226,17 @@ public struct Flow: Codable, Sendable {
 
         var story = Story()
         typealias Case = (choice: String, kind: Branch.Kind, when: Story.Case)
-        func told(_ branch: Branch) -> Story.Case {
-            Story.Case(text: branch.plain ?? branch.conditions.joined(separator: ", "), isPlain: branch.plain != nil, isError: branch.isError)
-        }
-        func branches(_ id: String) -> [Branch] {
+        func branches(_ id: String) -> [(branch: Branch, when: Story.Case)] {
             // A condition around the button itself was true when it was pressed.
-            (nodes[id]?.branches ?? []).filter { id != start.id || range == nil || inTap($0.lines.start) && inTap($0.lines.end) }
+            lookup.branches(id).filter { id != start.id || range == nil || inTap($0.branch.lines.start) && inTap($0.branch.lines.end) }
         }
         /// The cases around a line, the outermost first.
         func cases(_ id: String, _ line: Int) -> [Case] {
-            let around = branches(id).filter { $0.lines.start <= line && line <= $0.lines.end }
+            let around = branches(id).filter { $0.branch.lines.start <= line && line <= $0.branch.lines.end }
             // `if a { b() } else { c() }` on one line does not say which one it is.
-            return around.filter { one in !around.contains { $0.choice == one.choice && $0 != one } }
-                .sorted { ($0.lines.start, -$0.lines.end, $0.choice) < ($1.lines.start, -$1.lines.end, $1.choice) }
-                .map { ("\(id)#\($0.choice)", $0.kind, told($0)) }
+            return around.filter { one in !around.contains { $0.branch.choice == one.branch.choice && $0.branch != one.branch } }
+                .sorted { ($0.branch.lines.start, -$0.branch.lines.end, $0.branch.choice) < ($1.branch.lines.start, -$1.branch.lines.end, $1.branch.choice) }
+                .map { ("\(id)#\($0.branch.choice)", $0.branch.kind, $0.when) }
         }
         func line(_ id: String, _ effects: [Effect], sure: Bool) -> Story.Line {
             let node = nodes[id]!
@@ -235,8 +266,8 @@ public struct Flow: Codable, Sendable {
             }
             // The ways out when something is missing or goes wrong, if they can be said in plain words.
             if around.isEmpty, isStart || !all.isEmpty {
-                for branch in branches(from) where branch.onlyLeaves && branch.isError && branch.plain != nil && cases(from, branch.lines.start).count <= 1 {
-                    items.append((branch.lines.start, { lines.append(([("\(from)#\(branch.choice)", branch.kind, told(branch))], nil)) }))
+                for (branch, when) in branches(from) where branch.onlyLeaves && when.isError && when.isPlain && cases(from, branch.lines.start).count <= 1 {
+                    items.append((branch.lines.start, { lines.append(([("\(from)#\(branch.choice)", branch.kind, when)], nil)) }))
                 }
             }
             for item in items.enumerated().sorted(by: { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }) { item.element.write() }
@@ -269,15 +300,6 @@ public struct Flow: Codable, Sendable {
         }
 
         // What changed, and who shows it.
-        let extended = Dictionary(graph.edges.filter { $0.detail == "extension" }.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
-        var readers: [String: [(screen: String, read: Read)]] = [:]
-        for node in graph.nodes {
-            guard let reads = node.reads else { continue }
-            var type: Node? = node
-            while let current = type, current.kind == .function { type = current.parent.flatMap { nodes[$0] } }
-            guard let type else { continue }
-            for read in reads { readers[read.what, default: []].append((extended[type.id] ?? type.id, read)) }
-        }
         var seen: Set<String> = []
         for (effect, _) in self.effects where effect.kind == .state && seen.insert(effect.what).inserted {
             let found = Dictionary(grouping: readers[effect.what] ?? [], by: \.screen)

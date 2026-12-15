@@ -315,6 +315,18 @@ pre { margin: 0; max-height: 40vh; overflow: auto; padding: 16px; border-radius:
 .meter.busy i { width: 40%; animation: busy 1.2s infinite alternate var(--ease); }
 @keyframes busy { to { transform: translateX(150%); } }
 
+.starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 20px; align-items: start; }
+.starts > .card { gap: 20px; }
+.chain { display: grid; }
+.chain > li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 14px; padding-bottom: 20px; }
+.chain > li:last-child { padding-bottom: 0; }
+.chain > li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--line); }
+.chain .nth { width: 28px; height: 28px; margin: 0; }
+.chain > li > div { display: grid; gap: 2px; justify-items: start; padding-top: 3px; min-width: 0; }
+.places { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 20px; align-items: start; }
+.places .card.care { box-shadow: inset 0 0 0 2px var(--orange), var(--shadow); }
+.places .row { align-items: start; }
+
 /* Plain pages */
 .picture { display: flex; align-items: center; justify-content: center; padding: 12px 0; }
 .picture > div { flex: 0 1 240px; display: grid; justify-items: center; text-align: center; gap: 4px; padding: 28px 16px; border-radius: 24px; background: var(--well); }
@@ -616,9 +628,6 @@ function load(data) {
   const changers = [D.commits.length && plural(D.commits.length, "commit"), D.uncommitted && "your uncommitted work"].filter(Boolean)
   D.range = changers.length ? listed(changers) : "the compared code"
 
-  // The tour's example is the control that passes through the most modules and files.
-  const example = D.tour.find(step => step.kind === "flow")?.items[0]
-  D.example = D.taps.find(tap => tap.node.id === example?.id && tap.line === example.line) ?? D.taps.find(labeled) ?? D.taps[0]
 }
 
 /** What a control can reach, as `Flow` finds it: the same calls, at most 6 deep. */
@@ -1706,6 +1715,74 @@ const mainApps = () => {
   return [...apps].sort((a, b) => first.has(b.id) - first.has(a.id)).slice(0, narrow() ? 1 : 2).sort((a, b) => apps.indexOf(a) - apps.indexOf(b))
 }
 
+// MARK: The tour
+
+/** The type that is the app, and the screen that it opens first. */
+const startOf = app => {
+  const screen = [...meeting()].find(([, met]) => met.app === app && met.isStart)?.[0], node = D.tour.find(step => step.kind === "start")?.items.map(item => nodes.get(item.id)).find(node => node && moduleOf(node)?.id === app.id)
+  return screen || node ? { screen, way: meeting().get(screen)?.way, node } : null
+}
+const chainRow = (number, title, text, ...rest) => el("li", {}, el("span", { className: "nth num", textContent: number }), el("div", {}, el("b", { textContent: title }), text ? el("span", { className: "second", textContent: text }) : null, ...rest))
+function openingCard(app) {
+  const { screen, way, node } = startOf(app), own = D.starts.filter(each => each.module.id === app.id), first = own.find(each => each.event === "launch") ?? own.find(each => each.kind === "screen" && each.owner === node)
+  const box = el("ol", { className: "chain" }), draw = flow => {
+    // Not what only runs in some cases, such as a helper that starts without the app. Steps with a sentence of their own say something to a newcomer.
+    const cases = nodes.get(flow?.start.id)?.branches ?? [], always = line => !cases.some(({ lines }) => lines.start <= line.calledAt && line.calledAt <= lines.end)
+    const does = (flow?.start.steps ?? []).filter(line => always(line) && purposeOf(line.id) && !/^(Runs “|Carries out|Works on|Responds to)|^[^.]*: \w+\.$/.test(purposeOf(line.id))).slice(0, 3)
+    const all = [...node ? [["It starts here", "The first code of the app itself.", xcode(node.path, node.lineRange?.start)]] : [], ...does.map(line => [sentence(purposeOf(line.id)), null, xcode(line.path, line.line)]),
+      ...screen ? [[`It opens “${plainName(screen)}”`, { MenuBarExtra: "In the menu bar.", WindowGroup: "In its window." }[way] ?? null, xcode(nodes.get(screen).path, nodes.get(screen).lineRange?.start)]] : []]
+    box.replaceChildren(...all.map(([title, text, code], index) => chainRow(index + 1, title, text, code)))
+  }
+  draw()
+  if (first) flowOf(first.id).then(draw, () => {})
+  return card(el("h2", { textContent: `${app.name}.` }), box)
+}
+function firstScreen(app) {
+  const { screen } = startOf(app), kids = new Map()
+  for (const edge of D.links) if (D.ownerOf(nodes.get(edge.from) ?? {})?.id === screen && nodes.get(edge.to)?.kind === "screen" && edge.to !== screen) kids.set(edge.to, kids.get(edge.to) === "navigates" ? "navigates" : edge.kind)
+  const buttons = D.buttons.filter(tap => tap.owner.id === screen && labeled(tap)), busy = id => D.buttons.filter(tap => tap.owner.id === id).length
+  const of = opens => [...kids].filter(([, kind]) => (kind === "navigates") === opens).map(([id]) => id).sort((a, b) => busy(b) - busy(a))
+  const list = (title, items, draw) => items.length ? el("div", { className: "stack", style: "gap:6px" }, el("h3", { textContent: title }), el("ul", { className: "rows", style: "width:100%" }, items.slice(0, 4).map(item => el("li", {}, draw(item)))), items.length > 4 ? note(`and ${items.length - 4} more`) : null) : null
+  const piece = id => el("button", { className: "row", onclick: () => go("screens", id) }, named(plainName(id), nodes.get(id).name, purposeOf(id)), busy(id) ? el("small", { className: "num", textContent: plural(busy(id), "button") }) : null)
+  const names = [...group(buttons, tapName)].map(([, [tap]]) => tap)
+  return card(cardHead(`${plainName(screen)}.`, `${app.name}. ${purposeOf(screen)}`), list("You can press", names, tap => el("button", { className: "row", onclick: () => openTap(tap) }, el("span", { textContent: tapName(tap) }))),
+    list("It is made of", of(false), piece), list("It opens", of(true), piece))
+}
+/** One flow that `Tour` chose, as a stop. */
+function flowStop({ flow: { id, tap: index, files, screens } }) {
+  const trigger = D.starts.find(each => each.id === id), tap = trigger ? null : D.taps.find(tap => tap.node.id === id && tap.index === index), { module, owner } = trigger ?? tap, name = tap && tapName(tap)
+  return [trigger ? `What happens ${trigger.asked}?` : `What happens when I use “${name}”?`,
+    `${trigger && trigger.kind !== "gesture" ? "Nobody presses anything here. " : ""}In the ${D.plain.apps.find(app => app.id === module.id).name.replace(/^The /, "")}. It is in the tour because it goes through ${plural(files, "file")}${screens ? ` and can update ${plural(screens, "screen")}` : ""}.`,
+    () => fill(el("div", { className: "block", style: "gap:28px" }), id, index, flow => [storyBoxes(inBrief(flow), trigger?.says ?? `You use “${name}” on ${plainName(owner.id)}.`, trigger?.kind ?? "button"), endInShort(flow)]),
+    ["This is the short version. Follow every step", () => tap ? openTap(tap) : go("flows", id)]]
+}
+/** The first 5 decisions and steps that can be said in plain words, with one line for each case. */
+function inBrief(flow) {
+  const plain = line => line.also.every(each => each.isPlain)
+  const blocks = flow.story.blocks.flatMap(block => {
+    if (block.step) return [block]
+    const options = block.options.filter(each => each.when.isPlain).flatMap(each => {
+      const line = each.lines.find(line => !line.also.length) ?? each.lines.find(line => plain(line) && line.also.length <= 2)
+      return line ? [{ ...each, lines: [line] }] : each.lines.length ? [] : [each]
+    })
+    return options.length ? [{ options: options.slice(0, 4) }] : []
+  })
+  return { ...flow, story: { ...flow.story, blocks: blocks.slice(0, 5) } }
+}
+/** What is different at the end, in one card. */
+function endInShort(flow) {
+  const changes = flow.story.changes.filter(change => change.screens.length), screens = [...group(changes.flatMap(change => change.screens), id => id)].sort((a, b) => b[1].length - a[1].length).map(([id]) => id)
+  const kinds = storyTold(effectsOf(flow.start).filter(effect => effect.kind !== "state")).map(each => ({ ...each, text: each.text.replace(" · may be slow", "") }))
+  const some = (items, name) => `${listed(items.slice(0, 3).map(name))}${items.length > 3 ? `, and ${items.length - 3} more` : ""}.`
+  return card(el("h2", { textContent: "What changes at the end" }),
+    changes.length ? el("p", {}, el("b", { textContent: "Information: " }), some(changes, change => `“${infoName(change.what)}”`)) : note("No information that a screen shows was found to change."),
+    screens.length ? el("p", {}, el("b", { textContent: "Screens that update: " }), some(screens, id => `“${plainName(id)}”`)) : null,
+    kinds.length ? el("div", { className: "marks" }, kinds.map(pillOf)) : null)
+}
+const places = () => el("div", { className: "places" }, D.tour.filter(step => ["used", "linked", "risky"].includes(step.kind)).map(({ kind, title, text, items }) =>
+  el("section", { className: `card block${kind === "risky" ? " care" : ""}` }, cardHead(`${title.en}.`, text.en), el("ul", { className: "rows" }, items.map(({ path, name, note }) =>
+    el("li", {}, el("button", { className: "row", onclick: () => go("file", path) }, named(D.fileName({ path, name }), name, note.en))))))))
+
 const pages = {
   home() {
     const ask = (name, title, text, open) => el("button", { className: "ask", onclick: open }, icon(name), el("h2", { textContent: title }), el("p", { textContent: text }))
@@ -1803,7 +1880,7 @@ const pages = {
   },
 
   flows(id, index) {
-    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.example)
+    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.taps.find(labeled) ?? D.taps[0])
     const bar = el("div", { className: "only" }), list = el("ul", {}), current = trigger ?? tap
     if (!current && !node) return state("Nothing that starts code was found.", "ArchLens found no button, timer or message in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
     if (ui.screen !== current?.owner) ui.screen = null
@@ -1904,18 +1981,17 @@ const pages = {
   },
 
   tour(number) {
-    const tap = D.example, stops = [
-      ["What is this app?", D.plain.summary, () => picture()],
-      ["How does it work?", "You use what is at the top. The middle decides what to do. The bottom talks to the outside. The blue line is the main way.", () => layers(mainApps()), ["Look inside", () => go("how")]],
-      ...mainApps().map(app => [app, screenMap(app)]).filter(([, map]) => map).slice(0, 1).map(([app]) => ["What can I see?", `These are the screens of the ${app.name.replace(/^The /, "")}. Blue is where you start.`, () => screenMap(app), ["See every screen", () => go("screens")]]),
-      ...tap ? [[`What happens when I use “${tapName(tap)}”?`, `One button on ${plainName(tap.owner.id)}, step by step.`, () => fill(el("div"), tap.node.id, tap.index, flow => stepList(flow, tapName(tap), plainName(tap.owner.id), tap)), ["Try another button", () => go("flows")]]] : [],
-      ["What did AI change?", headline(), null, ["See the changes", () => go("changes")]],
+    const apps = mainApps(), opening = apps.filter(startOf), first = apps.filter(app => startOf(app)?.screen), stops = [
+      ...opening.length ? [["The app opens.", "This is where everything starts: the first code, what it does, and the screen it opens.", () => el("div", { className: "starts" }, opening.map(openingCard)), ["How the parts work together", () => go("how")]]] : [],
+      ...first.length ? [[first.length > 1 ? "These are the first screens." : "This is the first screen.", "What you can press, what the screen is made of, and where you can go from here.", () => el("div", { className: "starts" }, first.map(firstScreen)), ["See every screen", () => go("screens")]]] : [],
+      ...D.tour.filter(step => step.kind === "flow").map(flowStop),
+      ["Important places.", "The files that matter most. Know these, and be careful when AI changes them.", places, ["All files, as a map", () => zoom(null)]],
     ]
     const index = Math.max(0, Math.min(stops.length - 1, (Number(number) || 1) - 1)), [title, text, draw, link] = stops[index], last = index === stops.length - 1
     return el("div", { className: "page" },
       el("div", { className: "block" }, el("div", { className: "stops", data: { role: "group", "aria-label": "Tour stops" } }, stops.map(([title], at) =>
         el("button", { title, data: { "aria-label": title, "aria-current": at === index ? "step" : null }, onclick: () => go("tour", at + 1) }))), head(title, text)),
-      draw ? el("section", { className: "card" }, draw()) : null, link ? el("div", {}, more(...link)) : null,
+      draw(), el("div", {}, more(...link)),
       el("div", { className: "bar", style: "gap:12px" }, index ? btn("Back", () => go("tour", index)) : null, btn(last ? "Done" : "Continue", () => last ? go("home") : go("tour", index + 2), true),
         last ? null : el("small", { textContent: `Next: ${stops[index + 1][0]}` })))
   },

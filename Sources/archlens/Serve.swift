@@ -45,7 +45,7 @@ struct Serve: AsyncParsableCommand {
             await shown.set(graph, changes: impact?.changeSet)
             let readme = ["README.md", "Readme.md", "readme.md"].lazy.compactMap { try? String(contentsOf: project.root.appending(path: $0), encoding: .utf8) }.first
             let plain = Plain(graph, readme: readme), plan = project.plan(graph, plain), written = cache.read()
-            return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
+            return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                recent: (try? git.recent(15)) ?? [],
                                uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false, pictures: .read(project.root)).json()

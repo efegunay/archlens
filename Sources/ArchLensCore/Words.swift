@@ -15,13 +15,14 @@ package enum Words {
 
     private static func cut(_ name: String) -> [String] {
         let bare = name.prefix { $0 != "(" }.split(separator: ".").last.map(String.init) ?? name
-        let words = bare.replacing(/([a-z0-9])([A-Z])/) { "\($0.1) \($0.2)" }.replacing(/([A-Z])([A-Z][a-z])/) { "\($0.1) \($0.2)" }
+        let words = bare.replacing(/([a-z0-9])([A-Z])/) { "\($0.1) \($0.2)" }.replacing(/([A-Z])((?!.s(?![a-z]))[A-Z][a-z])/) { "\($0.1) \($0.2)" }
             .split { " _-+`$".contains($0) }.map(String.init)
         var found: [String] = []
         for word in words {
             // `i` + `Pad`, `mac` + `OS`, `FL` + `Studio`.
             if let last = found.last, let joined = names["\(last)\(word)".lowercased()] { found[found.count - 1] = joined; continue }
-            let isAcronym = word.count > 1 && word.allSatisfy { $0.isUppercase || $0.isNumber }
+            // `IDs` too.
+            let letters = word.count > 2 && word.hasSuffix("s") ? word.dropLast() : word[...], isAcronym = word.count > 1 && letters.allSatisfy { $0.isUppercase || $0.isNumber }
             found.append(names[word.lowercased()] ?? (isAcronym ? word : swaps[word.lowercased()] ?? word.lowercased()))
         }
         return found

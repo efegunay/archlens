@@ -16,7 +16,8 @@ struct TourCommand: AsyncParsableCommand {
     var out: String?
 
     func run() async throws {
-        let tour = Tour(try await project.scan()).markdown(project: project.root.lastPathComponent, language: language.rawValue)
+        let graph = try await project.scan()
+        let tour = Tour(graph, plain: Plain(graph)).markdown(project: project.root.lastPathComponent, language: language.rawValue)
         guard let out else { return print(tour, terminator: "") }
         let file = URL(fileURLWithPath: out)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
