@@ -5,6 +5,18 @@ import SwiftAnalyzer
 /// Keeps the compiler's index up to date without touching the project or its own builds: after an edit it updates a copy and builds that.
 /// Building runs the project's scripts, macros and plugins, so only when the person asked for it.
 actor FreshIndex {
+    struct Status: Encodable {
+        var on = false
+        var building = false
+        /// Why some links can still be guesses.
+        var problem: String?
+        /// Other than when the page loaded: there are new links to see.
+        var ready: String?
+    }
+    private(set) var status = Status()
+    private var watching: Task<Void, any Error>?
+    private var running: Process?
+
     private let project: ProjectOptions
     private let work: URL, copy: URL, built: URL
     /// Packages whose tests do not build on a Mac: not tried again.
@@ -28,14 +40,58 @@ actor FreshIndex {
         return stores.isEmpty ? nil : IndexedCopy(root: work.appending(path: "project"), stores: stores)
     }
 
-    /// Looks for edits until the program ends, and builds when they stop for a moment.
-    func watch() async throws {
-        var before: Int?, done: Int?
+    /// The page's switch was left on: the person said yes to this project.
+    private var mark: URL { work.appending(path: "on") }
+    nonisolated var isRemembered: Bool { FileManager.default.fileExists(atPath: Self.directory(project.root).appending(path: "on").path) }
+
+    /// `remember`: also the next time ArchLens opens the project.
+    func start(remember: Bool) throws {
+        if remember {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            try Data().write(to: mark)
+        }
+        guard watching == nil else { return }
+        status = Status(on: true)
+        watching = Task { try await watch() }
+    }
+
+    /// Stops the build and deletes the copy.
+    func stop() async throws {
+        if let watching {
+            watching.cancel()
+            running?.terminate()
+            _ = await watching.result
+            // Two pages can switch it off at once.
+            if self.watching == watching { self.watching = nil }
+        }
+        status = Status()
+        try? FileManager.default.removeItem(at: mark)
+        guard FileManager.default.fileExists(atPath: work.path) else { return }
+        let lock = try lock()
+        defer { close(lock) }
+        try FileManager.default.removeItem(at: work)
+    }
+
+    /// Two builds in one place break each other.
+    private func lock() throws -> Int32 {
+        let lock = open(work.appending(path: "lock").path, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw Problem("Another ArchLens is building this project’s copy right now.") }
+        return lock
+    }
+
+    /// Looks for edits until it is stopped, and builds when they stop for a moment.
+    private func watch() async throws {
+        var before: Int? = fingerprint(), done: Int?
         while true {
             let now = fingerprint()
             if now == before, now != done {
                 done = now
-                do { try await refresh() } catch { say("The index could not be updated: \(error.localizedDescription)") }
+                do { try await refresh() } catch {
+                    try Task.checkCancellation()
+                    status.problem = error.localizedDescription
+                    say("The index could not be updated: \(error.localizedDescription)")
+                }
+                status.building = false
             }
             before = now
             try await Task.sleep(for: .seconds(3))
@@ -43,19 +99,19 @@ actor FreshIndex {
     }
 
     /// Builds only when a file has no exact links.
-    func refresh() async throws {
-        guard !(try await waiting()).isEmpty else { return }
+    private func refresh() async throws {
+        guard !(try await waiting()).isEmpty else { status.problem = nil; return }
+        try Task.checkCancellation()
+        status.building = true
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
-        // Two builds in one place break each other.
-        let lock = open(work.appending(path: "lock").path, O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
-        guard lock >= 0 else { throw Problem("another ArchLens is building it.") }
+        let lock = try lock()
         defer { close(lock) }
 
         let start = ContinuousClock.now
         say("Updating the index from a copy of the project…")
         // By contents and without dates: in the copy a file's date is when it got there, so a later build has seen it.
         let copied = try await run("/usr/bin/rsync", ["-rlpc", "--delete"] + [".git", ".build", "DerivedData", "xcuserdata", "/build"].map { "--exclude=\($0)" } + [project.root.path + "/", copy.path])
-        guard copied.status == 0 else { throw Problem("the project could not be copied. \(copied.output.suffix(300))") }
+        guard copied.status == 0 else { throw Problem("The project could not be copied. \(copied.output.suffix(300))") }
 
         var problems: [String] = []
         for (arguments, directory) in projects() { problems += try await build(arguments, in: directory) }
@@ -72,6 +128,8 @@ actor FreshIndex {
         }
         let rest = try await waiting().count
         say("The index is updated (\((ContinuousClock.now - start).formatted(.units(allowed: [.seconds])))). Reload the page to see it." + (rest > 0 ? " \(rest) files still have links by name." : ""))
+        status.problem = Set(problems).sorted().first
+        status.ready = UUID().uuidString
         for problem in Set(problems).sorted().prefix(5) { say("  \(problem)") }
     }
 
@@ -168,6 +226,7 @@ actor FreshIndex {
 
     /// With a low priority, so the Mac stays quick. A file instead of a pipe: no deadlock on long output.
     private func run(_ command: String, _ arguments: [String], in directory: URL? = nil) async throws -> (status: Int32, output: String) {
+        try Task.checkCancellation()
         let file = work.appending(path: "output.txt")
         FileManager.default.createFile(atPath: file.path, contents: nil)
         let output = try FileHandle(forWritingTo: file), process = Process()
@@ -181,8 +240,10 @@ actor FreshIndex {
         defer { limit.cancel() }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
             process.terminationHandler = { _ in done.resume() }
-            do { try process.run() } catch { process.terminationHandler = nil; done.resume(throwing: error) }
+            do { try process.run(); running = process } catch { process.terminationHandler = nil; done.resume(throwing: error) }
         }
+        running = nil
+        try Task.checkCancellation()
         return (process.terminationStatus, String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self))
     }
 }

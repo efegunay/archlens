@@ -29,6 +29,8 @@ struct Serve: AsyncParsableCommand {
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
         let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root)
+        // With an index of the person's own choice, the copy would not be used.
+        let fresh = project.indexStore == nil ? FreshIndex(project) : nil
         let server = MapServer(port: port, map: { since in
             let git = Git(root: project.root)
             var changes = changes
@@ -111,6 +113,14 @@ struct Serve: AsyncParsableCommand {
             // Only a picture that ArchLens made.
             guard ScreenPictures.read(project.root).pictures.values.contains(where: { $0.file == name }) else { return nil }
             return try? Data(contentsOf: ScreenPictures.directory(project.root).appending(path: name))
+        }, index: { action in
+            guard let fresh else { throw Problem("Not available with --index-store.") }
+            switch action {
+            case "on": try await fresh.start(remember: true)
+            case "off": try await fresh.stop()
+            default: break
+            }
+            return try JSONEncoder().encode(await fresh.status)
         })
         try await server.start()
 
@@ -118,7 +128,7 @@ struct Serve: AsyncParsableCommand {
         print("\(address) (Control-C stops it)")
         fflush(stdout)
         if !noOpen { try Process.run(URL(filePath: "/usr/bin/open"), arguments: [address]) }
-        if freshIndex { try await FreshIndex(project).watch() }
+        if let fresh, freshIndex || fresh.isRemembered { try await fresh.start(remember: false) }
         while true { try await Task.sleep(for: .seconds(3600)) }
     }
 }
@@ -317,6 +327,8 @@ struct MapServer: Sendable {
     /// Pictures of the screens: `preview`, `start` with the preview's id and the screens to leave out, `stop` or `progress`.
     var screens: @Sendable (String, String?, [String]) async throws -> Data = { _, _, _ in throw Problem("Not available") }
     var picture: @Sendable (String) async -> Data? = { _ in nil }
+    /// The links that are kept exact: `on`, `off` or `status`.
+    var index: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -408,6 +420,13 @@ struct MapServer: Sendable {
             do {
                 let action = String(target.prefix { $0 != "?" }.split(separator: "/").last ?? "")
                 return Self.response("200 OK", "application/json", try await screens(action, value("id"), query.filter { $0.name == "skip" }.compactMap(\.value)))
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case "GET /index/status", "POST /index/on", "POST /index/off":
+            guard target.hasPrefix("GET") || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
+            do {
+                return Self.response("200 OK", "application/json", try await index(String(target.split(separator: "/").last ?? "")))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

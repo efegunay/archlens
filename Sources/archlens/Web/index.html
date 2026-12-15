@@ -252,6 +252,11 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 #hits p { padding: 16px; color: var(--second); }
 #toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); padding: 12px 20px; border-radius: 22px; background: light-dark(#1d1d1fe6, #f5f5f7eb); color: light-dark(#f5f5f7, #1d1d1f); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); z-index: 9; max-width: calc(100vw - 32px); }
 #toast.on { opacity: 1; }
+.live { display: flex; gap: 8px; align-items: center; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
+.live.busy::before { background: var(--blue); }
+[hidden] { display: none !important; }
+#ready { position: fixed; left: calc(50% + 134px); bottom: 32px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 8px 8px 8px 20px; border-radius: 26px; background: light-dark(#fff, #3a3a3c); box-shadow: 0 4px 24px #0006; font-size: 14px; width: max-content; max-width: calc(100vw - 32px); }
 #tip { position: fixed; z-index: 10; max-width: min(420px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: light-dark(#1d1d1f, #f5f5f7); color: light-dark(#f5f5f7, #1d1d1f); font-size: 13px; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; visibility: hidden; }
 #tip.on { visibility: visible; }
 .state { min-height: 90vh; display: grid; align-content: center; justify-items: center; text-align: center; gap: 20px; padding: 32px; max-width: 680px; margin: auto; }
@@ -260,6 +265,7 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .state .code { padding: 12px 20px; border-radius: 14px; background: var(--card); }
 
 @media (max-width: 760px) {
+  #ready { left: 50%; }
   body { height: auto; display: block; }
   h1 { font-size: 32px; line-height: 36px; }
   h2 { font-size: 24px; line-height: 28px; }
@@ -399,13 +405,14 @@ button.uml:hover { background: var(--fill); }
   <button class="find" id="find"></button>
   <nav aria-label="Pages"></nav>
   <footer>
-    <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><button class="link">Why some are guesses</button></div>
+    <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><small class="live" id="live" hidden></small><button class="link">Why some are guesses</button></div>
     <button class="btn" id="theme"></button>
   </footer>
 </div>
 <main id="main" tabindex="-1"></main>
 <dialog id="search" aria-label="Search"><input type="search" id="query" placeholder="A screen, button, part or file" aria-label="Search" autocomplete="off"><div id="hits"></div></dialog>
 <div id="toast" role="status"></div>
+<div role="status"><div id="ready" hidden><span>The links now match your last edit.</span><button class="btn first">Reload</button></div></div>
 <div id="tip" aria-hidden="true"></div>
 <script>
 "use strict"
@@ -1504,6 +1511,62 @@ async function followShots() {
   render()
 }
 const whyNot = entries => el("ul", { className: "reasons" }, entries.filter(([id]) => nodes.has(id)).map(([id, text]) => el("li", {}, plainName(id), " ", el("small", { className: "code", textContent: nodes.get(id).name }), el("br"), el("span", { className: "second", textContent: text }))))
+/** Links kept exact by building a copy. `seen` is what this page was made from. */
+const exact = { status: null, seen: null, asking: false, waiting: false, problem: null }
+async function askIndex(path, options) {
+  const answer = await fetch(`/index/${path}`, options).catch(() => { throw new Error(STOPPED) })
+  if (!answer.ok) throw new Error(await answer.text())
+  return answer.json()
+}
+function showIndex(status) {
+  const before = JSON.stringify(exact.status), isNew = !!status.ready && status.ready !== exact.seen
+  exact.status = status
+  $("live").hidden = !status.building && !isNew
+  $("live").className = `live${status.building ? " busy" : ""}`
+  $("live").textContent = status.building ? "Updating links…" : "New links are ready"
+  $("ready").hidden = status.building || !isNew
+  $("ready").firstChild.textContent = status.problem ? "There are new links, but some can still be guesses." : "The links now match your last edit."
+  if (JSON.stringify(status) !== before) $("exact")?.draw()
+}
+async function followIndex() {
+  while (true) {
+    await new Promise(done => setTimeout(done, 2000))
+    // While the switch is being moved, an older answer would move it back.
+    if (!exact.status?.on || exact.waiting || document.hidden) continue
+    const status = await askIndex("status").catch(() => null)
+    if (status && !exact.waiting) showIndex(status)
+  }
+}
+/** The switch, what would run, and how far it is. Nothing is copied or built before "Turn on". */
+function keepingExact() {
+  const box = el("div", { className: "explain", id: "exact", style: "gap:20px" })
+  const turn = async to => {
+    Object.assign(exact, { waiting: true, asking: false, problem: null })
+    draw()
+    try { showIndex(await askIndex(to, { method: "POST" })) } catch (error) { exact.problem = error.message }
+    exact.waiting = false
+    ;($("exact") ?? box).draw()
+  }
+  const draw = () => {
+    const { status, asking, waiting } = exact, { on, building } = status, problem = exact.problem ?? status.problem, error = problem?.match(/^(.+):(\d+):\d+: error: (.+)$/)
+    box.replaceChildren(...[
+      el("label", { className: "bar spread" }, el("span", {}, el("b", { textContent: "Keep links exact" }), el("br"), el("span", { className: "second", textContent: on ? "On. A few seconds after each edit, ArchLens builds a copy of the project."
+        : asking ? "Not on yet." : "Off. Links are exact again after you build in Xcode." })), el("input", { type: "checkbox", className: "switch", checked: on || asking, disabled: waiting, data: { role: "switch" },
+        onchange: event => { if (!event.target.checked && on) return turn("off"); exact.asking = event.target.checked; draw() } })),
+      asking && !on ? el("div", { className: "block", style: "gap:16px" },
+        notice("This runs the project’s build scripts on your Mac. Use it only for a project that you trust."),
+        el("p", { textContent: "ArchLens keeps its own copy of the project and builds that in the background after each edit, also the next time you open this project. Your project and your Xcode builds are not changed." }),
+        note("The first build can take a few minutes, later ones are much shorter. It can download packages. The copy can need 1 GB or more and is deleted when you switch this off."),
+        el("div", { className: "bar", style: "gap:12px" }, btn("Turn on", () => turn("on"), true), btn("Cancel", () => { exact.asking = false; draw() }))) : null,
+      building ? el("div", { className: "block", style: "gap:12px", data: { "aria-live": "polite" } }, note("Building the copy after your last edit…"), el("div", { className: "meter busy" }, el("i"))) : null,
+      problem && !building ? el("div", { className: "block", style: "gap:8px" }, notice(error ? "Your code does not build right now, so some links can still be guesses. ArchLens tries again after your next edit." : problem),
+        error ? el("small", { className: "code", textContent: `${error[1]}:${error[2]}  ${error[3]}` }) : null) : null,
+    ].filter(Boolean))
+  }
+  box.draw = draw
+  draw()
+  return box
+}
 /** The switch, what would run, and how far it is. Nothing is copied, built or run before "Take the pictures". */
 function shooting() {
   const box = el("div", { className: "explain", id: "shooting", style: "gap:20px" })
@@ -1826,7 +1889,8 @@ const pages = {
     return el("div", { className: "page" }, head(D.index ? `Sure about ${D.index.indexedFiles} of ${plural(D.allFiles, "file")}.` : "Never built.",
       D.index ? "When Xcode builds a project, it notes what every name means. In files built since their last edit, links are exact. In the others they are guesses, and some can be wrong."
         : "Links are guesses, and some can be wrong. Build the project once in Xcode, then reload this page for exact links."),
-    built ? note(`Last build: ${new Date(built).toLocaleString("en")}. Build in Xcode and reload this page to update.`) : null,
+    exact.status ? card(keepingExact()) : null,
+    built ? note(`Last build: ${new Date(built).toLocaleString("en")}.${exact.status?.on ? "" : " Build in Xcode and reload this page to update."}`) : null,
     list("Edited after their last build.", null, new Set(D.index?.staleFiles)), list("Never built.", "Files of a target that was not built on this Mac", new Set(D.index?.missingFiles)))
   },
 }
@@ -1992,17 +2056,21 @@ document.documentElement.addEventListener("pointerleave", hideTip)
 
 async function start() {
   $("main").replaceChildren(state("Reading the project.", "Finding files, screens and connections.", el("div", { className: "meter busy" }, el("i"))))
+  // Before the map: a build that ends in between is then offered, not missed.
+  const status = await askIndex("status").catch(() => null)
+  exact.seen = status?.ready ?? null
   const answer = await fetch(`/map.json${location.search}`).catch(() => null), retry = btn("Try again", start, true)
   if (!answer) return $("main").replaceChildren(state("ArchLens isn’t running.", "Start it again in Terminal with archlens serve and your project’s folder, then try again. Your place is kept.", retry))
   if (!answer.ok) return $("main").replaceChildren(state("The project could not be read.", await answer.text(), retry))
   load(await answer.json())
   $("project").textContent = D.name
   $("root").textContent = D.root.replace(/^\/Users\/[^/]+/, "~")
-  const [text, meter, link] = $("build").children
+  const [text, meter, , link] = $("build").children
   text.textContent = D.index ? `Sure about ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
   meter.firstChild.style.width = `${(D.index?.indexedFiles ?? 0) / D.allFiles * 100}%`
   link.onclick = () => go("build")
   $("build").hidden = false
+  if (status) showIndex(status)
   render()
   // Still taking pictures for a page that was reloaded.
   shots.progress = await askScreens("progress").catch(() => null)
@@ -2012,8 +2080,10 @@ async function start() {
   if (texts.progress?.running) { $("describing")?.draw(); followTexts().catch(error => { Object.assign(texts, { progress: null, problem: error.message }); $("describing")?.draw() }) } else texts.progress = null
 }
 addEventListener("hashchange", render)
+$("ready").lastChild.onclick = () => location.reload()
 render()
 start()
+followIndex()
 </script>
 </body>
 </html>

@@ -60,6 +60,19 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
     #expect(await answer("GET /open?path=A.swift", origin: "http://127.0.0.1:4170").hasPrefix("HTTP/1.1 404"))
 }
 
+@Test func buildsACopyOnlyForItsOwnPage() async {
+    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _ in }, index: { Data($0.utf8) })
+    func answer(_ request: String, origin: String? = nil) async -> String {
+        let origin = origin.map { "Origin: \($0)\r\n" } ?? ""
+        return String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\(origin)\r\n"), as: UTF8.self)
+    }
+    #expect(await answer("GET /index/status").hasSuffix("\r\n\r\nstatus"))
+    #expect(await answer("POST /index/on", origin: "http://127.0.0.1:4170").hasSuffix("\r\n\r\non"))
+    #expect(await answer("POST /index/on").hasPrefix("HTTP/1.1 403"))
+    #expect(await answer("POST /index/off", origin: "http://evil.example").hasPrefix("HTTP/1.1 403"))
+    #expect(await answer("GET /index/on").hasPrefix("HTTP/1.1 404"))
+}
+
 @Test func opensOnlyFilesOfTheMap() throws {
     let root = URL(filePath: "/project", directoryHint: .isDirectory)
     let graph = Graph(metadata: Metadata(root: root.path, language: "swift", analyzer: "test"),

@@ -71,8 +71,9 @@ With several indexes, each file uses every build newer than its last edit. A fil
 
 `archlens serve ~/MyApp --fresh-index` keeps the links exact while you edit. A few seconds after an edit it updates a copy of the project in `~/Library/Caches/ArchLens`, builds every scheme of the copy in the background, and says in the terminal when to reload the page. Neither the project nor the builds you make in Xcode are touched.
 
+- **Keep links exact** under “Why some are guesses” does the same from the page, which then offers to reload itself when new links are ready. The switch is remembered for the project; switching it off stops the build and deletes the copy.
 - It is off until you ask for it, because building **runs the project's scripts, macros and plugins and can download packages: use it only for a project that you trust**.
-- The first build takes as long as a clean build, later ones only build what changed. The copy and its builds stay, about 1 GB for a medium project; delete the folder to get the space back.
+- The first build takes as long as a clean build, later ones only build what changed. The copy and its builds stay until you switch it off on the page, about 1 GB for a medium project.
 - A file counts as up to date only when the copy that was built has the same text. Code that does not compile can keep links by name; the terminal shows the first errors.
 
 ## The graph

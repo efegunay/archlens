@@ -74,7 +74,7 @@ Benzer yaklaşım: grapha (Index Store → SwiftSyntax → tree-sitter sırası)
 - **AI, API anahtarıyla değil** Mac'teki `claude` komutuyla ve yalnızca istenince çalışıyor.
 
 ### Bilinen genel eksikler
-- Derlenmemiş veya derlemeden sonra değişmiş dosyalarda bağlantılar isimle eşleşiyor, yanlış olabilir. `serve --fresh-index` bunu projenin bir kopyasını derleyerek giderir; sayfada henüz düğmesi yok.
+- Derlenmemiş veya derlemeden sonra değişmiş dosyalarda bağlantılar isimle eşleşiyor, yanlış olabilir. “Keep links exact” anahtarı veya `serve --fresh-index` bunu projenin bir kopyasını derleyerek giderir.
 - deckOS, HeadLink, mixr ve ArchLens'in kendisinde denendi. UIKit ağırlıklı, storyboard kullanan veya çok büyük bir projede denenmedi.
 - Swift olmayan kod (HeadLink'teki C++ köprüsü gibi) haritada yok.
 - Kurulum paketi yok; kaynaktan derleniyor.
