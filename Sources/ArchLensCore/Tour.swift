@@ -233,8 +233,6 @@ private struct Guide {
     }
 
     /// The chain of calls from a tap through the most modules and files, as short as that allows.
-    /// shortcut: the graph keeps one line per caller and callee, so a tap that repeats an earlier
-    /// call is not followed. Keep every line if people should pick the tap.
     private func longestFlow() -> Chain? {
         let calls = Dictionary(grouping: edges.filter { edge in
             [.calls, .references].contains(edge.kind) && nodes[edge.to]?.kind == .function && nodes[edge.to]?.declaration != "init"
@@ -255,7 +253,7 @@ private struct Guide {
                         visit(chain + [edge], seen.union([edge.to]))
                     }
                 }
-                for edge in calls[node.id] ?? [] where edge.line.map({ tap.lines.start <= $0 && $0 <= tap.lines.end }) == true {
+                for edge in calls[node.id] ?? [] where edge.lines.contains(where: { tap.lines.start <= $0 && $0 <= tap.lines.end }) {
                     visit([edge], [node.id, edge.to])
                 }
             }

@@ -56,6 +56,22 @@ aside { overflow: auto; padding: 16px; background: var(--surface); border-left: 
 .stop:hover, .stop:focus-visible { background: var(--tile); }
 .stop > b { color: var(--muted); font-weight: 400; }
 .stop small { display: block; color: var(--muted); }
+.taps { columns: 260px; column-gap: 20px; padding: 16px; }
+.taps section { break-inside: avoid; margin-bottom: 18px; }
+.taps h3 { margin: 0 0 4px; font-size: 14px; }
+.flow { padding: 16px 20px 40px; max-width: 900px; }
+.flow ul { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
+.flow > ul { padding: 0; border: 0; }
+.flow li { padding: 5px 0; overflow-wrap: anywhere; }
+.flow li > .name { border: 0; background: none; padding: 0; font-weight: 600; text-align: left; }
+.flow li > .name:hover { text-decoration: underline; }
+.flow small { display: block; color: var(--muted); }
+.flow summary { color: var(--muted); padding: 2px 0; }
+.effect { display: grid; grid-template-columns: 12px 1fr; gap: 6px; padding: 2px 0; }
+.effect .mark { margin-top: 5px; }
+.effect > span { min-width: 0; overflow-wrap: anywhere; }
+.effect small { display: block; color: var(--muted); }
+.effect.state { --c: var(--in); } .effect { --c: var(--out); }
 .steps { display: flex; gap: 8px; margin: 16px 0; }
 .steps button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .steps button.next { border-color: var(--text); }
@@ -109,11 +125,12 @@ pre { max-height: 40vh; overflow: auto; margin: 6px 0; padding: 8px; border-radi
   <nav aria-label="View">
     <button data-view="map">Files</button>
     <button data-view="screens">Screens</button>
+    <button data-view="flows">Flows</button>
     <button data-view="changes">Changes</button>
     <button data-view="tour">Tour</button>
   </nav>
   <div id="search">
-    <input id="query" type="search" placeholder="Find a file, type or function" aria-label="Find a file, type or function" autocomplete="off">
+    <input id="query" type="search" placeholder="Find a file, type, function or button" aria-label="Find a file, type, function or button" autocomplete="off">
     <div id="results"></div>
   </div>
   <label><input type="checkbox" id="tests"> Show tests</label>
@@ -147,20 +164,21 @@ const group = (items, key) => {
 }
 
 let graph, tour, nodes, children, extensions, incoming, outgoing, stale, unbuilt
-let impact, impactError, request, requestID, changesByFile, affected
+let impact, impactError, request, requestID, effectKinds, effectWords, taps, changesByFile, affected
 let view = "map", selected = null, language = "tr"
-let step = 0
+let step = 0, tapIndex = null
 // What Claude wrote, by language; `asking` while it writes.
 let written = {}, asking = false, askError = null
 
 function load(data) {
-  ({ graph, tour, impact, impactError, request, requestID } = data)
+  ({ graph, tour, impact, impactError, request, requestID, effectKinds, effectWords } = data)
   nodes = new Map(graph.nodes.map(n => [n.id, n]))
   children = group(graph.nodes.filter(n => n.parent), n => n.parent)
   const links = graph.edges.filter(e => e.kind !== "contains")
   extensions = group(links.filter(e => e.detail === "extension"), e => e.to)
   incoming = group(links, e => e.to)
   outgoing = group(links, e => e.from)
+  taps = graph.nodes.flatMap(node => (node.taps ?? []).map((tap, index) => ({ ...tap, index, node })))
   stale = new Set(graph.metadata.index?.staleFiles)
   unbuilt = new Set(graph.metadata.index?.missingFiles)
   changesByFile = group(impact?.changeSet.changes ?? [], change => change.path)
@@ -405,6 +423,11 @@ function drawPanel() {
     parts.push(el("p", { className: "notice", textContent: "This file was never built. What it calls is matched by name." }))
 
   parts.push(...changesIn(node))
+  if (node.kind === "function") parts.push(el("p", {}, el("button", { className: "link", textContent: "Follow what it calls", onclick: () => openFlow(node.id) })))
+  if (node.kind !== "module") {
+    const inside = family(node.id)
+    parts.push(...section("Buttons and taps", taps.filter(tap => inside.has(tap.node.id)).map(tapRow)))
+  }
 
   if (node.state) parts.push(...section("State", node.state.map(s =>
     el("p", { textContent: `@${s.wrapper} ${s.name}${s.type ? `: ${s.type}` : ""}` }))))
@@ -430,8 +453,104 @@ function languageButton() {
   const other = language === "en" ? "tr" : "en"
   return el("button", { className: "link", textContent: { en: "English", tr: "Türkçe" }[other], lang: other, onclick: () => {
     language = other
-    drawPanel()
+    view === "flows" ? draw() : drawPanel()
   } })
+}
+
+// MARK: Flows
+
+const say = (en, tr) => language === "tr" ? tr : en
+const tapName = tap => tap.title ? `“${tap.title}”` : say(`Tap on line ${tap.lines.start}`, `${tap.lines.start}. satırdaki dokunuş`)
+const openFlow = (id, tap) => { closeSearch(); location.hash = `flows/${encodeURIComponent(id)}${tap == null ? "" : `/${tap}`}` }
+const tapRow = tap => {
+  const button = row(tap.node.id, tapName(tap), `${label(tap.node)}, ${tap.node.path.split("/").at(-1)}:${tap.lines.start}`, "", true)
+  button.onclick = () => openFlow(tap.node.id, tap.index)
+  return button
+}
+
+/** Buttons to start from; inside the selection, if there is one. */
+function drawTaps() {
+  const inside = selected && family(selected)
+  const shown = taps.filter(tap => (!inside || inside.has(tap.node.id)) && ($("tests").checked || !isTest(tap.node)))
+  const type = node => { while (nodes.get(node.parent) && !["type", "screen"].includes(node.kind)) node = nodes.get(node.parent); return node }
+  const groups = [...group(shown, tap => `${ancestor(tap.node, "module").name}, ${type(tap.node).name}`)].sort((a, b) => a[0].localeCompare(b[0]))
+  $("main").replaceChildren(shown.length
+    ? el("div", { className: "taps" }, ...groups.map(([name, list]) => el("section", {}, el("h3", { textContent: name }), ...list.map(tapRow))))
+    : el("p", { id: "message", textContent: say("There is no button here. Find a function with the search to follow it.", "Burada düğme yok. Aramadan bir fonksiyon bulup izleyebilirsin.") }))
+  $("panel").replaceChildren(...[
+    el("h2", { textContent: say("Flows", "Akışlar") }),
+    el("p", { className: "summary", textContent: say("Pick a button to see what runs after it, step by step, and where it reaches the network, files, other apps or the screen's state. Any function works too: find it with the search.",
+      "Bir düğme seç: ardından kodda adım adım ne çalıştığını, nerede ağa, dosyaya, başka uygulamalara veya ekranın state'ine ulaştığını gör. Aramadan bulduğun her fonksiyon da olur.") }),
+    selected && link(selected, fullName(nodes.get(selected))),
+    selected && el("p", {}, el("button", { className: "link", textContent: say("All buttons", "Bütün düğmeler"), onclick: () => { location.hash = "flows/" } })),
+    languageButton(),
+  ].filter(Boolean))
+}
+
+const effectRow = (effect, where, title = `${effectWords[effect.kind][language]}: ${effect.what}`) => el("div", { className: `effect ${effect.kind}` },
+  el("span", { className: `mark ${effect.source === "index" ? "full" : ""}` }),
+  el("span", {}, title, el("small", { textContent: where + (effect.source === "index" ? "" : say(", matched by name", ", isimle eşleşti")) })))
+
+function flowStep(step, level, openAll) {
+  const notes = [`${step.module}, ${step.path.split("/").at(-1)}${step.line ? `:${step.line}` : ""}`,
+    step.implementation && say("one of the implementations", "uygulamalardan biri"),
+    step.passed && say("passed on, runs later", "değer olarak verilir, sonra çalışır"),
+    step.via.length && say("through ", "aradan geçtiği: ") + step.via.join(", "),
+    !step.confirmed && say("matched by name", "isimle eşleşti"),
+    step.repeated && say("shown elsewhere in this flow", "bu akışta başka yerde açık"),
+    step.cut && say(`${step.cut} more calls not followed`, `${step.cut} çağrı daha izlenmedi`)].filter(Boolean)
+  const more = step.steps.length && el("details", { open: openAll || level < 2 },
+    el("summary", { textContent: say(plural(step.steps.length, "next step"), `${step.steps.length} sonraki adım`) }),
+    el("ul", {}, ...step.steps.map(next => flowStep(next, level + 1, openAll))))
+  return el("li", {},
+    el("button", { className: "name", textContent: step.name, title: say("Start from here", "Buradan başlat"), onclick: () => openFlow(step.id) }),
+    el("small", { textContent: notes.join(", ") }), step.doc ? el("small", { textContent: step.doc }) : null,
+    ...step.effects.map(effect => effectRow(effect, say(`line ${effect.line}`, `satır ${effect.line}`))),
+    step.helpers.length ? el("details", {}, el("summary", { textContent: say(`${plural(step.helpers.length, "call")} with no effect found`, `etki bulunmayan ${step.helpers.length} çağrı`) }),
+      el("small", { textContent: step.helpers.map(helper => helper.name).join(", ") })) : null,
+    more || null)
+}
+
+let flowOnScreen
+async function drawFlow() {
+  const node = nodes.get(selected), tap = tapIndex == null ? null : node.taps?.[tapIndex]
+  const key = `${selected}/${tapIndex}`
+  if (flowOnScreen?.key !== key) {
+    $("main").replaceChildren(el("p", { id: "message", textContent: say("Following the calls…", "Çağrılar izleniyor…") }))
+    const response = await fetch(`/flow.json?id=${encodeURIComponent(selected)}${tapIndex == null ? "" : `&tap=${tapIndex}`}`).catch(() => null)
+    const data = response?.ok ? await response.json() : null
+    // Another page was opened meanwhile.
+    if (view !== "flows" || key !== `${selected}/${tapIndex}`) return
+    if (!data) {
+      $("main").replaceChildren(el("p", { id: "message", textContent: response ? await response.text() : "ArchLens does not answer. Is it still running?" }))
+      return
+    }
+    flowOnScreen = { key, ...data }
+  }
+  const { flow, effects } = flowOnScreen
+  const count = step => 1 + step.steps.reduce((sum, next) => sum + count(next), 0)
+  const tree = el("div", { className: "flow", lang: language }, el("ul", {}, flowStep(flow.start, 0, count(flow.start) <= 25)))
+  const scroll = $("main").scrollTop
+  $("main").replaceChildren(tree)
+  $("main").scrollTop = scroll
+
+  const reached = effectKinds.map(kind => [kind, effects.filter(hit => hit.effect.kind === kind)]).filter(([, hits]) => hits.length)
+  const place = hit => `${hit.name}, ${hit.path.split("/").at(-1)}:${hit.effect.line}`
+  $("panel").replaceChildren(...[
+    el("h2", { textContent: tap ? tapName(tap) : fullName(node) }),
+    el("p", { textContent: `${tap ? `${label(node)}, ` : ""}${node.path}:${tap?.lines.start ?? node.lineRange.start}` }),
+    flow.unbuilt.length && el("p", { className: "notice", textContent: say("Some calls can be missing: files on the way were edited after their last build, or never built: ",
+      "Bazı çağrılar eksik olabilir. Yoldaki şu dosyalar son derlemeden sonra değişti ya da hiç derlenmedi: ") + flow.unbuilt.map(path => path.split("/").at(-1)).join(", ") }),
+    el("p", { className: "summary", textContent: reached.length
+      ? say("Everything this can reach, the closest first. Which of it runs depends on the conditions in the code.", "Ulaşabileceği her yer, en yakını önce. Hangisinin çalışacağı koddaki koşullara bağlı.")
+      : say("No network, file, system or state change was found.", "Ağ, dosya, sistem veya state değişikliği bulunmadı.") }),
+    ...reached.flatMap(([kind, hits]) => section(effectWords[kind][language], hits.map(hit => effectRow(hit.effect, place(hit), hit.effect.what)))),
+    el("h3", { textContent: say("More", "Diğer") }),
+    el("p", {}, el("button", { className: "link", textContent: say("All buttons", "Bütün düğmeler"), onclick: () => { location.hash = "flows/" } })),
+    el("p", {}, el("button", { className: "link", textContent: say("Show in Files", "Files'ta göster"), onclick: () => { location.hash = `map/${encodeURIComponent(selected)}` } })),
+    languageButton(),
+  ].filter(Boolean))
+  $("panel").scrollTop = 0
 }
 
 // MARK: Tour
@@ -589,7 +708,8 @@ function search() {
   const found = graph.nodes.filter(n => n.declaration !== "extension" && ($("tests").checked || !isTest(n)))
     .map(node => ({ node, rank: rank(node) })).filter(r => r.rank < 9)
     .sort((a, b) => a.rank - b.rank || a.node.name.length - b.node.name.length).slice(0, 30)
-  $("results").replaceChildren(...found.length
+  const buttons = taps.filter(tap => tap.title?.toLowerCase().includes(query)).slice(0, 8)
+  $("results").replaceChildren(...buttons.map(tapRow), ...found.length || buttons.length
     ? found.map(({ node }) => row(node.id, fullName(node), `${node.declaration ?? node.kind}, ${node.path}`, "", true))
     : [el("p", { textContent: "Nothing with that name." })])
 }
@@ -606,15 +726,17 @@ function select(id) {
 
 function draw() {
   for (const button of document.querySelectorAll("nav button")) button.setAttribute("aria-pressed", button.dataset.view === view)
+  if (view === "flows") return tapIndex != null || nodes.get(selected)?.kind === "function" ? drawFlow() : drawTaps()
   view === "screens" ? drawScreens() : drawMap()
   drawPanel()
 }
 
 function route() {
-  const [, name, id] = /^#(\w+)\/?(.*)$/.exec(location.hash) ?? []
-  view = ["screens", "changes", "tour"].includes(name) ? name : "map"
+  const [, name, id, tap] = /^#(\w+)\/?([^/]*)\/?(\d*)$/.exec(location.hash) ?? []
+  view = ["screens", "flows", "changes", "tour"].includes(name) ? name : "map"
   if (view === "tour" && /^\d+$/.test(id)) step = Math.max(0, Math.min(tour.steps.length, Number(id)) - 1)
   selected = nodes.has(decodeURIComponent(id ?? "")) ? decodeURIComponent(id) : null
+  tapIndex = view === "flows" && tap && nodes.get(selected)?.taps?.[tap] ? Number(tap) : null
   draw()
 }
 
@@ -627,7 +749,7 @@ fetch("/map.json").then(async response => {
   drawIndex()
   route()
   addEventListener("hashchange", route)
-  addEventListener("resize", () => view !== "screens" && drawMap())
+  addEventListener("resize", () => !["screens", "flows"].includes(view) && drawMap())
   $("tests").onchange = draw
   for (const button of document.querySelectorAll("nav button"))
     button.onclick = () => {

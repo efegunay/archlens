@@ -41,6 +41,13 @@ struct Declaration {
     var state: [StateProperty] = []
     var taps: [Tap] = []
     var doc: String?
+    /// Properties that update the screen when they change.
+    var observed: [(name: String, position: Position)] = []
+    /// Names written to, such as `x` in `x = 1`, `self.x.y = 1` and `x.append(1)`.
+    var assigned: [(name: String, line: Int)] = []
+    var effects: [Effect] = []
+    /// Types of a type's properties, or of a function's parameters and variables, by name.
+    var values: [String: [String]] = [:]
     /// Functions only.
     var labels: [String] = []
 
@@ -54,6 +61,8 @@ struct Use {
     enum Kind {
         case reference
         case call(labels: [String])
+        /// `Store().save()`: the type itself is already a call of its own.
+        case callOnNew(labels: [String])
         case navigates(via: String)
         case ownsState(detail: String)
     }

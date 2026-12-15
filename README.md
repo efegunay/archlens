@@ -10,6 +10,7 @@ opens the project's map in the browser:
 
 - **Files**: every file as a box, as large as its code, grouped by target. Pick a file, type or function to color what uses it (blue) and what it uses (orange), and to list its callers and calls.
 - **Screens**: which SwiftUI screen opens which, and how.
+- **Flows**: pick a button, tap or any function and follow what runs after it, step by step, to the network, files, settings, the Keychain, processes, other apps and state changes. Steps that only pass a call on are folded, and so are calls where no effect was found.
 - **Changes**: what the last commit and your uncommitted work changed (dark purple), and the code and screens that can feel it (lighter). `--since <commit>` goes further back, `--working-tree` leaves the last commit out.
 - **Tour**: a first look in five steps: where the app starts, the modules, the main screens, the most used types, and one tap followed through the code. In Turkish or English.
 - A filled dot is a connection confirmed by the compiler, an empty one is matched by name. Files edited since their last build have a yellow border.
@@ -19,6 +20,8 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 `archlens scan ~/MyApp --out out/graph.json` writes the same graph as JSON.
 
 `archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language en` for an English summary (default Turkish), and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
+
+`archlens flow ~/MyApp "Add"` prints the Flow of a button as Markdown; without a name it lists the buttons. It also takes `Type.method(_:)`, a bare function name or `File.swift:120`, with `--depth` (default 6), `--language en` and `--out`. Nothing leaves your Mac.
 
 ## Claude's explanation
 
@@ -51,7 +54,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `screen` | any SwiftUI `View`, small components included; `state` lists its property wrappers |
 | `function` | methods, initializers, free functions |
 
-`taps` lists the buttons and tap gestures in a type or function, `doc` is the first sentence of its `///` comment.
+`taps` lists the buttons and tap gestures in a type or function, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
 
 | Edge | |
 |---|---|
@@ -62,20 +65,23 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `navigates` | sheet, fullScreenCover, popover, navigationDestination, NavigationLink, and scenes to their first screen |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
 
-`source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1.
+`source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1. `otherLines` has the repeated uses of the same connection.
 
 ## Limits
 
 - Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs.
 - A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
 - Using a property or an enum case of a type is not an edge unless the type is named.
-- By name only (no index, edited files, inactive `#if` branches): no calls through a value (`controller.pair()`), implicit members or inherited methods, and overloads that differ only by type can be mixed up.
+- By name only (no index, edited files, inactive `#if` branches): calls through a value (`controller.pair()`) are found only when the type of the value is written nearby; no implicit members or inherited methods, and overloads that differ only by type can be mixed up.
 
 - "Can be affected" means that a path of uses leads there, not that something breaks. Reading a changed property or state is not followed, and what used deleted code is not listed.
 - Changes are always compared with the files as they are now. To see an old commit, check it out in a copy.
 - The short summary comes from a template. Claude's explanation can be wrong, and is gone when the page reloads.
 
-- The Tour shows one tap, the one that passes through the most modules and files. A tap that only repeats a call made earlier in the same type or function is not followed.
+- The Tour shows one tap, the one that passes through the most modules and files.
+
+- A Flow shows everything that can run, not what runs each time: conditions are not read. Not followed: closures stored in a property and called later, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
+- Network, file and system calls come from a list of common Apple APIs (`SystemCalls.swift`). Anything else, such as a third-party library, is not marked: "no effect found" does not mean that there is none.
 
 ## Development
 

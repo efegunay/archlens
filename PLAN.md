@@ -64,7 +64,7 @@ Benzer yaklaşım: grapha (Index Store → SwiftSyntax → tree-sitter sırası)
 |---|---|---|---|
 | 1. Mimari haritası | Büyük ölçüde | Modüller, dosyalar, tipler, kim kimi kullanıyor (Files) | Katmanlar (View, Service, Model) ayrılmıyor; kutu başına AI özeti yok |
 | 2. SwiftUI ekran akışı | Büyük ölçüde | Hangi ekran hangisini nasıl açıyor, state'ler (Screens) | View ağacı çizilmiyor; `TabView` sekmeleri ve yardımcı fonksiyonla açılan ekranlar bulunmuyor |
-| 3. Akış görünümü | Kısmen | Turda bir dokunuşun yolu, örnek olarak | İstenen düğmeden başlatılamıyor; network ve kayıt katmanı işaretlenmiyor |
+| 3. Akış görünümü | Tamam | Flows ve `archlens flow`: istenen düğme veya fonksiyondan ağ, dosya, anahtar zinciri, sistem ve state değişikliklerine kadar adımlar | Saklanan closure, bildirim, delegate, hesaplanan property ve `didSet` izlenmiyor; üçüncü taraf kütüphaneler işaretlenmiyor |
 | 4. Değişiklik etki haritası | Tamam | `archlens diff`, Changes, istenince Claude'un açıklaması | Okunan property'ler izlenmiyor; silinen kodun eski kullanıcıları listelenmiyor |
 | 5. Giriş turu | Tamam | Tour ve `archlens tour --out`, Türkçe ve İngilizce | Belge yorumları çevrilmiyor, kaynakta yazdığı dilde kalıyor |
 
@@ -75,12 +75,11 @@ Benzer yaklaşım: grapha (Index Store → SwiftSyntax → tree-sitter sırası)
 
 ### Bilinen genel eksikler
 - Derlenmemiş veya derlemeden sonra değişmiş dosyalarda bağlantılar isimle eşleşiyor, yanlış olabilir.
-- Aynı fonksiyonun aynı fonksiyonu ikinci kez çağırması ayrı kaydedilmiyor. Bu yüzden bazı dokunuşların yolu bulunamıyor.
 - Ayrıntılı olarak yalnızca deckOS'ta denendi.
 - Kurulum paketi yok; kaynaktan derleniyor.
 
 ### Önerilen yol haritası
-1. **Akış görünümü:** istenen düğmeyi veya fonksiyonu seçip yolunu görmek; network, dosya ve kayıt adımlarını işaretlemek.
+1. ~~**Akış görünümü**~~ Tamam.
 2. **Başka projelerde deneme:** ~/Developer içindekiler; çıkan hataları düzeltmek.
 3. **Kolay kurulum:** tek komutla kurulan sürüm. GitHub'a koyma kararı buna bağlı.
 4. **Daha doğru etki:** okunan property'leri ve silinen kodun eski kullanıcılarını izlemek.

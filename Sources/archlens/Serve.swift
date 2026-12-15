@@ -21,7 +21,7 @@ struct Serve: AsyncParsableCommand {
         _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
-        let shown = ShownRequest()
+        let shown = Shown()
         let server = MapServer(port: port, map: {
             let graph = try await project.scan()
             // Without a repository the rest of the map still works; the page says why changes are missing.
@@ -30,6 +30,7 @@ struct Serve: AsyncParsableCommand {
                 return (impact, try SummaryRequest(impact, graph: graph, git: Git(root: project.root)))
             }
             let (impact, request) = (try? found.get()) ?? (nil, nil)
+            await shown.set(graph)
             return try MapData(graph: graph, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request)).json()
         }, summary: { id, language in
@@ -37,6 +38,11 @@ struct Serve: AsyncParsableCommand {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
             }
             return try await Claude().answer(to: request.text, instructions: instructions)
+        }, flow: { id, tap in
+            guard let graph = await shown.graph, let flow = Flow(from: id, tap: tap, in: graph) else {
+                throw Problem("This is not in the project any more. Reload the page.")
+            }
+            return try JSONEncoder().encode(FlowData(flow: flow))
         })
         try await server.start()
 
@@ -48,16 +54,34 @@ struct Serve: AsyncParsableCommand {
     }
 }
 
-/// What the last loaded page showed as the text for Claude: exactly that is sent, and only by its button.
+/// What the last loaded page shows. Of the text for Claude, exactly that is sent, and only by its button.
 /// The id is random, so another web page cannot ask for it.
-private actor ShownRequest {
+private actor Shown {
+    private(set) var graph: Graph?
     private var current: (id: String, request: SummaryRequest)?
 
+    func set(_ graph: Graph) { self.graph = graph }
     func set(_ request: SummaryRequest?) -> String? {
         current = request.map { (UUID().uuidString, $0) }
         return current?.id
     }
     func request(_ id: String) -> SummaryRequest? { current?.id == id ? current?.request : nil }
+}
+
+private struct FlowData: Encodable {
+    struct Reached: Encodable {
+        var effect: Effect
+        var id: String
+        var name: String
+        var path: String
+    }
+    var flow: Flow
+    var effects: [Reached]
+
+    init(flow: Flow) {
+        self.flow = flow
+        effects = flow.effects.map { Reached(effect: $0.effect, id: $0.step.id, name: $0.step.name, path: $0.step.path) }
+    }
 }
 
 /// Everything the page shows.
@@ -68,6 +92,8 @@ private struct MapData: Encodable {
     var impactError: String?
     var request: SummaryRequest?
     var requestID: String?
+    var effectKinds = Effect.Kind.allCases
+    var effectWords = Dictionary(uniqueKeysWithValues: Effect.Kind.allCases.map { ($0.rawValue, $0.words) })
 
     func json() throws -> Data {
         let encoder = JSONEncoder()
@@ -90,6 +116,8 @@ struct MapServer: Sendable {
     let map: @Sendable () async throws -> Data
     /// Called when the person asks Claude for a summary, with the request's id and the language.
     let summary: @Sendable (String, String) async throws -> String
+    /// What runs after a function, or after one of a declaration's taps.
+    let flow: @Sendable (String, Int?) async throws -> Data
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -145,6 +173,17 @@ struct MapServer: Sendable {
         case "GET /map.json":
             do {
                 return Self.response("200 OK", "application/json", try await map())
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case _ where target.hasPrefix("GET /flow.json?"):
+            let query = URLComponents(string: String(target.dropFirst(4)))?.queryItems ?? []
+            guard let id = query.first(where: { $0.name == "id" })?.value else {
+                return Self.response("404 Not Found", "text/plain", Data("Not found".utf8))
+            }
+            do {
+                let tap = query.first { $0.name == "tap" }?.value.flatMap(Int.init)
+                return Self.response("200 OK", "application/json", try await flow(id, tap))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

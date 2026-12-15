@@ -86,6 +86,7 @@ public struct Node: Codable, Sendable, Equatable {
     public var taps: [Tap]?
     /// The first sentence of its documentation comment.
     public var doc: String?
+    public var effects: [Effect]?
 
     public init(id: String, kind: Kind, name: String, path: String, lineRange: LineRange? = nil,
                 parent: String? = nil, declaration: String? = nil, inheritedTypes: [String]? = nil,
@@ -163,6 +164,8 @@ public struct Edge: Codable, Sendable, Equatable {
     /// Line of the first occurrence, in `path`.
     public var line: Int?
     public var path: String?
+    /// Where the same thing happens again, in `path`.
+    public var otherLines: [Int]?
     /// How: "sheet", "@State controller", "extension", "override".
     public var detail: String?
 
@@ -177,4 +180,13 @@ public struct Edge: Codable, Sendable, Equatable {
         self.path = path
         self.detail = detail
     }
+
+    /// Keeps another place of the same edge.
+    public mutating func repeated(at line: Int?, in path: String?) {
+        guard let line, path == self.path, line != self.line, otherLines?.contains(line) != true else { return }
+        otherLines = (otherLines ?? []) + [line]
+    }
+
+    /// Every line it happens on.
+    public var lines: [Int] { (line.map { [$0] } ?? []) + (otherLines ?? []) }
 }

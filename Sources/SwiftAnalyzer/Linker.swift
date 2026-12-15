@@ -18,7 +18,12 @@ struct Linker {
     /// By owner (a type's node id, `module:Name` for a type outside the project, "" for free
     /// functions), then base name.
     private var functions: [String: [String: [Candidate]]] = [:]
-    private var seenEdges: Set<String> = []
+    /// Where each edge is, by its ends and kind.
+    private var seenEdges: [String: Int] = [:]
+    /// Names of the observed properties of each type.
+    private var observed: [String: Set<String>] = [:]
+    /// The types of each type's properties, with the place their names are looked up from.
+    private var properties: [String: [String: (chain: [String], scope: [String], file: Int)]] = [:]
 
     private struct Candidate {
         var id: String
@@ -46,6 +51,7 @@ struct Linker {
         for node in nodes {
             if let parent = node.parent { edges.append(Edge(from: parent, to: node.id, kind: .contains, confidence: 1)) }
         }
+        addEffects()
         for file in files.indices {
             linkInheritance(file)
             for use in files[file].facts.uses { link(use, in: file) }
@@ -142,6 +148,33 @@ struct Linker {
         }
     }
 
+    private mutating func addEffects() {
+        for (file, entry) in files.enumerated() {
+            for (index, declaration) in entry.facts.declarations.enumerated() where declaration.kind != .function {
+                let type = typeNode(index, file)
+                if !declaration.observed.isEmpty { observed[type, default: []].formUnion(declaration.observed.map(\.name)) }
+                for (name, chain) in declaration.values { properties[type, default: [:]][name] = (chain, declaration.innerScope, file) }
+            }
+        }
+        var found: [String: [Effect]] = [:]
+        for (file, entry) in files.enumerated() {
+            for (index, declaration) in entry.facts.declarations.enumerated() {
+                let effects = declaration.effects + stateChanges(index, file)
+                if !effects.isEmpty { found[ids[file][index]] = effects }
+            }
+        }
+        for index in nodes.indices { nodes[index].effects = found[nodes[index].id] }
+    }
+
+    /// Writes to observed properties of the type around a declaration. An initializer only sets the first values.
+    func stateChanges(_ index: Int, _ file: Int) -> [Effect] {
+        let declaration = files[file].facts.declarations[index]
+        guard declaration.keyword != "init", !declaration.assigned.isEmpty, let type = enclosingType(index, file),
+              let names = observed[type], let owner = type.split(separator: "/").last else { return [] }
+        return declaration.assigned.filter { names.contains($0.name) }
+            .map { Effect(kind: .state, what: "\(owner).\($0.name)", line: $0.line, source: .syntax) }
+    }
+
     // MARK: Edges
 
     private mutating func linkInheritance(_ file: Int) {
@@ -170,9 +203,14 @@ struct Linker {
                 add(source, type.candidate.id, .calls, type.confidence, use.line, file)
             } else if let function = resolveFunction(chain, labels, use.scope, file) {
                 add(source, function.candidate.id, .calls, function.confidence, use.line, file)
+            } else if let function = resolveMethod(use, labels, file) {
+                add(source, function.candidate.id, .calls, 0.6, use.line, file)
             } else {
                 linkReference(use, from: source, in: file)
             }
+        case .callOnNew(let labels):
+            guard let function = resolveFunction(use.chain, labels, use.scope, file) else { return }
+            add(source, function.candidate.id, .calls, function.confidence, use.line, file)
         case .navigates(let via):
             guard let type = resolveType(use.chain, use.scope, file), kinds[type.candidate.id] == .screen,
                   let origin = enclosingType(use.from, file) else { return }
@@ -194,12 +232,14 @@ struct Linker {
         }
     }
 
-    /// One edge per pair and kind: the first occurrence wins.
+    /// One edge per pair and kind.
     private mutating func add(_ from: String, _ to: String, _ kind: Edge.Kind, _ confidence: Double, _ line: Int,
                               _ file: Int, _ detail: String? = nil) {
         // A type naming itself says nothing; a function calling itself is recursion.
         guard from != to || kind == .calls else { return }
-        guard seenEdges.insert("\(from)|\(to)|\(kind.rawValue)").inserted else { return }
+        let key = "\(from)|\(to)|\(kind.rawValue)"
+        if let first = seenEdges[key] { return edges[first].repeated(at: line, in: files[file].facts.path) }
+        seenEdges[key] = edges.count
         edges.append(Edge(from: from, to: to, kind: kind, confidence: confidence, line: line,
                           path: files[file].facts.path, detail: detail))
     }
@@ -235,6 +275,23 @@ struct Linker {
             if let match = overload(members, labels, file) { return match }
         }
         return overload(functions[""]?[name] ?? [], labels, file)
+    }
+
+    /// `store.cart.add(_:)`: follows the written types of variables and properties to the method.
+    private func resolveMethod(_ use: Use, _ labels: [String], _ file: Int) -> Match? {
+        guard use.chain.count > 1, let from = use.from else { return nil }
+        let declaration = files[file].facts.declarations[from]
+        var type: String?
+        if declaration.kind == .function, let chain = declaration.values[use.chain[0]] {
+            type = resolveType(chain, use.scope, file)?.candidate.id
+        } else if let owner = enclosingType(from, file), let property = properties[owner]?[use.chain[0]] {
+            type = resolveType(property.chain, property.scope, property.file)?.candidate.id
+        }
+        for name in use.chain.dropFirst().dropLast() {
+            guard let property = type.flatMap({ properties[$0]?[name] }) else { return nil }
+            type = resolveType(property.chain, property.scope, property.file)?.candidate.id
+        }
+        return type.flatMap { overload(functions[$0]?[use.chain.last!] ?? [], labels, file) }
     }
 
     /// Exact labels first, then calls that leave out defaulted or trailing closure parameters:

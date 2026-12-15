@@ -46,7 +46,13 @@ public struct IndexStoreAnalyzer: Analyzer {
 
         var graph = linker.graph(root: root, analyzer: name)
         graph.metadata.index = info
-        graph.edges = IndexMerger(linker: linker, occurrences: occurrences, stale: stale).edges()
+        let merger = IndexMerger(linker: linker, occurrences: occurrences, stale: stale)
+        let targets = merger.definitions()
+        graph.edges = merger.edges(targets)
+        let effects = merger.effects(targets)
+        for index in graph.nodes.indices where effects.files.contains(graph.nodes[index].path) {
+            graph.nodes[index].effects = effects.found[graph.nodes[index].id]
+        }
         return graph
     }
 }
@@ -61,10 +67,17 @@ private struct IndexMerger {
 
     private static let replaced: Set<Edge.Kind> = [.calls, .references, .conforms, .inherits]
 
-    func edges() -> [Edge] {
-        var seen: Set<String> = []
-        let targets = definitions()
-        let resolved = indexEdges(targets).filter { seen.insert("\($0.from)|\($0.to)|\($0.kind.rawValue)").inserted }
+    func edges(_ targets: [String: String]) -> [Edge] {
+        var seen: [String: Int] = [:], resolved: [Edge] = []
+        for edge in indexEdges(targets) {
+            let key = "\(edge.from)|\(edge.to)|\(edge.kind.rawValue)"
+            if let first = seen[key] {
+                resolved[first].repeated(at: edge.line, in: edge.path)
+            } else {
+                seen[key] = resolved.count
+                resolved.append(edge)
+            }
+        }
 
         // On a line the compiler read, a guess is either in the index too or wrong, unless the
         // index does not know the target.
@@ -76,9 +89,54 @@ private struct IndexMerger {
         let kept = linker.edges.filter { edge in
             guard Self.replaced.contains(edge.kind), let path = edge.path, let line = edge.line else { return true }
             return (compiledLines[path]?.contains(line) != true || !known.contains(edge.to))
-                && !seen.contains("\(edge.from)|\(edge.to)|\(edge.kind.rawValue)")
+                && seen["\(edge.from)|\(edge.to)|\(edge.kind.rawValue)"] == nil
         }
         return kept + resolved
+    }
+
+    /// What the compiler saw each declaration do, for the files it has read.
+    func effects(_ targets: [String: String]) -> (files: Set<String>, found: [String: [Effect]]) {
+        // Observed properties by USR: they can be written from any file.
+        var properties: [String: String] = [:]
+        for (file, occurrences) in occurrences.merging(stale, uniquingKeysWith: { first, _ in first }) {
+            var names: [Position: String] = [:]
+            for (index, declaration) in linker.files[file].facts.declarations.enumerated() where !declaration.observed.isEmpty {
+                let owner = linker.typeNode(index, file).split(separator: "/").last ?? ""
+                for property in declaration.observed { names[property.position] = "\(owner).\(property.name)" }
+            }
+            for occurrence in occurrences where occurrence.roles.contains(.definition) {
+                if let name = names[occurrence.position], name.hasSuffix("." + occurrence.name) { properties[occurrence.usr] = name }
+            }
+        }
+
+        var found: [String: [Effect]] = [:]
+        for (file, occurrences) in occurrences {
+            let declarations = linker.files[file].facts.declarations
+            for occurrence in occurrences where targets[occurrence.usr] == nil {
+                let line = occurrence.position.line, effect: Effect?
+                if occurrence.roles.contains(.write), let name = properties[occurrence.usr] {
+                    effect = Effect(kind: .state, what: name, line: line, source: .index)
+                } else if occurrence.roles.contains(.call) {
+                    effect = SystemCalls.effect(usr: occurrence.usr, name: occurrence.name, line: line)
+                } else {
+                    effect = nil
+                }
+                guard let effect, let index = innermost(declarations, at: occurrence.position), declarations[index].keyword != "init" || effect.kind != .state
+                else { continue }
+                let id = linker.ids[file][index]
+                // Each platform's build records it again.
+                if found[id]?.contains(effect) != true { found[id, default: []].append(effect) }
+            }
+            // `x.append(1)` changes x without a write in the index.
+            for index in declarations.indices {
+                let id = linker.ids[file][index]
+                for change in linker.stateChanges(index, file)
+                where found[id]?.contains(where: { $0.what == change.what && $0.line == change.line }) != true {
+                    found[id, default: []].append(change)
+                }
+            }
+        }
+        return (Set(occurrences.keys.map { linker.files[$0].facts.path }), found.mapValues { $0.sorted { ($0.line, $0.what) < ($1.line, $1.what) } })
     }
 
     private func indexEdges(_ targets: [String: String]) -> [Edge] {
@@ -128,7 +186,7 @@ private struct IndexMerger {
     }
 
     /// Node id by USR. An implicit initializer is placed at its type's name, so it stands for the type.
-    private func definitions() -> [String: String] {
+    func definitions() -> [String: String] {
         var targets: [String: String] = [:]
         for (file, occurrences) in occurrences {
             let names = Dictionary(zip(linker.files[file].facts.declarations.map(\.namePosition), linker.ids[file]),
