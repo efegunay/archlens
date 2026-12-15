@@ -55,6 +55,14 @@ public struct Git: Sendable {
         return try text("show", "--no-textconv", "\(commit):./\(path)")
     }
 
+    /// The changed lines of one file. A file git does not track yet is all new.
+    public func diff(of path: String, since base: String) throws -> String {
+        let diff = try text("diff", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", "--relative", base, "--", path)
+        guard diff.isEmpty else { return diff }
+        let new = try String(decoding: Data(contentsOf: root.appending(path: path)), as: UTF8.self)
+        return "new file \(path)\n" + new.split(separator: "\n", omittingEmptySubsequences: false).map { "+\($0)\n" }.joined()
+    }
+
     private func text(_ arguments: String...) throws -> String {
         let process = Process(), output = Pipe(), errors = Pipe()
         process.executableURL = URL(filePath: "/usr/bin/git")

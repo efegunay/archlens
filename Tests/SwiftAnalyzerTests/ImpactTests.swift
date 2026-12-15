@@ -37,6 +37,11 @@ private final class Repository {
         try git("commit", "-q", "-m", message)
     }
 
+    func request(since base: String, limit: Int = 60_000) async throws -> SummaryRequest? {
+        let graph = try await SwiftSyntaxAnalyzer().analyze(root: root, excluding: ["build"])
+        return try await SummaryRequest(impact(since: base), graph: graph, git: Git(root: root), limit: limit)
+    }
+
     func impact(since base: String? = nil, depth: Int = 3) async throws -> Impact {
         let graph = try await SwiftSyntaxAnalyzer().analyze(root: root, excluding: ["build"])
         let git = Git(root: root)
@@ -149,4 +154,26 @@ private let app = """
     try repository.write("App/App.swift", app.replacingOccurrences(of: "%@", with: "\"b\""))
     let impact = try await repository.impact(since: "HEAD")
     #expect(impact.affected.map(\.id) == ["function:App/paint()"])
+}
+
+@Test func sendsOnlyChangedLinesToTheModel() async throws {
+    let repository = try Repository()
+    let filler = (1...20).map { "// far \($0)" }.joined(separator: "\n")
+    try repository.write("App/A.swift", "func secretFarAway() {}\n\(filler)\nfunc price() -> Int { 1 }")
+    try repository.write("App/B.swift", "func total() -> Int { let unsent = 5; return price() }")
+    try repository.commit("one")
+    #expect(try await repository.request(since: "HEAD") == nil)
+
+    try repository.write("App/A.swift", "func secretFarAway() {}\n\(filler)\nfunc price() -> Int { 2 }")
+    try repository.write("App/New.swift", "func fresh() {}")
+    let request = try #require(try await repository.request(since: "HEAD"))
+    #expect(request.files == ["App/A.swift", "App/New.swift"])
+    #expect(request.text.contains("-func price() -> Int { 1 }") && request.text.contains("+func price() -> Int { 2 }"))
+    #expect(request.text.contains("+func fresh() {}"))
+    #expect(request.text.contains("- total() uses price()"))
+    for absent in ["unsent", "// far 1\n", "t@example.com", repository.top.path] { #expect(!request.text.contains(absent)) }
+
+    let small = try #require(try await repository.request(since: "HEAD", limit: 100))
+    #expect(small.files == ["App/New.swift"])
+    #expect(small.leftOut == ["App/A.swift"])
 }

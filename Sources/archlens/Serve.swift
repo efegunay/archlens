@@ -21,12 +21,23 @@ struct Serve: AsyncParsableCommand {
         _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
-        let server = MapServer(port: port) {
+        let shown = ShownRequest()
+        let server = MapServer(port: port, map: {
             let graph = try await project.scan()
             // Without a repository the rest of the map still works; the page says why changes are missing.
-            let impact = Result { try changes.impact(on: graph, project: project) }
-            return try MapData(graph: graph, impact: try? impact.get(), impactError: impact.failure?.localizedDescription).json()
-        }
+            let found = Result {
+                let impact = try changes.impact(on: graph, project: project)
+                return (impact, try SummaryRequest(impact, graph: graph, git: Git(root: project.root)))
+            }
+            let (impact, request) = (try? found.get()) ?? (nil, nil)
+            return try MapData(graph: graph, impact: impact, impactError: found.failure?.localizedDescription,
+                               request: request, requestID: await shown.set(request)).json()
+        }, summary: { id, language in
+            guard let request = await shown.request(id), let instructions = request.instructions[language] else {
+                throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
+            }
+            return try await Claude().answer(to: request.text, instructions: instructions)
+        })
         try await server.start()
 
         let address = "http://127.0.0.1:\(port)"
@@ -37,11 +48,25 @@ struct Serve: AsyncParsableCommand {
     }
 }
 
+/// What the last loaded page showed as the text for Claude: exactly that is sent, and only by its button.
+/// The id is random, so another web page cannot ask for it.
+private actor ShownRequest {
+    private var current: (id: String, request: SummaryRequest)?
+
+    func set(_ request: SummaryRequest?) -> String? {
+        current = request.map { (UUID().uuidString, $0) }
+        return current?.id
+    }
+    func request(_ id: String) -> SummaryRequest? { current?.id == id ? current?.request : nil }
+}
+
 /// Everything the page shows.
 private struct MapData: Encodable {
     var graph: Graph
     var impact: Impact?
     var impactError: String?
+    var request: SummaryRequest?
+    var requestID: String?
 
     func json() throws -> Data {
         let encoder = JSONEncoder()
@@ -62,6 +87,8 @@ struct MapServer: Sendable {
     let port: UInt16
     /// Called for every load of the page.
     let map: @Sendable () async throws -> Data
+    /// Called when the person asks Claude for a summary, with the request's id and the language.
+    let summary: @Sendable (String, String) async throws -> String
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -110,12 +137,21 @@ struct MapServer: Sendable {
         guard let host, ["127.0.0.1:\(port)", "localhost:\(port)"].contains(host) else {
             return Self.response("403 Forbidden", "text/plain", Data("Unknown host".utf8))
         }
-        switch lines[0].split(separator: " ").prefix(2).joined(separator: " ") {
+        let target = lines[0].split(separator: " ").prefix(2).joined(separator: " ")
+        switch target {
         case "GET /":
             return Self.response("200 OK", "text/html", Data(PackageResources.index_html))
         case "GET /map.json":
             do {
                 return Self.response("200 OK", "application/json", try await map())
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case _ where target.hasPrefix("POST /summary/"):
+            let parts = target.split(separator: "/").map(String.init)   // "POST ", "summary", id, language
+            guard parts.count == 4 else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
+            do {
+                return Self.response("200 OK", "text/plain", Data(try await summary(parts[2], parts[3]).utf8))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

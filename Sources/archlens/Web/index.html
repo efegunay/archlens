@@ -82,6 +82,11 @@ aside .notice { margin: 10px 0; color: var(--warn); }
 .change { grid-template-columns: 62px 1fr; }
 .change > b { font-weight: 400; color: var(--changed); }
 aside .summary { margin: 10px 0 4px; color: var(--text); font-size: 15px; }
+aside .written { white-space: pre-wrap; color: var(--text); }
+.ask { margin: 10px 0; padding: 6px 12px; border: 1px solid var(--changed); border-radius: 6px; background: none; }
+.ask:disabled { opacity: .6; cursor: default; }
+details summary { cursor: pointer; }
+pre { max-height: 40vh; overflow: auto; margin: 6px 0; padding: 8px; border-radius: 6px; background: var(--bg); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .key { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .key .tile { position: static; width: 22px; height: 14px; flex: none; }
 .key .mark { margin: 0 6px; flex: none; }
@@ -134,11 +139,13 @@ const group = (items, key) => {
 }
 
 let graph, nodes, children, extensions, incoming, outgoing, stale, unbuilt
-let impact, impactError, changesByFile, affected
-let view = "map", selected = null, language = "en"
+let impact, impactError, request, requestID, changesByFile, affected
+let view = "map", selected = null, language = "tr"
+// What Claude wrote, by language; `asking` while it writes.
+let written = {}, asking = false, askError = null
 
 function load(data) {
-  ({ graph, impact, impactError } = data)
+  ({ graph, impact, impactError, request, requestID } = data)
   nodes = new Map(graph.nodes.map(n => [n.id, n]))
   children = group(graph.nodes.filter(n => n.parent), n => n.parent)
   const links = graph.edges.filter(e => e.kind !== "contains")
@@ -427,6 +434,41 @@ function changesIn(node) {
   return [...section("Changes", rows), ...(hit ? [el("h3", { textContent: "Can be affected by a change" }), el("p", { textContent: why(hit) })] : [])]
 }
 
+/** Claude explains the changes, only after a press and with a look at what is sent. */
+function claudeParts() {
+  if (!request) return []
+  const full = `${request.instructions[language]}\n\n${request.text}`
+  const button = el("button", { className: "ask", disabled: asking, onclick: ask,
+    textContent: asking ? "Claude is writing…" : written[language] ? "Write it again" : "Explain with Claude" })
+  return [
+    el("h3", { textContent: "Claude's explanation" }),
+    written[language] && el("p", { className: "written", textContent: written[language], lang: language }),
+    written[language] && el("p", { textContent: "Written by a model: it can be wrong." }),
+    askError && el("p", { className: "notice", textContent: askError }),
+    el("p", { textContent: `Sends ${Math.ceil(new Blob([full]).size / 1024)} KB to Anthropic with the claude command on this Mac and uses your Claude plan: `
+      + `the changed lines of ${plural(request.files.length, "file")} and the names of code that can be affected.`
+      + (request.leftOut.length ? ` Too large to send: ${request.leftOut.join(", ")}.` : "") }),
+    el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { textContent: full, tabIndex: 0 })),
+    button,
+  ].filter(Boolean)
+}
+
+async function ask() {
+  const wanted = language, refresh = () => { if (view === "changes" && !selected) drawPanel() }
+  asking = true
+  askError = null
+  refresh()
+  try {
+    const response = await fetch(`/summary/${requestID}/${wanted}`, { method: "POST" }), text = await response.text()
+    if (!response.ok) throw new Error(text)
+    written[wanted] = text
+  } catch (error) {
+    askError = error instanceof TypeError ? "ArchLens does not answer. Is it still running?" : error.message
+  }
+  asking = false
+  refresh()
+}
+
 function changesIntro() {
   if (!impact) return [el("h2", { textContent: "Changes" }), el("p", { className: "notice", textContent: `Changes cannot be shown: ${impactError}` })]
   const { commits, changes, files } = impact.changeSet
@@ -445,6 +487,7 @@ function changesIntro() {
     el("p", { textContent: (commits.length ? `${plural(commits.length, "commit")} and uncommitted changes` : "Uncommitted changes")
       + `, ${plural(files.length, "Swift file")}. Comments and formatting do not count.` }),
     key("changed", "changed"), key("near", "uses a change directly"), key("far", "uses it through other code"),
+    ...claudeParts(),
     ...section("Commits", commits.map(c => el("p", { textContent: `${c.subject} (${c.author}${c.coAuthors.length ? ` with ${c.coAuthors.join(", ")}` : ""}, ${c.id})` }))),
     ...section("Changed", changes.map(changeRow)),
     ...section("Screens that can be affected", impact.screens.map(s => row(s.id, nodes.get(s.id).name, away(s.distance), "c-changed", !s.distance))),

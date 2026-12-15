@@ -4,7 +4,7 @@ import Testing
 
 private func get(_ path: String, host: String = "127.0.0.1:4170",
                  map: @escaping @Sendable () async throws -> Data = { Data("{}".utf8) }) async -> String {
-    let server = MapServer(port: 4170, map: map)
+    let server = MapServer(port: 4170, map: map, summary: { _, _ in throw CocoaError(.featureUnsupported) })
     return String(decoding: await server.respond(to: "GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n"), as: UTF8.self)
 }
 
@@ -23,4 +23,14 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
 @Test func scanErrorReachesThePage() async {
     let answer = await get("/map.json") { throw CocoaError(.fileReadNoSuchFile) }
     #expect(answer.hasPrefix("HTTP/1.1 500"))
+}
+
+@Test func asksClaudeOnlyByPost() async {
+    let server = MapServer(port: 4170, map: { Data("{}".utf8) }, summary: { "\($0) in \($1)" })
+    func answer(_ request: String) async -> String {
+        String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\r\n"), as: UTF8.self)
+    }
+    #expect(await answer("POST /summary/id/tr").hasSuffix("\r\n\r\nid in tr"))
+    #expect(await answer("GET /summary/id/tr").hasPrefix("HTTP/1.1 404"))
+    #expect(await answer("POST /summary/id").hasPrefix("HTTP/1.1 404"))
 }

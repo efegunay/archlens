@@ -42,7 +42,10 @@ struct Diff: AsyncParsableCommand {
     @OptionGroup var changes: ChangeOptions
 
     @Option(help: "Language of the summary.")
-    var language = Language.en
+    var language = Language.tr
+
+    @Flag(help: "Let Claude explain the changes, through the claude command. Sends the changed lines and the list of affected code to Anthropic and uses your Claude plan.")
+    var summarize = false
 
     @Option(help: "Also write everything as JSON to this file.")
     var out: String?
@@ -69,18 +72,8 @@ struct Diff: AsyncParsableCommand {
         section("Screens", impact.screens) { screen in
             "\(nodes[screen.id]?.name ?? screen.id)  \(screen.distance == 0 ? "changed" : "\(screen.distance) step\(screen.distance == 1 ? "" : "s") away")"
         }
-        /// `Type.method(_:)`, without the file or module.
-        func fullName(_ id: String) -> String {
-            var names: [String] = [], node = nodes[id]
-            while let current = node, current.kind != .file, current.kind != .module {
-                names.insert(current.name, at: 0)
-                node = current.parent.flatMap { nodes[$0] }
-            }
-            if nodes[id]?.declaration == "extension" { names[0] = "extension " + names[0] }
-            return names.isEmpty ? nodes[id]?.name ?? id : names.joined(separator: ".")
-        }
         func describe(_ affected: Impact.Affected) -> String {
-            let path = affected.path.reversed().map(fullName).joined(separator: " uses ")
+            let path = affected.path.reversed().map { nodes.label($0) }.joined(separator: " uses ")
             return path + (affected.confirmed ? "" : "  (by name)")
         }
         section("Can be affected", impact.affected.filter { !$0.isTest }, describe)
@@ -88,6 +81,19 @@ struct Diff: AsyncParsableCommand {
         section("Test files that use it", tests.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }) { path, uses in
             "\(path)  (\(uses.count))"
         }
+
+        if summarize { try await explain(impact, in: graph) }
+    }
+
+    private func explain(_ impact: Impact, in graph: Graph) async throws {
+        guard let request = try SummaryRequest(impact, graph: graph, git: Git(root: project.root)) else {
+            return print("\nThere is nothing for Claude to explain.")
+        }
+        section("Changed lines sent to Claude", request.files) { $0 }
+        section("Too large to send", request.leftOut) { $0 }
+        print("\nAsking Claude (\(request.text.count.formatted()) characters)…")
+        fflush(stdout)
+        print("\n" + (try await Claude().answer(to: request.text, instructions: request.instructions[language.rawValue]!)))
     }
 
     private func section<Item>(_ title: String, _ items: [Item], _ line: (Item) -> String) {

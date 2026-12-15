@@ -17,7 +17,18 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 
 `archlens scan ~/MyApp --out out/graph.json` writes the same graph as JSON.
 
-`archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language tr` for a Turkish summary, and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
+`archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language en` for an English summary (default Turkish), and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
+
+## Claude's explanation
+
+**Explain with Claude** in the Changes view, or `archlens diff --summarize`, lets Claude write what changed, why it may matter, what to check by hand and what is risky. It runs the `claude` command of your Mac with your login, so [Claude Code](https://claude.com/claude-code) must be installed and signed in.
+
+- Nothing is sent until you press the button or pass the flag. Each time uses your Claude plan.
+- Sent to Anthropic: the changed lines of changed Swift files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. The page shows the exact text first. Check it for passwords or keys in the changed code.
+- `claude` runs without tools, plugins, project files or a saved session.
+- At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
+
+## Options
 
 All three take these options. `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
 
@@ -57,7 +68,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 
 - "Can be affected" means that a path of uses leads there, not that something breaks. Reading a changed property or state is not followed, and what used deleted code is not listed.
 - Changes are always compared with the files as they are now. To see an old commit, check it out in a copy.
-- The summary comes from a template, not from a model.
+- The short summary comes from a template. Claude's explanation can be wrong, and is gone when the page reloads.
 
 ## Development
 
