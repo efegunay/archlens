@@ -47,6 +47,16 @@ The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Clau
 - The texts are kept in `~/Library/Caches/ArchLens`, not in the project. After an edit, changed code shows the texts made from its names until you press “Update descriptions?”; only changed files are sent again.
 - At most 15 functions a file and 5 properties a type are described; the rest keep the texts made from names. Claude can be wrong. Switching it off brings the others back at once.
 
+## Pictures of the real screens
+
+The switch on “What you can see” shows how the screens really look, with made-up values. It is off until you ask for it, because it **builds the project and runs code of it: use it only for a project that you trust**. The page first lists which screens it would show, and nothing happens before you press the button.
+
+- ArchLens copies the project to its own folder in `~/Library/Caches/ArchLens`, builds the copy with Xcode in place of the app's own start, shows one screen after another and deletes the copy. The project itself is not changed. Building can download packages and run the project's build scripts.
+- Screens that start something real just by being shown are left out: the network, a server, the camera, sound, other programs. ArchLens reads this from the code, so a call it does not know or cannot follow is not found. Leave out more yourself under “Choose the screens”; the list is kept.
+- A Mac app runs without the network, the Keychain, other programs and your files. An iPhone or iPad app runs in a simulator of its own (“ArchLens iPhone”), where the network cannot be switched off.
+- A screen without a picture says why: its values cannot be made up, it stops without real data, or it shows nothing.
+- Where a button on the picture has the same text as one in the code, pressing it opens what it does.
+
 ## Options
 
 `archlens tour ~/MyApp --out tour.md` writes the Tour as Markdown (`--language en` for English). It is made from the map alone: nothing leaves your Mac.

@@ -148,6 +148,15 @@ input::placeholder { color: var(--second); opacity: 1; }
 .sym.missing { background: none; box-shadow: inset 0 0 0 1px var(--orange); color: var(--orange-text); }
 .tap[aria-current] .sym { background: #fff; }
 .listing h4 { margin: 0; padding: 10px 12px 2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--second); }
+.shot { position: relative; margin: 0; justify-self: start; max-width: 100%; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.shot img { display: block; width: 100%; }
+.spot { position: absolute; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 45%, transparent); }
+.spot:hover, .spot:focus-visible { background: color-mix(in srgb, var(--blue) 22%, transparent); box-shadow: inset 0 0 0 2px var(--blue); }
+.spot[aria-current] { box-shadow: inset 0 0 0 3px var(--orange); }
+.thumb { flex: none; width: 56px; height: 56px; border-radius: 10px; object-fit: cover; object-position: top; box-shadow: 0 0 0 1px var(--line); }
+.choose { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 16px; }
+.choose label { display: flex; align-items: center; gap: 8px; min-height: 32px; overflow-wrap: anywhere; }
+.reasons { display: grid; gap: 8px; padding-top: 12px; }
 .tap > span.say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mark { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--orange-text); box-shadow: inset 0 0 0 1px currentColor; }
 .mark.now { background: var(--orange); color: #1d1d1f; box-shadow: none; }
@@ -1238,6 +1247,127 @@ function describing() {
   return box
 }
 
+// MARK: Pictures of the screens
+
+/** Like `texts`: `offer` is what would run, while the person looks at it; `progress` while it runs. */
+const shots = { offer: null, progress: null, problem: null, loading: false, without: new Set() }
+const hasShots = () => Object.keys(D.pictures.pictures).length
+/** Off until there are pictures, which only the person can ask for. */
+const showsShots = () => hasShots() && localStorage.pictures !== "off"
+async function askScreens(path, options) {
+  const answer = await fetch(`/screens/${path}`, options).catch(() => { throw new Error(STOPPED) })
+  if (!answer.ok) throw new Error(await answer.text())
+  return answer.json()
+}
+async function offerShots(draw) {
+  Object.assign(shots, { loading: true, problem: null })
+  draw()
+  try { shots.offer = await askScreens("preview"); shots.without = new Set(shots.offer.skipped) } catch (error) { shots.problem = error.message }
+  shots.loading = false
+  draw()
+}
+async function takeShots(draw) {
+  const { id } = shots.offer
+  shots.offer = null
+  try {
+    shots.progress = await askScreens(`start?id=${id}${[...shots.without].map(id => `&skip=${encodeURIComponent(id)}`).join("")}`, { method: "POST" })
+    localStorage.pictures = "on"
+    draw()
+    await followShots()
+  } catch (error) {
+    Object.assign(shots, { progress: null, problem: error.message })
+    draw()
+  }
+}
+async function followShots() {
+  while (shots.progress?.running) {
+    await new Promise(done => setTimeout(done, 1000))
+    shots.progress = await askScreens("progress")
+    $("shooting")?.draw()
+  }
+  const { pictures, problem } = shots.progress
+  Object.assign(shots, { progress: null, problem: problem ?? null })
+  if (pictures) D.pictures = pictures
+  spotsOf.clear()
+  ui.keep = true
+  render()
+}
+const whyNot = entries => el("ul", { className: "reasons" }, entries.filter(([id]) => nodes.has(id)).map(([id, text]) => el("li", {}, plainName(id), " ", el("small", { className: "code", textContent: nodes.get(id).name }), el("br"), el("span", { className: "second", textContent: text }))))
+/** The switch, what would run, and how far it is. Nothing is copied, built or run before "Take the pictures". */
+function shooting() {
+  const box = el("div", { className: "explain", id: "shooting", style: "gap:20px" })
+  const draw = () => {
+    const { offer, progress, problem, loading, without } = shots, on = showsShots(), busy = loading || !!progress, { made, pictures } = D.pictures
+    const change = event => {
+      if (event.target.checked && !hasShots()) return offerShots(draw)
+      localStorage.pictures = event.target.checked ? "on" : "off"
+      shots.offer = shots.problem = null
+      ui.keep = true
+      render()
+    }
+    const count = offer?.apps.reduce((sum, app) => sum + app.screens.filter(id => !without.has(id)).length, 0), left = Object.entries(offer?.real ?? {}), never = Object.entries((offer ?? D.pictures).without).filter(([id]) => nodes.has(id))
+    box.replaceChildren(...[
+      el("label", { className: "bar spread" }, el("span", {}, el("b", { textContent: "Pictures of the real screens" }), el("br"), el("span", { className: "second", textContent: on ? `${plural(Object.keys(pictures).length, "picture")} with made-up values, taken ${new Date(made).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}.`
+        : offer || busy ? "Not on yet." : "Off. ArchLens only reads the code and runs nothing of it." })), el("input", { type: "checkbox", className: "switch", checked: on || busy || !!offer, disabled: busy, onchange: change, data: { role: "switch" } })),
+      problem ? notice(problem) : null,
+      loading ? note("Finding the screens that can be shown…") : null,
+      progress ? el("div", { className: "block", style: "gap:12px", data: { "aria-live": "polite" } }, note(progress.text), el("div", { className: "meter busy" }, el("i")), el("div", { className: "bar" }, btn("Stop", () => askScreens("stop", { method: "POST" }).catch(() => {})))) : null,
+      offer ? el("div", { className: "block", style: "gap:16px" },
+        notice("This runs code of the project on your Mac. Use it only for a project that you trust."),
+        el("p", { textContent: "ArchLens makes a temporary copy, builds it with Xcode and shows each screen by itself. Your project is not changed, and the copy is deleted afterwards. Building can download packages and run the project’s build scripts." }),
+        note("Mac apps run without the network and cannot read your files. iPhone and iPad apps run in a simulator of their own, which can reach the network."),
+        left.length ? el("details", {}, el("summary", { textContent: `${plural(left.length, "screen")} left out: showing them starts something real` }), note("Found by reading the code, so one can be missing. Leave out more under “Choose the screens”."), whyNot(left)) : null,
+        el("details", {}, el("summary", { textContent: "Choose the screens" }), offer.apps.map(app => el("div", { className: "block", style: "gap:4px;padding-top:12px" }, el("h3", { textContent: app.name }), el("div", { className: "choose" }, app.screens.map(id =>
+          el("label", { title: nodes.get(id)?.name ?? "" }, el("input", { type: "checkbox", checked: !without.has(id), onchange: event => { event.target.checked ? without.delete(id) : without.add(id); const left = offer.apps.reduce((sum, app) => sum + app.screens.filter(id => !without.has(id)).length, 0), button = $("take"); button.textContent = `Build and take ${plural(left, "picture")}`; button.disabled = !left } }), plainName(id))))))),
+        never.length ? el("details", {}, el("summary", { textContent: `${plural(never.length, "screen")} cannot be shown alone` }), whyNot(never)) : null,
+        el("div", { className: "bar", style: "gap:12px" }, el("button", { className: "btn first", id: "take", textContent: `Build and take ${plural(count, "picture")}`, disabled: !count, onclick: () => takeShots(draw) }), btn("Cancel", () => { shots.offer = null; draw() }))) : null,
+      on && !offer && !busy ? el("div", { className: "bar", style: "gap:12px" }, more("Take them again", () => offerShots(draw))) : null,
+      on && !offer && !busy && never.length ? el("details", {}, el("summary", { textContent: `${plural(never.length, "screen")} without a picture` }), whyNot(never)) : null,
+    ].filter(Boolean))
+  }
+  box.draw = draw
+  draw()
+  return box
+}
+/** Which control of a picture is which button of the code: the same words, on this screen or on a piece of it. */
+const spotsOf = new Map()
+function spots(id) {
+  if (spotsOf.has(id)) return spotsOf.get(id)
+  const own = [nodes.get(id)], used = new Map()
+  for (let next = 0; next < own.length && next < 60; next++) for (const edge of D.links) {
+    const to = nodes.get(edge.to)
+    if (to?.kind === "screen" && edge.kind !== "navigates" && !own.includes(to) && D.ownerOf(nodes.get(edge.from)) === own[next]) own.push(to)
+  }
+  const same = text => text.toLowerCase().replace(/[….]+$/, "").trim(), taps = own.flatMap(owner => D.taps.filter(tap => tap.owner === owner && tap.title))
+  const labels = new Set(D.pictures.pictures[id].controls.map(control => same(control.label)))
+  // The same button can be in several parts of a screen: the part whose other buttons are also on the picture is the one that shows.
+  const shown = tap => { const part = taps.filter(other => other.owner === tap.owner && other.section === tap.section); return part.filter(other => labels.has(same(other.title))).length / part.length }
+  const found = D.pictures.pictures[id].controls.map(control => {
+    const label = same(control.label), words = label.split(", ")
+    const fits = [taps.filter(tap => same(tap.title) === label), taps.filter(tap => words.includes(same(tap.title)))].find(list => list.length) ?? []
+    fits.sort((a, b) => shown(b) - shown(a))
+    const count = used.get(label) ?? 0
+    used.set(label, count + 1)
+    return { control, tap: fits[Math.min(count, fits.length - 1)] }
+  }).filter(({ tap }) => tap)
+  spotsOf.set(id, found)
+  return found
+}
+/** The picture of a screen. Its known buttons open what they do. */
+function shot(id, current) {
+  const picture = D.pictures.pictures[id], percent = number => `${number * 100}%`
+  return el("figure", { className: "shot", style: `width:${Math.round(Math.min(picture.width, 720, 560 * picture.width / picture.height))}px` },
+    el("img", { src: `/screen.png?name=${encodeURIComponent(picture.file)}`, alt: `${plainName(id)}, with made-up values`, width: picture.width, height: picture.height, style: "height:auto" }),
+    spots(id).map(({ control, tap }) => el("button", { className: "spot", title: tapName(tap), onclick: () => openTap(tap), style: `left:${percent(control.x)};top:${percent(control.y)};width:${percent(control.width)};height:${percent(control.height)}`,
+      data: { "aria-label": `What happens when I use ${tapName(tap)}?`, "aria-current": tap === current ? "true" : null } })))
+}
+/** A picture with this button on it: of its own screen, else of the smallest one around it. */
+function shotWith(tap) {
+  if (!showsShots()) return null
+  const id = Object.keys(D.pictures.pictures).filter(id => nodes.has(id) && spots(id).some(spot => spot.tap === tap)).sort((a, b) => (b === tap.owner.id) - (a === tap.owner.id) || D.pictures.pictures[a].height - D.pictures.pictures[b].height)[0]
+  return id ? card(el("h3", { textContent: "Where it is" }), shot(id, tap), note("Made-up values. Pick another button on the picture to see what it does.")) : null
+}
+
 const short = (text, limit = 30) => text.length > limit ? `${text.slice(0, limit)}…` : text
 /** What to compare with. Reloads the page, so the address keeps it. */
 function rangeMenu() {
@@ -1356,14 +1486,16 @@ const pages = {
       .map(node => ({ node, count: D.taps.filter(tap => tap.owner === node).length })).sort((a, b) => b.count - a.count || a.node.name.localeCompare(b.node.name))
     const opened = node ? ways().filter(edge => edge.to === id) : []
     return el("div", { className: "page" }, head("What can I see?", "Every screen and how you get there. Blue is where you start. Pick a screen to see its buttons."),
+      card(shooting()),
       maps.map(({ app, map }) => card(cardHead(`${app.name}.`), map, map.cut ? note(`${plural(map.cut, "more screen")} in the list below.`) : null)),
       maps.length ? null : note("ArchLens could not see how the screens of this project open each other."),
       node ? el("section", { className: "card block", id: "picked" }, cardHead(`${plainName(id)}.`, purposeOf(id), more("See its file", () => go("file", node.path))),
         el("small", { className: "code", textContent: node.name }),
         opened.length ? note(`Opened from: ${listed([...new Set(opened.map(edge => nodes.get(edge.from).kind === "screen" ? plainName(edge.from) : "the app’s start"))])}.`) : null,
+        showsShots() && D.pictures.pictures[id] ? [shot(id), note(spots(id).length ? "Made-up values. Pick a button on the picture to see what it does." : "Made-up values.")] : null,
         taps.length ? [el("h3", { textContent: "Its buttons" }), ...rows(taps, 10, tapRow)] : note("No buttons on this screen itself. Its pieces can have some.")) : null,
       others.length ? card(cardHead("Other screens and pieces.", "Most are pieces of the screens above."), ...rows(others, 6, ({ node, count }) =>
-        el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, named(plainName(node.id), node.name, purposeOf(node.id)),
+        el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, showsShots() ? el("span", { className: "bar", style: "gap:16px;flex-wrap:nowrap" }, D.pictures.pictures[node.id] ? el("img", { className: "thumb", src: `/screen.png?name=${encodeURIComponent(D.pictures.pictures[node.id].file)}`, alt: "", loading: "lazy" }) : null, named(plainName(node.id), node.name, purposeOf(node.id))) : named(plainName(node.id), node.name, purposeOf(node.id)),
           el("small", { className: "num", textContent: count ? plural(count, "button") : "" }))))) : null)
   },
 
@@ -1397,7 +1529,7 @@ const pages = {
     const title = head(tap ? `What happens when I use “${name}”?` : `What happens in “${name}”?`, "Everything that can happen, in order. The app decides each time which steps it needs.")
     title.firstChild.classList.add("hinted")
     return el("div", { className: "split" }, el("div", { className: "listing" }, el("div", {}, filter, bar), list),
-      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), (tap?.node ?? node).id, tap?.index, flow => route(flow, name, owner, tap, starter)),
+      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), (tap?.node ?? node).id, tap?.index, flow => route(flow, name, owner, tap, starter)), tap ? shotWith(tap) : null,
         tap ? null : callers(node))))
   },
 
@@ -1636,6 +1768,9 @@ async function start() {
   link.onclick = () => go("build")
   $("build").hidden = false
   render()
+  // Still taking pictures for a page that was reloaded.
+  shots.progress = await askScreens("progress").catch(() => null)
+  if (shots.progress?.running) { $("shooting")?.draw(); followShots().catch(error => { Object.assign(shots, { progress: null, problem: error.message }); $("shooting")?.draw() }) } else shots.progress = null
   // Still writing for a page that was reloaded.
   texts.progress = await askServer("progress").catch(() => null)
   if (texts.progress?.running) { $("describing")?.draw(); followTexts().catch(error => { Object.assign(texts, { progress: null, problem: error.message }); $("describing")?.draw() }) } else texts.progress = null

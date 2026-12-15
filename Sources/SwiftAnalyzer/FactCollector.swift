@@ -270,7 +270,9 @@ final class FactCollector: SyntaxVisitor {
 
     override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
         var type = node.typeAnnotation.flatMap { Self.chain(Self.unwrapped($0.type)) }
-        if type == nil, let value = node.initializer?.value {
+        if type == nil, var value = node.initializer?.value {
+            // `try! NWListener(using: .tcp)`, `try await connect()!`.
+            while let inside = value.as(TryExprSyntax.self)?.expression ?? value.as(AwaitExprSyntax.self)?.expression ?? value.as(ForceUnwrapExprSyntax.self)?.expression { value = inside }
             // `Process()`, `URLSession.shared`.
             type = value.as(FunctionCallExprSyntax.self).flatMap { Self.chain($0.calledExpression) } ?? Self.chain(value)?.prefix(1).map { $0 }
         }
@@ -341,8 +343,8 @@ final class FactCollector: SyntaxVisitor {
             let name = "\(method)(\(labels.map { $0 + ":" }.joined()))"
             let effect: Effect?
             if use.chain.count == 1 {
-                let reads = ["Data", "String"].contains(method)
-                effect = SystemCalls.effect(type: reads ? method : nil, name: reads ? "init" + name.dropFirst(method.count) : name,
+                let makes = SystemCalls.isSystemType(method)
+                effect = SystemCalls.effect(type: makes ? method : nil, name: makes ? "init" + name.dropFirst(method.count) : name,
                                             line: use.line, source: .syntax)
             } else if method == "write", ["to", "toFile"].contains(labels.first) {
                 effect = Effect(kind: .fileWrite, what: name, line: use.line, source: .syntax)

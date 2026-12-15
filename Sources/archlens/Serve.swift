@@ -21,7 +21,7 @@ struct Serve: AsyncParsableCommand {
         _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
-        let shown = Shown(), cache = DescriptionCache(root: project.root)
+        let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root)
         let server = MapServer(port: port, map: { since in
             let git = Git(root: project.root)
             var changes = changes
@@ -39,7 +39,7 @@ struct Serve: AsyncParsableCommand {
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                recent: (try? git.recent(15)) ?? [],
-                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false).json()
+                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false, pictures: .read(project.root)).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
@@ -75,6 +75,35 @@ struct Serve: AsyncParsableCommand {
             default:
                 return try JSONEncoder().encode(await shown.progress)
             }
+        }, screens: { action, id, skipped in
+            switch action {
+            case "preview":
+                let plan = ScreenPlan(try await project.scan(), root: project.root)
+                return try JSONEncoder().encode(ScreenOffer(id: await drawing.offer(), plan, skipped: ScreenPictures.read(project.root).skipped))
+            case "start":
+                guard let maker = await drawing.accept(id, root: project.root) else {
+                    throw Problem("This was already started, or the page is old. Reload it to see what would run now.")
+                }
+                Task {
+                    let found: (any Error)?
+                    do {
+                        let plan = ScreenPlan(try await project.scan(), root: project.root, skipped: Set(skipped))
+                        guard !plan.apps.isEmpty else { throw Problem("There is no screen left to draw.") }
+                        _ = try await maker.make(plan, skipped: skipped)
+                        found = nil
+                    } catch { found = error }
+                    await drawing.end(found?.localizedDescription, .read(project.root))
+                }
+            case "stop": await drawing.stop()
+            default: break
+            }
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601     // As in the map.
+            return try encoder.encode(await drawing.progress)
+        }, picture: { name in
+            // Only a picture that ArchLens made.
+            guard ScreenPictures.read(project.root).pictures.values.contains(where: { $0.file == name }) else { return nil }
+            return try? Data(contentsOf: ScreenPictures.directory(project.root).appending(path: name))
         })
         try await server.start()
 
@@ -119,6 +148,58 @@ private actor Shown {
     func describing(done: Int) { progress.done = done }
     func described(_ better: Better, undescribed: Int, problem: String?) {
         progress = DescriptionProgress(running: false, done: progress.done, total: progress.total, problem: problem, better: better, undescribed: undescribed)
+    }
+}
+
+/// The pictures being made. The id is random, so another web page cannot start it.
+private actor Drawing {
+    private var offered: String?
+    private var maker: ScreenMaker?
+    private(set) var progress = ScreenProgress()
+
+    func offer() -> String {
+        let id = UUID().uuidString
+        offered = id
+        return id
+    }
+    func accept(_ id: String?, root: URL) -> ScreenMaker? {
+        guard !progress.running, let offered, offered == id else { return nil }
+        self.offered = nil
+        progress = ScreenProgress(running: true, text: "Reading the project…")
+        let maker = ScreenMaker(root: root) { text in await self.show(text) }
+        self.maker = maker
+        return maker
+    }
+    func stop() async { await maker?.stop() }
+    private func show(_ text: String) {
+        if text.hasPrefix("problem ") { progress.problem = String(text.dropFirst(8)) } else { progress.text = text }
+    }
+    func end(_ problem: String?, _ pictures: ScreenPictures) {
+        progress = ScreenProgress(problem: problem ?? progress.problem, pictures: pictures)
+        maker = nil
+    }
+}
+
+private struct ScreenProgress: Encodable {
+    var running = false
+    var text = ""
+    var problem: String?
+    /// When it stopped: what there is now.
+    var pictures: ScreenPictures?
+}
+
+/// What the page shows before anything is copied, built or run.
+private struct ScreenOffer: Encodable {
+    struct App: Encodable { var name: String, screens: [String] }
+    var id: String
+    var apps: [App]
+    var real: [String: String]
+    var without: [String: String]
+    var skipped: [String]
+
+    init(id: String, _ plan: ScreenPlan, skipped: [String]) {
+        (self.id, real, without, self.skipped) = (id, plan.real, plan.without, skipped)
+        apps = plan.apps.map { App(name: $0.module, screens: $0.samples.map(\.node)) }
     }
 }
 
@@ -193,6 +274,7 @@ private struct MapData: Encodable {
     /// To choose what to compare with.
     var recent: [Commit]
     var uncommitted: Bool
+    var pictures: ScreenPictures
     /// In the order to show them.
     var effectKinds = Effect.Kind.allCases
     var effectWords = Dictionary(uniqueKeysWithValues: Effect.Kind.allCases.map { ($0.rawValue, $0.words) })
@@ -224,6 +306,9 @@ struct MapServer: Sendable {
     let open: @Sendable (String, Int?) async throws -> Void
     /// Claude's descriptions: `preview`, `start` with the preview's id, or `progress`.
     var descriptions: @Sendable (String, String?) async throws -> Data = { _, _ in throw Problem("Not available") }
+    /// Pictures of the screens: `preview`, `start` with the preview's id and the screens to leave out, `stop` or `progress`.
+    var screens: @Sendable (String, String?, [String]) async throws -> Data = { _, _, _ in throw Problem("Not available") }
+    var picture: @Sendable (String) async -> Data? = { _ in nil }
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -304,6 +389,17 @@ struct MapServer: Sendable {
             guard !isStart || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
             do {
                 return Self.response("200 OK", "application/json", try await descriptions(isStart ? "start" : target.hasSuffix("preview") ? "preview" : "progress", value("id")))
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case "GET /screen.png":
+            guard let name = value("name"), let image = await picture(name) else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
+            return Self.response("200 OK", "image/png", image, cache: "private, max-age=86400")
+        case "GET /screens/preview", "GET /screens/progress", "POST /screens/start", "POST /screens/stop":
+            guard target.hasPrefix("GET") || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
+            do {
+                let action = String(target.prefix { $0 != "?" }.split(separator: "/").last ?? "")
+                return Self.response("200 OK", "application/json", try await screens(action, value("id"), query.filter { $0.name == "skip" }.compactMap(\.value)))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }
