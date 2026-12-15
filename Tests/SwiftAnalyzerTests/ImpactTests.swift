@@ -125,6 +125,33 @@ private let app = """
     #expect(try await repository.impact(depth: 1).affected.count == 1)
 }
 
+@Test func putsTheScreensToCheckFirst() async throws {
+    let repository = try Repository()
+    let source = """
+        import SwiftUI
+        func one() { print(%d) }
+        func two() { print(%d) }
+        func save() { try? FileManager.default.removeItem(atPath: "/a"); print(%d) }
+        struct Far: View { var body: some View { Text("").onAppear { one() } } }
+        struct Near: View { var body: some View { Text("").onAppear { one(); two() } } }
+        struct Files: View { var body: some View {
+            Button("Close") { print(0) }
+            Button("Save") { save() }
+        } }
+        struct Own: View { var body: some View { Text("%d") } }
+        struct Other: View { var body: some View { Text("same") } }
+        """
+    try repository.write("App/App.swift", source.replacingOccurrences(of: "%d", with: "1"))
+    try repository.commit("one")
+    try repository.write("App/App.swift", source.replacingOccurrences(of: "%d", with: "2"))
+    let impact = try await repository.impact(since: "HEAD")
+    #expect(impact.screens.map(\.id) == ["type:App/Own", "type:App/Near", "type:App/Files", "type:App/Far"])
+    #expect(impact.screens.map(\.changes) == [1, 0, 0, 0])
+    #expect(impact.screens.map(\.uses) == [0, 2, 1, 1])
+    #expect(impact.screens.map(\.effects) == [[], [], [.fileWrite], []])
+    #expect(impact.screens.map { $0.tap?.index } == [nil, nil, 1, nil])
+}
+
 @Test func firstCommitAndWrongNames() async throws {
     let repository = try Repository()
     try repository.write("App/App.swift", app)

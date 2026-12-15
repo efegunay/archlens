@@ -19,7 +19,7 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 
 `archlens scan ~/MyApp --out out/graph.json` writes the same graph as JSON.
 
-`archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language en` for an English summary (default Turkish), and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
+`archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. Screens are in the order to check them: first the ones whose own code changed, then by how many changes they have or use, then by what that code can do (network, files, keychain). It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language en` for an English summary (default Turkish), and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
 
 `archlens flow ~/MyApp "Add"` prints the Flow of a button as Markdown; without a name it lists the buttons. It also takes `Type.method(_:)`, a bare function name or `File.swift:120`, with `--depth` (default 6), `--language en` and `--out`. Nothing leaves your Mac.
 

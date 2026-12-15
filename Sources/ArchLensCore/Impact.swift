@@ -66,12 +66,27 @@ public struct Impact: Codable, Sendable {
         public var id: String
         /// 0: the screen's own code changed.
         public var distance: Int
+        /// Changes in the screen's own code.
+        public var changes: Int
+        /// Modified declarations elsewhere that it uses, directly or through other code.
+        public var uses: Int
+        /// What the changed code it has or uses can do outside the app's memory.
+        public var effects: [Effect.Kind]
+        /// A button or control of the screen that runs changed code: the one to try.
+        public var tap: TapID?
+    }
+
+    /// The tap at `index` of the node's `taps`.
+    public struct TapID: Codable, Sendable, Equatable {
+        public var id: String
+        public var index: Int
     }
 
     public var changeSet: ChangeSet
     public var depth: Int
     /// Most likely first. Changed and new code is not repeated here.
     public var affected: [Affected]
+    /// The ones to check first are first: changed screens, then by how many changes they have or use, then by what those can do.
     public var screens: [Screen]
     /// By language code. Filled from a template; a model can write a better one from the fields above.
     public var summary: [String: String] = [:]
@@ -133,7 +148,7 @@ extension Impact {
             changed.formUnion(inside)
             added += inside
         }
-        var found: [String: Affected] = [:]
+        var found: [String: Affected] = [:], sources: [String: Set<String>] = [:]
         for source in modified {
             // Breadth first: the first path to a node is the shortest, and the best one of its length is kept.
             var reached: [String: (score: Double, confirmed: Bool, path: [String])] = [
@@ -153,6 +168,7 @@ extension Impact {
                 }
                 reached.merge(next) { first, _ in first }
                 edge = next.keys.sorted()
+                for id in next.keys { sources[id, default: []].insert(source) }
                 for (id, hit) in next where !changed.contains(id) {
                     if var known = found[id] {
                         known.score += hit.score
@@ -168,24 +184,72 @@ extension Impact {
             }
         }
 
-        var screens: [String: Int] = [:]
-        for (id, distance) in changed.map({ ($0, 0) }) + found.values.map({ ($0.id, $0.distance) }) {
+        func screen(around id: String) -> String? {
             var node = nodes[id]
             while let current = node {
                 let type = extended[current.id].flatMap { nodes[$0] } ?? current
-                if type.kind == .screen {
-                    screens[type.id] = min(screens[type.id] ?? distance, distance)
-                    break
-                }
+                if type.kind == .screen { return type.id }
                 node = current.parent.flatMap { nodes[$0] }
             }
+            return nil
+        }
+        var screens: [String: Int] = [:]
+        for (id, distance) in changed.map({ ($0, 0) }) + found.values.map({ ($0.id, $0.distance) }) {
+            if let screen = screen(around: id) { screens[screen] = min(screens[screen] ?? distance, distance) }
+        }
+
+        var calls: [String: [Edge]] = [:]
+        for edge in graph.edges where (edge.kind == .calls || edge.kind == .references) && nodes[edge.to]?.kind == .function {
+            // A call of a protocol's method runs its implementations.
+            if edge.detail == "override" {
+                calls[edge.to, default: []].append(Edge(from: edge.to, to: edge.from, kind: .calls, confidence: edge.confidence))
+            } else {
+                calls[edge.from, default: []].append(edge)
+            }
+        }
+        /// The functions that run after these, level by level, at most `depth` calls away.
+        func levels(after start: [String]) -> [[String]] {
+            var seen = Set(start), levels = [start]
+            while levels.count <= depth, let last = levels.last, !last.isEmpty {
+                levels.append(last.flatMap { calls[$0] ?? [] }.map(\.to).filter { seen.insert($0).inserted })
+            }
+            return levels
+        }
+        let own = Dictionary(grouping: changeSet.changes.compactMap(\.id).filter { screen(around: $0) != nil }, by: { screen(around: $0)! })
+        let using = Dictionary(grouping: sources.keys.filter { screen(around: $0) != nil }, by: { screen(around: $0)! })
+            .mapValues { $0.reduce(into: Set<String>()) { $0.formUnion(sources[$1]!) } }
+        let tapped = Dictionary(grouping: graph.nodes.filter { $0.taps != nil && screen(around: $0.id) != nil }, by: { screen(around: $0.id)! })
+        var effects: [String: Set<Effect.Kind>] = [:]
+        for id in Set(own.values.joined()).union(using.values.joined()) {
+            effects[id] = Set(levels(after: [id]).joined().flatMap { nodes[$0]?.effects ?? [] }.map(\.kind)).subtracting([.state])
+        }
+        /// The tap with the fewest calls between it and a changed function.
+        func tap(in screen: String) -> TapID? {
+            var best: (distance: Int, tap: TapID)?
+            for node in tapped[screen] ?? [] {
+                for (index, tap) in node.taps!.enumerated() {
+                    let first = (calls[node.id] ?? []).filter { $0.lines.contains { tap.lines.start <= $0 && $0 <= tap.lines.end } }.map(\.to)
+                    if let distance = levels(after: first).firstIndex(where: { $0.contains { changed.contains($0) } }), distance < best?.distance ?? .max {
+                        best = (distance, TapID(id: node.id, index: index))
+                    }
+                }
+            }
+            return best?.tap
         }
 
         self.changeSet = changeSet
         self.depth = depth
         affected = found.values.sorted { (-$0.score, $0.distance, $0.id) < (-$1.score, $1.distance, $1.id) }
-        self.screens = screens.map { Screen(id: $0.key, distance: $0.value) }
-            .sorted { ($0.distance, $0.id) < ($1.distance, $1.id) }
+        self.screens = screens.map { id, distance in
+            let own = Set(own[id] ?? []), uses = (using[id] ?? []).filter { screen(around: $0) != id }
+            let reach = (own.isEmpty ? uses : own).reduce(into: Set<Effect.Kind>()) { $0.formUnion(effects[$1] ?? []) }
+            return Screen(id: id, distance: distance, changes: own.count, uses: uses.count,
+                          effects: Effect.Kind.allCases.filter(reach.contains), tap: tap(in: id))
+        }
+        .sorted {
+            ($0.distance == 0 ? 0 : 1, -$0.changes - $0.uses, -$0.effects.count, $0.distance, $0.id)
+                < ($1.distance == 0 ? 0 : 1, -$1.changes - $1.uses, -$1.effects.count, $1.distance, $1.id)
+        }
         summary = ["en": sentences(nodes, turkish: false), "tr": sentences(nodes, turkish: true)]
     }
 
