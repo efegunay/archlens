@@ -115,6 +115,17 @@ button.node.blue:hover { background: #0077ed; }
 .tile.red { background: var(--orange); color: #1d1d1f; }
 .tile.near { background: color-mix(in srgb, var(--orange) 34%, var(--tile)); }
 
+.landed { display: grid; gap: 12px; }
+.landed > section { display: grid; gap: 12px; padding: 16px; border-radius: 16px; background: var(--well); }
+.landed ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
+.touched { display: block; width: 100%; height: 100%; padding: 9px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--orange) 65%, transparent); }
+.touched b, .touched small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.touched b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.touched:hover { box-shadow: inset 0 0 0 2px var(--text); }
+.touched.red { background: var(--orange); color: #1d1d1f; box-shadow: none; }
+.touched.red small { color: #1d1d1fcc; }
+.touched.red:hover { box-shadow: inset 0 0 0 2px var(--text); }
+
 .rows > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; width: 100%; min-height: 44px; padding: 8px 0; }
 .row > span:first-child { overflow-wrap: anywhere; }
@@ -821,6 +832,20 @@ function plan(height, { colored, only }) {
 
 const key = entries => el("div", { className: "key" }, entries.map(([color, text]) => el("span", {}, el("i", { style: `--c:${color}` }), text)))
 const changeKey = () => key([["var(--orange)", "Changed"], ["color-mix(in srgb, var(--orange) 34%, var(--tile))", "Uses a change"], ["var(--tile)", "Not touched"]])
+
+/** The files that changed and the ones that use them, by module; the rest is one link to the map. */
+function landed() {
+  const count = file => D.codeChanges.filter(change => change.path === file.path).length
+  const spot = (file, changes) => el("li", {}, el("button", { className: changes ? "touched red" : "touched", data: { "data-tip": `${D.fileName(file)}\n${file.name}, ${plural(file.lines, "line")}` }, onclick: () => go("file", file.path) },
+    el("b", { textContent: file.name.replace(/\.swift$/, "") }), el("small", { textContent: changes ? plural(changes, "change") : "Uses a change" })))
+  return el("div", { className: "landed" }, D.modules.filter(module => !module.test).map(module => {
+    const changed = module.files.filter(file => D.changed.has(file.path)).sort((a, b) => count(b) - count(a)), near = module.files.filter(file => !D.changed.has(file.path) && D.near.has(file.path))
+    const rest = module.files.length - changed.length - near.length
+    return { module, changed, near, rest }
+  }).sort((a, b) => b.changed.length - a.changed.length || b.near.length - a.near.length).map(({ module, changed, near, rest }) => el("section", {},
+    el("div", { className: "bar spread" }, el("h3", { textContent: module.name }), rest ? el("button", { className: "link", textContent: `${plural(rest, "other file")} not touched ›`, onclick: () => zoom(module) }) : null),
+    changed.length + near.length ? el("ul", {}, changed.map(file => spot(file, count(file))), near.map(file => spot(file))) : null)))
+}
 
 // MARK: Diagrams
 
@@ -1875,7 +1900,7 @@ const pages = {
       D.changes.length || commits.length ? folded(files.length ? `Show the ${plural(files.length, "changed file")} and the code` : "Show the commits", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
         files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
           files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null,
-        D.codeFiles.length ? card(cardHead("Where it landed.", null, changeKey()), plan(440, { colored: true })) : null) : null)
+        D.codeFiles.length ? card(cardHead("Where it landed.", `${spelled(D.codeFiles.length, "file")} changed. The outlined ones use that code, so a mistake can show up there too.`), landed()) : null) : null)
   },
 
   tour(number) {
