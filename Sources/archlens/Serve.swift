@@ -1,3 +1,4 @@
+import ArchLensCore
 import ArgumentParser
 import Foundation
 import Network
@@ -8,6 +9,7 @@ struct Serve: AsyncParsableCommand {
         discussion: "Only this Mac can reach the map. Reloading the page scans the project again.")
 
     @OptionGroup var project: ProjectOptions
+    @OptionGroup var changes: ChangeOptions
 
     @Option(help: "The port on 127.0.0.1.")
     var port: UInt16 = 4170
@@ -17,8 +19,14 @@ struct Serve: AsyncParsableCommand {
 
     func run() async throws {
         _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
-        let project = project
-        let server = MapServer(port: port) { try await project.scan().json() }
+        if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
+        let project = project, changes = changes
+        let server = MapServer(port: port) {
+            let graph = try await project.scan()
+            // Without a repository the rest of the map still works; the page says why changes are missing.
+            let impact = Result { try changes.impact(on: graph, project: project) }
+            return try MapData(graph: graph, impact: try? impact.get(), impactError: impact.failure?.localizedDescription).json()
+        }
         try await server.start()
 
         let address = "http://127.0.0.1:\(port)"
@@ -29,11 +37,31 @@ struct Serve: AsyncParsableCommand {
     }
 }
 
-/// Serves the page and the graph to this Mac only.
+/// Everything the page shows.
+private struct MapData: Encodable {
+    var graph: Graph
+    var impact: Impact?
+    var impactError: String?
+
+    func json() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(self)
+    }
+}
+
+private extension Result {
+    var failure: Failure? {
+        if case .failure(let error) = self { error } else { nil }
+    }
+}
+
+/// Serves the page and its data to this Mac only.
 struct MapServer: Sendable {
     let port: UInt16
-    /// Called for every load of the graph.
-    let graph: @Sendable () async throws -> Data
+    /// Called for every load of the page.
+    let map: @Sendable () async throws -> Data
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -85,9 +113,9 @@ struct MapServer: Sendable {
         switch lines[0].split(separator: " ").prefix(2).joined(separator: " ") {
         case "GET /":
             return Self.response("200 OK", "text/html", Data(PackageResources.index_html))
-        case "GET /graph.json":
+        case "GET /map.json":
             do {
-                return Self.response("200 OK", "application/json", try await graph())
+                return Self.response("200 OK", "application/json", try await map())
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

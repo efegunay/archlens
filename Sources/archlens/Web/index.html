@@ -12,7 +12,7 @@
   --screen: light-dark(#d3ddd3, #3b4a41); --line: light-dark(#d2d2cb, #414449);
   --text: light-dark(#1f2123, #ececea); --muted: light-dark(#63666a, #a3a6aa);
   --in: light-dark(#2463b4, #74a9ee); --out: light-dark(#b04a10, #ee9a5f); --warn: light-dark(#8a6100, #e2b64c);
-  --on: light-dark(#fff, #16171a);
+  --on: light-dark(#fff, #16171a); --changed: light-dark(#7a3fb5, #bd93f2);
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr / 1fr 400px; background: var(--bg); color: var(--text);
@@ -50,7 +50,13 @@ aside { overflow: auto; padding: 16px; background: var(--surface); border-left: 
 .tile.in { background: var(--in); color: var(--on); }
 .tile.out { background: var(--out); color: var(--on); }
 .tile.in.out { background: linear-gradient(90deg, var(--in) 50%, var(--out) 50%); }
-.tile.sel, .node.sel { background: var(--text); color: var(--surface); }
+.impact .tile { opacity: .4; }
+.impact .tile:is(.changed, .near, .far, .sel) { opacity: 1; }
+.tile.changed { background: var(--changed); color: var(--on); }
+.tile.near { background: color-mix(in srgb, var(--changed) 45%, var(--tile)); }
+.tile.far { background: color-mix(in srgb, var(--changed) 18%, var(--tile)); }
+.impact .tile.sel { outline: 3px solid var(--text); outline-offset: -3px; }
+.map .tile.sel, .node.sel { background: var(--text); color: var(--surface); }
 
 .node { position: absolute; width: 190px; height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--surface); text-align: left; line-height: 1.25; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -72,7 +78,10 @@ aside .notice { margin: 10px 0; color: var(--warn); }
 .row small { display: block; color: var(--muted); }
 .mark { width: 9px; height: 9px; margin-top: 6px; border: 2px solid var(--c, var(--muted)); border-radius: 50%; }
 .mark.full { background: var(--c, var(--muted)); }
-.c-in { --c: var(--in); } .c-out { --c: var(--out); }
+.c-in { --c: var(--in); } .c-changed { --c: var(--changed); } .c-out { --c: var(--out); }
+.change { grid-template-columns: 62px 1fr; }
+.change > b { font-weight: 400; color: var(--changed); }
+aside .summary { margin: 10px 0 4px; color: var(--text); font-size: 15px; }
 .key { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 .key .tile { position: static; width: 22px; height: 14px; flex: none; }
 .key .mark { margin: 0 6px; flex: none; }
@@ -88,6 +97,7 @@ aside .notice { margin: 10px 0; color: var(--warn); }
   <nav aria-label="View">
     <button data-view="map">Files</button>
     <button data-view="screens">Screens</button>
+    <button data-view="changes">Changes</button>
   </nav>
   <div id="search">
     <input id="query" type="search" placeholder="Find a file, type or function" aria-label="Find a file, type or function" autocomplete="off">
@@ -124,10 +134,11 @@ const group = (items, key) => {
 }
 
 let graph, nodes, children, extensions, incoming, outgoing, stale, unbuilt
-let view = "map", selected = null
+let impact, impactError, changesByFile, affected
+let view = "map", selected = null, language = "en"
 
 function load(data) {
-  graph = data
+  ({ graph, impact, impactError } = data)
   nodes = new Map(graph.nodes.map(n => [n.id, n]))
   children = group(graph.nodes.filter(n => n.parent), n => n.parent)
   const links = graph.edges.filter(e => e.kind !== "contains")
@@ -136,6 +147,8 @@ function load(data) {
   outgoing = group(links, e => e.from)
   stale = new Set(graph.metadata.index?.staleFiles)
   unbuilt = new Set(graph.metadata.index?.missingFiles)
+  changesByFile = group(impact?.changeSet.changes ?? [], change => change.path)
+  affected = new Map(impact?.affected.map(a => [a.id, a]))
 }
 
 const ancestor = (node, kind) => {
@@ -212,7 +225,10 @@ const place = (element, box, gap) => {
 
 function drawMap() {
   const main = $("main"), width = main.clientWidth - 24, height = Math.max(main.clientHeight - 24, 400)
-  const modules = graph.nodes.filter(n => n.kind === "module" && ($("tests").checked || !isTest(n)))
+  const changes = view === "changes"
+  // Changed tests show up without asking; the other tests do not.
+  const changedModules = new Set(changes ? [...changesByFile.keys()].map(path => nodes.get(`file:${path}`)?.parent) : [])
+  const modules = graph.nodes.filter(n => n.kind === "module" && ($("tests").checked || !isTest(n) || changedModules.has(n.id)))
     .map(module => {
       const files = children.get(module.id) ?? []
       return { module, files, weight: files.reduce((sum, file) => sum + lines(file), 0) }
@@ -221,12 +237,19 @@ function drawMap() {
   const least = modules.reduce((sum, m) => sum + m.weight, 0) * .03
   for (const m of modules) m.weight = Math.max(m.weight, least)
 
-  const { into, out } = selected ? connections(selected) : { into: [], out: [] }
+  // How far each file is from the closest change.
+  const distances = new Map()
+  if (changes) for (const { id, distance } of affected.values()) {
+    const file = ancestor(nodes.get(id), "file")?.id
+    distances.set(file, Math.min(distance, distances.get(file) ?? Infinity))
+  }
+
+  const { into, out } = selected && !changes ? connections(selected) : { into: [], out: [] }
   const fileOf = id => ancestor(nodes.get(id), "file")?.id
   const inFiles = new Set(into.map(e => fileOf(e.from))), outFiles = new Set(out.map(e => fileOf(e.to)))
   const own = selected && fileOf(selected)
 
-  const map = el("div", { className: selected ? "picked" : "" })
+  const map = el("div", { className: changes ? "impact" : selected ? "map picked" : "map" })
   for (const box of treemap(modules, 12, 12, width, height)) {
     const part = place(el("div", { className: "module" + (selected === box.module.id ? " sel" : "") },
       el("button", { className: "name", textContent: box.module.name, title: box.module.name, onclick: () => select(box.module.id) })), box, 8)
@@ -236,7 +259,11 @@ function drawMap() {
       if ((children.get(file.id) ?? []).some(n => n.kind === "screen")) classes.push("screen")
       if (stale.has(file.path)) classes.push("stale")
       if (file.id === own) classes.push("sel")
-      else {
+      if (changes) {
+        if (changesByFile.has(file.path)) classes.push("changed")
+        else if (distances.has(file.id)) classes.push(distances.get(file.id) === 1 ? "near" : "far")
+      }
+      else if (file.id !== own) {
         if (inFiles.has(file.id)) classes.push("in")
         if (outFiles.has(file.id)) classes.push("out")
       }
@@ -344,7 +371,7 @@ function drawPanel() {
   const panel = $("panel")
   panel.scrollTop = 0
   const node = nodes.get(selected)
-  if (!node) return panel.replaceChildren(...intro())
+  if (!node) return panel.replaceChildren(...(view === "changes" ? changesIntro() : intro()))
 
   const trail = []
   for (let up = nodes.get(node.parent); up; up = nodes.get(up.parent)) trail.unshift(...(trail.length ? [link(up.id, up.name), " › "] : [link(up.id, up.name)]))
@@ -356,6 +383,8 @@ function drawPanel() {
     parts.push(el("p", { className: "notice", textContent: "This file was edited after its last build. What it calls is matched by name until you build again." }))
   if (unbuilt.has(node.path) && node.kind !== "module")
     parts.push(el("p", { className: "notice", textContent: "This file was never built. What it calls is matched by name." }))
+
+  parts.push(...changesIn(node))
 
   if (node.state) parts.push(...section("State", node.state.map(s =>
     el("p", { textContent: `@${s.wrapper} ${s.name}${s.type ? `: ${s.type}` : ""}` }))))
@@ -375,6 +404,54 @@ function drawPanel() {
   parts.push(...section("Contains", inside.map(child =>
     row(child.id, child.name, child.kind === "file" ? plural(lines(child), "line") : `${child.declaration}, line ${child.lineRange.start}`, "", true))))
   panel.replaceChildren(...parts.filter(Boolean))
+}
+
+// MARK: Changes
+
+const label = node => (node.declaration === "extension" ? "extension " : "") + fullName(node)
+const why = hit => `uses ${hit.path.slice(0, -1).reverse().map(id => label(nodes.get(id))).join(", which uses ")}${hit.confirmed ? "" : ", by name"}`
+
+function changeRow({ status, id, name, declaration, path, line }) {
+  const text = el("span", {}, (declaration === "extension" ? "extension " : "") + name, el("small", { textContent: `${path}:${line}` }))
+  const word = el("b", { textContent: { added: "new", modified: "changed", deleted: "deleted" }[status] })
+  return id ? el("button", { className: "row change", onclick: () => select(id) }, word, text) : el("div", { className: "row change" }, word, text)
+}
+
+/** What the changes mean for the selected node. */
+function changesIn(node) {
+  if (!impact || node.kind === "module") return []
+  if (node.kind === "file") return section("Changes", (changesByFile.get(node.path) ?? []).map(changeRow))
+  const inside = family(node.id)
+  const rows = impact.changeSet.changes.filter(change => inside.has(change.id)).map(changeRow)
+  const hit = affected.get(node.id)
+  return [...section("Changes", rows), ...(hit ? [el("h3", { textContent: "Can be affected by a change" }), el("p", { textContent: why(hit) })] : [])]
+}
+
+function changesIntro() {
+  if (!impact) return [el("h2", { textContent: "Changes" }), el("p", { className: "notice", textContent: `Changes cannot be shown: ${impactError}` })]
+  const { commits, changes, files } = impact.changeSet
+  const summary = el("p", { className: "summary", textContent: impact.summary[language], lang: language })
+  const other = { en: "tr", tr: "en" }
+  const names = { en: "English", tr: "Türkçe" }
+  const toggle = el("button", { className: "link", textContent: names[other[language]], lang: other[language], onclick: () => {
+    language = other[language]
+    drawPanel()
+  } })
+  const code = impact.affected.filter(a => !a.isTest), tests = group(impact.affected.filter(a => a.isTest), a => ancestor(nodes.get(a.id), "file").id)
+  const away = distance => distance ? `${plural(distance, "step")} away from a change` : "its own code changed"
+  const key = (name, text) => el("div", { className: "key" }, el("span", { className: `tile ${name}` }), text)
+  return [
+    el("h2", { textContent: "Changes" }), summary, toggle,
+    el("p", { textContent: (commits.length ? `${plural(commits.length, "commit")} and uncommitted changes` : "Uncommitted changes")
+      + `, ${plural(files.length, "Swift file")}. Comments and formatting do not count.` }),
+    key("changed", "changed"), key("near", "uses a change directly"), key("far", "uses it through other code"),
+    ...section("Commits", commits.map(c => el("p", { textContent: `${c.subject} (${c.author}${c.coAuthors.length ? ` with ${c.coAuthors.join(", ")}` : ""}, ${c.id})` }))),
+    ...section("Changed", changes.map(changeRow)),
+    ...section("Screens that can be affected", impact.screens.map(s => row(s.id, nodes.get(s.id).name, away(s.distance), "c-changed", !s.distance))),
+    ...section("Other code that can be affected, most likely first", code.map(a => row(a.id, label(nodes.get(a.id)), why(a), "c-changed", a.confirmed))),
+    ...section("Test files that use the changes", [...tests].sort((a, b) => b[1].length - a[1].length)
+      .map(([id, hits]) => row(id, nodes.get(id).name, plural(hits.length, "connection"), "c-changed", hits.every(a => a.confirmed)))),
+  ].filter(Boolean)
 }
 
 function intro() {
@@ -447,18 +524,18 @@ function select(id) {
 
 function draw() {
   for (const button of document.querySelectorAll("nav button")) button.setAttribute("aria-pressed", button.dataset.view === view)
-  view === "map" ? drawMap() : drawScreens()
+  view === "screens" ? drawScreens() : drawMap()
   drawPanel()
 }
 
 function route() {
   const [, name, id] = /^#(\w+)\/?(.*)$/.exec(location.hash) ?? []
-  view = name === "screens" ? "screens" : "map"
+  view = ["screens", "changes"].includes(name) ? name : "map"
   selected = nodes.has(decodeURIComponent(id ?? "")) ? decodeURIComponent(id) : null
   draw()
 }
 
-fetch("/graph.json").then(async response => {
+fetch("/map.json").then(async response => {
   if (!response.ok) throw new Error(await response.text())
   load(await response.json())
   const name = graph.metadata.root.split("/").at(-1)
@@ -467,7 +544,7 @@ fetch("/graph.json").then(async response => {
   drawIndex()
   route()
   addEventListener("hashchange", route)
-  addEventListener("resize", () => view === "map" && drawMap())
+  addEventListener("resize", () => view !== "screens" && drawMap())
   $("tests").onchange = draw
   for (const button of document.querySelectorAll("nav button"))
     button.onclick = () => { location.hash = `${button.dataset.view}/${selected ? encodeURIComponent(selected) : ""}` }

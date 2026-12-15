@@ -6,7 +6,7 @@ import SwiftAnalyzer
 @main
 struct ArchLens: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self, Serve.self])
+        commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self, Serve.self, Diff.self])
 }
 
 struct ProjectOptions: ParsableArguments {
@@ -20,9 +20,12 @@ struct ProjectOptions: ParsableArguments {
             completion: .directory)
     var indexStore: String?
 
+    var root: URL { URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL }
+    var excluded: Set<String> {
+        Set(exclude.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) })
+    }
+
     func scan() async throws -> Graph {
-        let excluded = Set(exclude.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) })
-        let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         let stores = indexStore.map { [URL(fileURLWithPath: $0, isDirectory: true)] }
             ?? IndexStoreAnalyzer.discoverStores(root: root)
         let analyzer: any Analyzer = stores.isEmpty ? SwiftSyntaxAnalyzer() : try IndexStoreAnalyzer(stores: stores)

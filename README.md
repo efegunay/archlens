@@ -10,13 +10,16 @@ opens the project's map in the browser:
 
 - **Files**: every file as a box, as large as its code, grouped by target. Pick a file, type or function to color what uses it (blue) and what it uses (orange), and to list its callers and calls.
 - **Screens**: which SwiftUI screen opens which, and how.
+- **Changes**: what the last commit and your uncommitted work changed (dark purple), and the code and screens that can feel it (lighter). `--since <commit>` goes further back, `--working-tree` leaves the last commit out.
 - A filled dot is a connection confirmed by the compiler, an empty one is matched by name. Files edited since their last build have a yellow border.
 
 Reload the page to scan again. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
 
 `archlens scan ~/MyApp --out out/graph.json` writes the same graph as JSON.
 
-Both take these options. `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
+`archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language tr` for a Turkish summary, and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
+
+All three take these options. `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
 
 ## The index
 
@@ -51,6 +54,10 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
 - Using a property or an enum case of a type is not an edge unless the type is named.
 - By name only (no index, edited files, inactive `#if` branches): no calls through a value (`controller.pair()`), implicit members or inherited methods, and overloads that differ only by type can be mixed up.
+
+- "Can be affected" means that a path of uses leads there, not that something breaks. Reading a changed property or state is not followed, and what used deleted code is not listed.
+- Changes are always compared with the files as they are now. To see an old commit, check it out in a copy.
+- The summary comes from a template, not from a model.
 
 ## Development
 
