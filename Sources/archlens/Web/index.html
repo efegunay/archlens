@@ -80,6 +80,11 @@ select.btn { border: 0; border-right: 12px solid transparent; padding-right: 4px
 .key > span { display: inline-flex; gap: 8px; align-items: center; }
 .key > span > i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
 .check { display: flex; gap: 8px; align-items: center; }
+.switch { appearance: none; flex: none; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: light-dark(#e9e9eb, #39393d); position: relative; transition: background-color .2s var(--ease); }
+.switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px #0003; transition: transform .2s var(--ease); }
+.switch:checked { background: #34c759; }
+.switch:checked::after { transform: translateX(20px); }
+.switch:disabled { opacity: .5; }
 .check input { accent-color: var(--blue); margin: 0; width: 16px; height: 16px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 
@@ -493,6 +498,8 @@ function load(data) {
   const extended = new Map(links.filter(edge => edge.detail === "extension").map(edge => [edge.from, edge.to]))
   const ownerOf = node => { const type = ancestor(node, "type", "screen"); return nodes.get(extended.get(type?.id)) ?? type ?? node }
   D.ownerOf = ownerOf
+  D.fromNames = D.plain
+  useBetter()
   D.fileName = file => D.plain.names[`file:${file.path}`] ?? file.name
   const reach = reachOf(links)
   D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
@@ -738,6 +745,7 @@ function tree(roots, kids, size, gap, most, draw) {
 // MARK: The parts
 
 const plainName = id => D.plain.names[id] ?? nodes.get(id)?.name ?? ""
+const wordOf = (type, member) => D.plain.words[`${type.id}.${member.name}`] ?? D.plain.words[member.name] ?? member.name
 const purposeOf = id => D.plain.purposes[id] ?? ""
 const codeNames = part => `${part.types.slice(0, 1).map(id => nodes.get(id).name).join("")}${part.types.length > 1 ? ` +${part.types.length - 1}` : ""}`
 const partsOf = (app, layer) => D.plain.parts.filter(part => part.app === app.id && part.layer === layer)
@@ -975,7 +983,7 @@ const methodsOf = node => D.symbols.filter(({ node: each }) => each.kind === "fu
 /** The file's main type in the middle, who uses it on the left, what it uses on the right. */
 function classView(file, main, all) {
   const { before, after } = neighbours(file), w = 372, side = 222, gap = 116, W = w + 2 * (side + gap), methods = methodsOf(main), members = main.members ?? [], limit = all ? Infinity : 5
-  const words = member => D.plain.words[member.name] ?? member.name
+  const words = member => wordOf(main, member)
   const row = (name, code, open) => el("li", {}, open ? el("button", { className: "link", textContent: name, onclick: open }) : el("span", { textContent: name }), el("small", { textContent: code }))
   const section = (title, list, draw) => list.length ? [el("h4", { textContent: title }), el("ul", {}, list.slice(0, limit).map(draw), list.length > limit ? el("li", { className: "second" }, el("span", { textContent: `${list.length - limit} more` })) : null)] : []
   const size = list => list.length ? 28 + Math.min(list.length, limit + 1) * 26 + 6 : 0, isChoices = main.declaration === "enum"
@@ -1022,7 +1030,7 @@ function typeMap(file, main) {
     return [...found.values()]
   }
   if (!kids(main.id).length) return null
-  const rowsOf = node => [...(node.members ?? []).map(member => [D.plain.words[member.name] ?? member.name, member.name]), ...node.declaration === "enum" ? [] : methodsOf(node).map(method => [plainName(method.id), method.name])]
+  const rowsOf = node => [...(node.members ?? []).map(member => [wordOf(node, member), member.name]), ...node.declaration === "enum" ? [] : methodsOf(node).map(method => [plainName(method.id), method.name])]
   const size = id => { const node = nodes.get(id), count = rowsOf(node).length; return [268, node.path !== file.path ? 60 : 62 + Math.min(count, 5) * 26 + (count ? 10 : 0)] }
   const map = tree([{ id: main.id }], kids, size, 120, 7, (id, { x, y, w, h }) => {
     const node = nodes.get(id), rows = rowsOf(node), here = node.path === file.path, extra = rows.length > 5 ? rows.length - 4 : 0
@@ -1107,6 +1115,94 @@ function explain() {
   return box
 }
 
+// MARK: Claude's descriptions
+
+/** `offer` is what would be sent, while the person looks at it; `progress` while Claude writes. */
+const texts = { offer: null, progress: null, problem: null, loading: false }
+const hasBetter = () => ["names", "purposes", "words", "parts"].some(kind => Object.keys(D.better[kind]).length)
+/** Off until there are texts, which only the person can ask for: here, or with `archlens describe`. */
+const isBetter = () => hasBetter() && localStorage.better !== "off"
+/** Claude's texts over the ones made from names, or only those. */
+function useBetter() {
+  const { fromNames, better } = D
+  D.plain = !isBetter() ? fromNames : { ...fromNames, names: { ...fromNames.names, ...better.names }, purposes: { ...fromNames.purposes, ...better.purposes }, words: { ...fromNames.words, ...better.words },
+    parts: fromNames.parts.map(part => better.parts[part.id] ? { ...part, purpose: better.parts[part.id] } : part) }
+}
+const askServer = async (path, options) => {
+  const answer = await fetch(`/descriptions/${path}`, options).catch(() => { throw new Error(STOPPED) })
+  if (!answer.ok) throw new Error(await answer.text())
+  return answer.json()
+}
+async function offerTexts(draw) {
+  Object.assign(texts, { loading: true, problem: null })
+  draw()
+  try { texts.offer = await askServer("preview") } catch (error) { texts.problem = error.message }
+  texts.loading = false
+  draw()
+}
+async function writeTexts(draw) {
+  const { id } = texts.offer
+  texts.offer = null
+  try {
+    texts.progress = await askServer(`start?id=${id}`, { method: "POST" })
+    localStorage.better = "on"
+    draw()
+    await followTexts()
+  } catch (error) {
+    Object.assign(texts, { progress: null, problem: error.message })
+    draw()
+  }
+}
+async function followTexts() {
+  while (texts.progress?.running) {
+    await new Promise(done => setTimeout(done, 1000))
+    texts.progress = await askServer("progress")
+    $("describing")?.draw()
+  }
+  const { better, undescribed, problem } = texts.progress
+  Object.assign(texts, { progress: null, problem: problem ?? null })
+  if (better) Object.assign(D, { better, undescribed })
+  useBetter()
+  ui.keep = true
+  render()
+}
+/** The switch, what would be sent, and how far Claude is. Nothing is sent before "Generate". */
+function describing() {
+  const box = el("div", { className: "explain", id: "describing", style: "gap:20px" })
+  const draw = () => {
+    const { offer, progress, problem, loading } = texts, on = isBetter(), count = D.undescribed, busy = loading || !!progress
+    const change = event => {
+      if (!event.target.checked) { localStorage.better = "off"; texts.offer = texts.problem = null }
+      else if (hasBetter()) localStorage.better = "on"
+      else return offerTexts(draw)
+      useBetter()
+      draw()
+    }
+    const cancel = btn("Cancel", () => { texts.offer = null; draw() }), thousand = number => `${Math.max(1, Math.round(number / 1000)).toLocaleString("en")},000`
+    box.replaceChildren(...[
+      el("label", { className: "bar spread" }, el("span", {}, el("b", { textContent: "Better descriptions with Claude" }), el("br"), el("span", { className: "second", textContent: on ? "Claude wrote the descriptions. It can be wrong."
+        : offer || busy ? "Not on yet." : "Off. The descriptions are made from names in the code, on this Mac." })), el("input", { type: "checkbox", className: "switch", checked: on || busy || !!offer, disabled: busy, onchange: change, data: { role: "switch" } })),
+      problem ? notice(problem) : null,
+      loading ? note("Finding what would be sent…") : null,
+      progress ? el("div", { className: "block", style: "gap:8px", data: { "aria-live": "polite" } }, note(`Claude is writing: ${progress.done} of ${progress.total} done. You can look around; keep ArchLens running.`),
+        el("div", { className: "meter" }, el("i", { style: `width:${Math.max(3, progress.done / Math.max(1, progress.total) * 100)}%` }))) : null,
+      offer && !offer.requests ? el("div", { className: "bar" }, note("Everything is already described."), cancel) : null,
+      offer?.requests ? el("div", { className: "block", style: "gap:16px" },
+        el("p", { textContent: `Send parts of ${plural(offer.files.length, "file")} to Anthropic?` }),
+        note(`${Math.ceil(offer.characters / 1024).toLocaleString("en")} KB in ${plural(offer.requests, "request")}: roughly ${thousand(offer.tokensToSend)} tokens to send and ${thousand(offer.tokensToWrite)} for the answers. It counts toward your Claude plan. Nothing is sent until you press Generate.`),
+        offer.leftOut.length ? note(`Never sent, because the names sound secret: ${offer.leftOut.map(base).join(", ")}.`) : null,
+        offer.hasClaude ? null : notice("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again."),
+        el("details", {}, el("summary", { textContent: "See the files" }), el("pre", { textContent: offer.files.join("\n"), tabIndex: 0 })),
+        el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { textContent: offer.text, tabIndex: 0 })),
+        el("div", { className: "bar", style: "gap:12px" }, el("button", { className: "btn first", textContent: "Generate", disabled: !offer.hasClaude, onclick: () => writeTexts(draw) }), cancel)) : null,
+      on && count && !offer && !busy ? el("div", { className: "bar", style: "gap:12px" }, note(`${plural(count, "file")} changed.`), more("Update descriptions?", () => offerTexts(draw))) : null,
+    ].filter(Boolean))
+  }
+  box.draw = draw
+  draw()
+  return box
+}
+
 const short = (text, limit = 30) => text.length > limit ? `${text.slice(0, limit)}…` : text
 /** What to compare with. Reloads the page, so the address keeps it. */
 function rangeMenu() {
@@ -1152,6 +1248,7 @@ const pages = {
         ask("flows", "What happens when I press a button?", D.taps.length ? `Pick one of ${D.taps.length} buttons and follow it, step by step.` : "Follow any action, step by step.", () => go("flows")),
         ask("changes", "What did AI change?", headline(), () => go("changes")),
         ask("tour", "I’m new here.", "Take a short tour.", () => go("tour", 1))),
+      card(describing()),
       card(el("h2", { textContent: "Words you’ll see" }), el("dl", { className: "words" }, [["Screen", "Something you can look at, such as a window or a pop-up."], ["Part", "A piece of the app with one job."],
         ["Step", "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
   },
@@ -1502,6 +1599,9 @@ async function start() {
   link.onclick = () => go("build")
   $("build").hidden = false
   render()
+  // Still writing for a page that was reloaded.
+  texts.progress = await askServer("progress").catch(() => null)
+  if (texts.progress?.running) { $("describing")?.draw(); followTexts().catch(error => { Object.assign(texts, { progress: null, problem: error.message }); $("describing")?.draw() }) } else texts.progress = null
 }
 addEventListener("hashchange", render)
 render()

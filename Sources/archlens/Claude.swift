@@ -12,6 +12,11 @@ struct Claude: Sendable {
     var command = "claude"
     var timeout: Duration = .seconds(180)
 
+    /// Looked up like `env` does. Says nothing about the login.
+    static var isInstalled: Bool {
+        (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/claude") }
+    }
+
     func answer(to text: String, instructions: String) async throws -> String {
         // An empty directory and no tools or customizations: nothing but `text` and `instructions` can be sent.
         let directory = URL.temporaryDirectory.appending(path: "archlens-\(UUID().uuidString)")

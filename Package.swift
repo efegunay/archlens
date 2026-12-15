@@ -26,7 +26,7 @@ let package = Package(
             "SwiftAnalyzer",
             .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ], resources: [.embedInCode("Web/index.html")]),
-        .testTarget(name: "ArchLensTests", dependencies: ["archlens"]),
+        .testTarget(name: "ArchLensTests", dependencies: ["archlens", "ArchLensCore", "SwiftAnalyzer"]),
         .testTarget(name: "SwiftAnalyzerTests", dependencies: ["SwiftAnalyzer"]),
     ]
 )

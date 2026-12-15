@@ -21,7 +21,7 @@ struct Serve: AsyncParsableCommand {
         _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
-        let shown = Shown()
+        let shown = Shown(), cache = DescriptionCache(root: project.root)
         let server = MapServer(port: port, map: { since in
             let git = Git(root: project.root)
             var changes = changes
@@ -35,7 +35,8 @@ struct Serve: AsyncParsableCommand {
             let (impact, request) = (try? found.get()) ?? (nil, nil)
             await shown.set(graph, changes: impact?.changeSet)
             let readme = ["README.md", "Readme.md", "readme.md"].lazy.compactMap { try? String(contentsOf: project.root.appending(path: $0), encoding: .utf8) }.first
-            return try MapData(graph: graph, plain: Plain(graph, readme: readme), tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
+            let plain = Plain(graph, readme: readme), plan = project.plan(graph, plain), written = cache.read()
+            return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                recent: (try? git.recent(15)) ?? [],
                                uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false).json()
@@ -51,6 +52,29 @@ struct Serve: AsyncParsableCommand {
             return try JSONEncoder().encode(flow)
         }, open: { path, line in
             try await openInXcode(sourceFile(path, in: await shown.graph, root: project.root), line: line)
+        }, descriptions: { action, id in
+            switch action {
+            case "preview":
+                // From the files as they are now, not as they were when the page loaded.
+                let plan = project.plan(try await project.scan())
+                return try JSONEncoder().encode(DescriptionOffer(id: await shown.offer(plan, cache: cache.read()), await shown.preview))
+            case "start":
+                guard let (plan, requests) = await shown.accept(id) else {
+                    throw Problem("This was already started, or the page is old. Reload it to see what would be sent now.")
+                }
+                Task {
+                    let found: (any Error)?
+                    do {
+                        try await describe(requests, cache: cache) { await shown.describing(done: $0) }
+                        found = nil
+                    } catch { found = error }
+                    let written = cache.read()
+                    await shown.described(plan.better(written), undescribed: plan.changedFiles(written).count, problem: found?.localizedDescription)
+                }
+                return try JSONEncoder().encode(await shown.progress)
+            default:
+                return try JSONEncoder().encode(await shown.progress)
+            }
         })
         try await server.start()
 
@@ -75,6 +99,56 @@ private actor Shown {
         return current?.id
     }
     func request(_ id: String) -> SummaryRequest? { current?.id == id ? current?.request : nil }
+
+    // The same for descriptions: only what was looked at is sent, and only once.
+    private var offered: (id: String, plan: DescriptionPlan)?
+    private(set) var preview: DescriptionPreview?
+    private(set) var progress = DescriptionProgress()
+
+    func offer(_ plan: DescriptionPlan, cache: [String: Written]) -> String {
+        let id = UUID().uuidString
+        (offered, preview) = ((id, plan), DescriptionPreview(plan, cache: cache))
+        return id
+    }
+    func accept(_ id: String?) -> (DescriptionPlan, [DescriptionRequest])? {
+        guard !progress.running, let offered, offered.id == id, let requests = preview?.requests else { return nil }
+        (self.offered, preview) = (nil, nil)
+        progress = DescriptionProgress(running: true, total: requests.count)
+        return (offered.plan, requests)
+    }
+    func describing(done: Int) { progress.done = done }
+    func described(_ better: Better, undescribed: Int, problem: String?) {
+        progress = DescriptionProgress(running: false, done: progress.done, total: progress.total, problem: problem, better: better, undescribed: undescribed)
+    }
+}
+
+private struct DescriptionProgress: Encodable {
+    var running = false
+    var done = 0
+    var total = 0
+    var problem: String?
+    /// When it stopped: what there is now.
+    var better: Better?
+    var undescribed: Int?
+}
+
+/// What the page shows before anything is sent.
+private struct DescriptionOffer: Encodable {
+    var id: String
+    var files: [String]
+    var leftOut: [String]
+    var characters: Int
+    var tokensToSend: Int
+    var tokensToWrite: Int
+    var requests: Int
+    var text: String
+    var hasClaude = Claude.isInstalled
+
+    init(id: String, _ preview: DescriptionPreview?) {
+        self.id = id
+        (files, leftOut, requests) = (preview?.files ?? [], preview?.leftOut ?? [], preview?.requests.count ?? 0)
+        (characters, tokensToSend, tokensToWrite, text) = (preview?.characters ?? 0, preview?.tokensToSend ?? 0, preview?.tokensToWrite ?? 0, preview?.text ?? "")
+    }
 }
 
 /// Where `path` is on this Mac. Only a file of the map: the page cannot open anything else.
@@ -107,6 +181,10 @@ private func openInXcode(_ file: URL, line: Int?) async throws {
 private struct MapData: Encodable {
     var graph: Graph
     var plain: Plain
+    /// Claude's texts, when there are any. The page's switch chooses.
+    var better: Better
+    /// Files with code that Claude has not described.
+    var undescribed: Int
     var tour: Tour
     var impact: Impact?
     var impactError: String?
@@ -144,6 +222,8 @@ struct MapServer: Sendable {
     let flow: @Sendable (String, Int?) async throws -> Data
     /// Opens a file of the project in Xcode, at a line.
     let open: @Sendable (String, Int?) async throws -> Void
+    /// Claude's descriptions: `preview`, `start` with the preview's id, or `progress`.
+    var descriptions: @Sendable (String, String?) async throws -> Data = { _, _ in throw Problem("Not available") }
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -213,6 +293,14 @@ struct MapServer: Sendable {
             }
             do {
                 return Self.response("200 OK", "application/json", try await flow(id, value("tap").flatMap(Int.init)))
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case "GET /descriptions/preview", "GET /descriptions/progress", "POST /descriptions/start":
+            let isStart = target.hasPrefix("POST")
+            guard !isStart || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
+            do {
+                return Self.response("200 OK", "application/json", try await descriptions(isStart ? "start" : target.hasSuffix("preview") ? "preview" : "progress", value("id")))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

@@ -17,7 +17,7 @@ opens the project in the browser, for someone who does not read code. Every page
 
 A file's page (from a part, the map of files or ⌘K) shows what it remembers, what it can do, who uses it and what it uses, and the types in it as a UML diagram.
 
-The words are made from names and comments in the code by fixed rules (`Words.swift`, `Plain.swift`), so the same code always reads the same and nothing is sent anywhere.
+The words are made from names and comments in the code by fixed rules (`Words.swift`, `Plain.swift`), so the same code always reads the same and nothing is sent anywhere. Claude can write better ones if you ask for it, see below.
 
 A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in Xcode when you pick them.
 
@@ -37,6 +37,15 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 - Sent to Anthropic: the changed lines of changed Swift files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. "See exactly what is sent" on the page shows the exact text first. Check it for passwords or keys in the changed code.
 - `claude` runs without tools, plugins, project files or a saved session.
 - At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
+
+## Better descriptions with Claude
+
+The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Claude write the sentences for parts, types, functions and properties. It is off until you ask for it, and uses the same `claude` command.
+
+- You first see the files, the size, a rough number of tokens and the exact text. Nothing is sent before you press Generate, or answer `y` in the terminal. `--dry-run` only shows it; `--out sent.txt` writes the exact text to a file.
+- Sent to Anthropic: file paths, names, property types, the first sentence of comments, and the first lines of functions without a comment. Tests are not sent. Files whose names sound secret (`Secrets.swift`, `APIKeys.swift`, `.env`...) are never read for this, and what looks like a key or password in code is cut out. A short password in a plain string is not recognized: look at the text first.
+- The texts are kept in `~/Library/Caches/ArchLens`, not in the project. After an edit, changed code shows the texts made from its names until you press “Update descriptions?”; only changed files are sent again.
+- At most 15 functions a file and 5 properties a type are described; the rest keep the texts made from names. Claude can be wrong. Switching it off brings the others back at once.
 
 ## Options
 
