@@ -2,6 +2,13 @@ import Foundation
 
 /// What runs after a tap or a call, step by step, with the points where it leaves the code.
 public struct Flow: Codable, Sendable {
+    /// What the compared changes did to a step.
+    public enum Mark: String, Codable, Sendable {
+        case added, modified
+        /// Its own code is the same, but it directly uses code that was modified.
+        case uses
+    }
+
     public struct Step: Codable, Sendable {
         public var id: String
         public var name: String
@@ -28,11 +35,13 @@ public struct Flow: Codable, Sendable {
         public var repeated = false
         /// Calls that were not followed because of the depth.
         public var cut = 0
+        public var mark: Mark?
     }
 
     public struct Link: Codable, Sendable {
         public var id: String
         public var name: String
+        public var mark: Mark?
     }
 
     /// The tapped button's text.
@@ -42,8 +51,8 @@ public struct Flow: Codable, Sendable {
     /// Files on the way that the compiler has not read since their last edit: calls can be missing there.
     public var unbuilt: [String]
 
-    /// Follows calls from a function, or from one of a declaration's taps.
-    public init?(from id: String, tap index: Int? = nil, in graph: Graph, depth: Int = 6) {
+    /// Follows calls from a function, or from one of a declaration's taps. With `changes`, steps say what changed in them.
+    public init?(from id: String, tap index: Int? = nil, in graph: Graph, depth: Int = 6, changes: ChangeSet? = nil) {
         let nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
         guard let start = nodes[id], index != nil || start.kind == .function else { return nil }
         let tap = index.flatMap { start.taps?.indices.contains($0) == true ? start.taps![$0] : nil }
@@ -91,9 +100,28 @@ public struct Flow: Codable, Sendable {
             level = following
         }
 
+        var status: [String: Change] = [:]
+        for change in changes?.changes ?? [] { if let id = change.id { status[id] = change } }
+        var uses: [String: [Edge]] = [:]
+        if !status.isEmpty {
+            for edge in graph.edges where edge.kind != .contains && status[edge.to]?.status == .modified { uses[edge.from, default: []].append(edge) }
+        }
+        func mark(_ id: String) -> Mark? {
+            // A new type stands for everything in it.
+            var node = nodes[id]
+            while let current = node {
+                if status[current.id]?.status == .added { return .added }
+                node = current.parent.flatMap { nodes[$0] }
+            }
+            // Of the start, only the tapped control's lines count, not the whole screen.
+            let isTap = id == start.id && tap != nil
+            if let change = status[id], !isTap || change.lines.contains(where: inTap) { return .modified }
+            return uses[id]?.contains { !isTap || $0.lines.contains(where: inTap) } == true ? .uses : nil
+        }
+
         func effects(_ id: String) -> [Effect] { nodes[id]?.effects ?? [] }
         let own = effects(id).filter { inTap($0.line) }
-        var matters = Set(opened.keys.filter { $0 != id && (!effects($0).isEmpty || cut[$0, default: 0] > 0) })
+        var matters = Set(opened.keys.filter { $0 != id && (!effects($0).isEmpty || cut[$0, default: 0] > 0 || [.added, .modified].contains(mark($0))) })
         var grew = true
         while grew {
             grew = false
@@ -113,6 +141,7 @@ public struct Flow: Codable, Sendable {
         func plain(_ id: String, _ call: Call?) -> Step {
             let node = nodes[id]!
             var step = Step(id: id, name: nodes.label(id), module: module(id), doc: node.doc, path: node.path, line: node.lineRange?.start)
+            step.mark = mark(id)
             if let call {
                 (step.calledAt, step.confirmed, step.passed, step.implementation) = (call.line, call.confirmed, call.passed, call.implementation)
             }
@@ -124,11 +153,11 @@ public struct Flow: Codable, Sendable {
             step.cut = cut[id] ?? 0
             for call in opened[id]! where call.to != start.id {
                 if !everything, !matters.contains(call.to) {
-                    step.helpers.append(Link(id: call.to, name: nodes.label(call.to)))
+                    step.helpers.append(Link(id: call.to, name: nodes.label(call.to), mark: mark(call.to)))
                 } else if owner[call.to] == id {
                     var child = build(call.to, call)
                     // A function that only passes the call on becomes a note on the next one.
-                    if !everything, child.effects.isEmpty, child.helpers.isEmpty, child.cut == 0, child.steps.count == 1, !child.steps[0].repeated {
+                    if !everything, child.mark == nil, child.effects.isEmpty, child.helpers.isEmpty, child.cut == 0, child.steps.count == 1, !child.steps[0].repeated {
                         var only = child.steps[0]
                         only.via.insert(child.name, at: 0)
                         only.calledAt = child.calledAt

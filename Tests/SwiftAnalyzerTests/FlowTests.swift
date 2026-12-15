@@ -109,6 +109,29 @@ private let source = """
     #expect(try await graph(body).nodes.first { $0.name == "Bar" }?.taps?.count == 2)
 }
 
+@Test func hintsAtTapsWithoutATitle() async throws {
+    let hints = try await graph("""
+        import SwiftUI
+        struct Key: View { let symbol: String; let run: () -> Void; var body: some View { Button(action: run) { Image(systemName: symbol) } } }
+        struct Bar: View {
+            var body: some View {
+                Key(symbol: "play.fill") { player.start(at: 0) }
+                Text("").onTapGesture { guard on else { return stop() }; let x = find(); withAnimation { selected = x } }
+                Text("").onSubmit(save)
+                Text("").onTapGesture {}
+                AppField(action: key.action) { pick($0) }
+                Button { go() } label: { if on { Image(systemName: "check") } }
+                Button { count = 1; send(one: "a long first value", two: "a long second value") } label: { icon }
+            }
+        }
+        """).nodes.first { $0.name == "Bar" }?.taps?.map(\.hint)
+    #expect(hints == [
+        .init(trigger: "Key", icon: "play.fill", action: "player.start(at: 0)"), .init(trigger: "onTapGesture", action: "selected = x"),
+        .init(trigger: "onTapGesture"), .init(trigger: "AppField", action: "pick($0)"), .init(trigger: "Button", action: "go()"),
+        .init(trigger: "Button", action: "send(…)"),
+    ])
+}
+
 @Test func findsButtonsMadeByTheProjectsOwnViews() async throws {
     let graph = try await graph("""
         import SwiftUI

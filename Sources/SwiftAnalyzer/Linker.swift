@@ -96,7 +96,8 @@ struct Linker {
                 let unnamed = own.first { handler.arguments[$0.label] == nil }?.label
                 return own.compactMap { button in
                     guard let lines = handler.arguments[button.label] ?? (button.label == unnamed ? handler.trailing : nil) else { return nil }
-                    return Tap(title: own.count > 1 ? button.title ?? handler.title : handler.title ?? button.title, lines: lines)
+                    let title = own.count > 1 ? button.title ?? handler.title : handler.title ?? button.title
+                    return Tap(title: title, lines: lines, hint: title == nil ? handler.hints[lines] : nil)
                 }
             }
             return (declaration.taps + passed).sorted { ($0.lines.start, $0.lines.end) < ($1.lines.start, $1.lines.end) }

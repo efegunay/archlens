@@ -204,3 +204,42 @@ private let app = """
     #expect(small.files == ["App/New.swift"])
     #expect(small.leftOut == ["App/A.swift"])
 }
+
+@Test func marksTheChangedStepsOfAFlow() async throws {
+    let repository = try Repository()
+    func source(_ first: String, price: String, extra: String) -> String {
+        """
+        import SwiftUI
+        struct Cart: View {
+            var body: some View {
+                Button("Pay") {
+                    pay()
+                    \(first)
+                }
+                Button("Look") { look() }
+                Button("Help") { help() }
+            }
+            func pay() { price() }
+            func look() { price() }
+            func help() {}
+            func price() { \(price) }
+        \(extra)}
+        """
+    }
+    try repository.write("App/A.swift", source("log()", price: "print(1)", extra: ""))
+    try repository.commit("one")
+    // The line after pay() is gone, and price() is different.
+    try repository.write("App/A.swift", source("", price: "print(2); new()", extra: "    func new() {}\n"))
+    let graph = try await SwiftSyntaxAnalyzer().analyze(root: repository.root, excluding: [])
+    let changes = try SwiftChanges.read(since: "HEAD", git: Git(root: repository.root), root: repository.root, graph: graph, excluding: [])
+    #expect(changes.changes.first { $0.name == "Cart" }?.lines == [7])
+    func flow(_ tap: Int) throws -> Flow { try #require(Flow(from: "type:App/Cart", tap: tap, in: graph, changes: changes)) }
+
+    let pay = try flow(0).start
+    #expect(pay.mark == .modified && pay.steps.map(\.mark) == [.uses])
+    #expect(pay.steps[0].steps.map(\.mark) == [.modified] && pay.steps[0].steps[0].steps.map(\.mark) == [.added])
+    let look = try flow(1).start
+    #expect(look.mark == nil && look.steps.map(\.mark) == [.uses])
+    let help = try flow(2).start
+    #expect(help.mark == nil && help.steps.map(\.mark) == [nil])
+}

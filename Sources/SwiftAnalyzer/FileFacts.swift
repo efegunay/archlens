@@ -70,6 +70,8 @@ struct Handler {
     /// Lines of each labeled argument, and of the trailing closure.
     var arguments: [String: LineRange]
     var trailing: LineRange?
+    /// For a button without a title, by the closure's lines.
+    var hints: [LineRange: Tap.Hint]
 }
 
 /// A name used somewhere, still unresolved.

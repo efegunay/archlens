@@ -30,7 +30,7 @@ struct Serve: AsyncParsableCommand {
                 return (impact, try SummaryRequest(impact, graph: graph, git: Git(root: project.root)))
             }
             let (impact, request) = (try? found.get()) ?? (nil, nil)
-            await shown.set(graph)
+            await shown.set(graph, changes: impact?.changeSet)
             return try MapData(graph: graph, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request)).json()
         }, summary: { id, language in
@@ -39,7 +39,7 @@ struct Serve: AsyncParsableCommand {
             }
             return try await Claude().answer(to: request.text, instructions: instructions)
         }, flow: { id, tap in
-            guard let graph = await shown.graph, let flow = Flow(from: id, tap: tap, in: graph) else {
+            guard let graph = await shown.graph, let flow = Flow(from: id, tap: tap, in: graph, changes: await shown.changes) else {
                 throw Problem("This is not in the project any more. Reload the page.")
             }
             return try JSONEncoder().encode(FlowData(flow: flow))
@@ -58,9 +58,10 @@ struct Serve: AsyncParsableCommand {
 /// The id is random, so another web page cannot ask for it.
 private actor Shown {
     private(set) var graph: Graph?
+    private(set) var changes: ChangeSet?
     private var current: (id: String, request: SummaryRequest)?
 
-    func set(_ graph: Graph) { self.graph = graph }
+    func set(_ graph: Graph, changes: ChangeSet?) { (self.graph, self.changes) = (graph, changes) }
     func set(_ request: SummaryRequest?) -> String? {
         current = request.map { (UUID().uuidString, $0) }
         return current?.id

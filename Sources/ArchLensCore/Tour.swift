@@ -93,15 +93,23 @@ private struct Guide {
     // MARK: Steps
 
     private var starts: [Node] {
-        graph.nodes.filter { node in
+        let found = graph.nodes.filter { node in
             !isTest(node.id) && (node.isEntry == true || node.inheritedTypes?.contains("App") == true
                 || node.name == "main()" && node.parent.flatMap { nodes[$0] }?.isEntry != true
                 || node.kind == .file && node.name == "main.swift")
         }
+        return found.filter(isApp) + found.filter { !isApp($0) }
     }
 
+    private func isApp(_ node: Node) -> Bool { node.inheritedTypes?.contains("App") == true }
+
     private func start() -> Tour.Step {
+        let starts = starts
         let items = starts.map { node in
+            // The app's own `@main`, when it is not the app itself.
+            if !isApp(node), let app = starts.first(where: { isApp($0) && module($0.id)?.id == module(node.id)?.id }) {
+                return item(node, "Also starts here: runs before \(app.name).", "Burada da başlar: \(app.name)'ten önce çalışır.")
+            }
             let opens = edges.filter { $0.kind == .navigates && $0.from == node.id }.map(\.to)
             let name = module(node.id)?.name ?? ""
             return item(node, "Starts \(name)." + (opens.isEmpty ? "" : " Opens \(names(opens, 4))."),

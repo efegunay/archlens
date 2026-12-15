@@ -114,15 +114,33 @@ public struct Tap: Codable, Sendable, Equatable {
     public var title: String?
     /// The lines of its action.
     public var lines: LineRange
+    /// What tells it apart when it has no title.
+    public var hint: Hint?
 
-    public init(title: String?, lines: LineRange) {
+    public struct Hint: Codable, Sendable, Equatable {
+        /// The button, control, own view or gesture: `Button`, `onTapGesture`.
+        public var trigger: String
+        /// The name of its SF Symbol.
+        public var icon: String?
+        /// The first thing it does, as written: `press(slot)`, `selected = id`.
+        public var action: String?
+
+        public init(trigger: String, icon: String? = nil, action: String? = nil) {
+            self.trigger = trigger
+            self.icon = icon
+            self.action = action
+        }
+    }
+
+    public init(title: String?, lines: LineRange, hint: Hint? = nil) {
         self.title = title
         self.lines = lines
+        self.hint = hint
     }
 }
 
 /// 1-based, both ends included.
-public struct LineRange: Codable, Sendable, Equatable {
+public struct LineRange: Codable, Sendable, Hashable {
     public var start: Int
     public var end: Int
 

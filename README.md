@@ -54,7 +54,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `screen` | any SwiftUI `View`, small components included; `state` lists its property wrappers |
 | `function` | methods, initializers, free functions |
 
-`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
+`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. One without a text has a `hint`: what it is, its icon and the first thing it does. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
 
 | Edge | |
 |---|---|
@@ -81,7 +81,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - The Tour shows one tap, the one that passes through the most modules and files.
 
 - A Flow shows everything that can run, not what runs each time: conditions are not read. Not followed: closures stored in a property and called later, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
-- Taps are told apart by line: two buttons on one line share a Flow. A control bound directly to a state (`$on`) and `.onChange` are not listed.
+- Taps are told apart by line: two buttons on one line share a Flow. `flow.json` also marks steps that changed in the compared commits (`added`, `modified`, or `uses` for direct users of changed code); for the tapped control only its own lines count. A control bound directly to a state (`$on`) and `.onChange` are not listed.
 - An index made before the project was moved to another directory does not count. Build once in the new place.
 - Network, file and system calls come from a list of common Apple APIs (`SystemCalls.swift`). Anything else, such as a third-party library, is not marked: "no effect found" does not mean that there is none.
 

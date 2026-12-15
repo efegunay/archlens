@@ -31,6 +31,8 @@ public enum SwiftChanges {
     private struct Part {
         var change: Change
         var code: [String]
+        /// The line of each piece of code.
+        var lines: [Int]
         /// The declaration around it, as an index in the same list.
         var parent: Int?
     }
@@ -42,27 +44,51 @@ public enum SwiftChanges {
         let converter = SourceLocationConverter(fileName: path, tree: tree)
 
         var code = Array(repeating: [String](), count: facts.declarations.count)
-        var loose: [String] = []
+        var loose: [String] = [], looseLines: [Int] = [], lines = Array(repeating: [Int](), count: facts.declarations.count)
         for token in tree.tokens(viewMode: .sourceAccurate) where token.tokenKind != .endOfFile {
             let location = converter.location(for: token.positionAfterSkippingLeadingTrivia)
             let position = Position(line: location.line, column: location.column)
             if let index = facts.declarations.lastIndex(where: { $0.start <= position && position < $0.end }) {
                 code[index].append(token.text)
+                lines[index].append(location.line)
             } else {
                 loose.append(token.text)
+                looseLines.append(location.line)
             }
         }
         // Edited between the scan and now: the changes are still right, only their links are missing.
         let known = ids?.count == facts.declarations.count ? ids : nil
         let file = Part(change: Change(status: .modified, id: ids == nil ? nil : "file:\(path)",
                                        name: (path as NSString).lastPathComponent, declaration: "file", path: path, line: 1),
-                        code: loose, parent: nil)
+                        code: loose, lines: looseLines, parent: nil)
         return [file] + facts.declarations.enumerated().map { index, declaration in
             Part(change: Change(status: .modified, id: known?[index],
                                 name: (declaration.scope + [declaration.name]).joined(separator: "."),
                                 declaration: declaration.keyword, path: path, line: declaration.lines.start),
-                 code: code[index], parent: declaration.parent)
+                 code: code[index], lines: lines[index], parent: declaration.parent)
         }
+    }
+
+    /// Compares line by line: a word that moved within a line does not matter, and it is fast for long files.
+    private static func differing(_ new: Part, from old: Part) -> [Int] {
+        func rows(_ part: Part) -> [(line: Int, code: [String])] {
+            var rows: [(line: Int, code: [String])] = []
+            for (token, line) in zip(part.code, part.lines) {
+                if rows.last?.line == line { rows[rows.count - 1].code.append(token) } else { rows.append((line, [token])) }
+            }
+            return rows
+        }
+        let before = rows(old), after = rows(new), difference = after.map(\.code).difference(from: before.map(\.code))
+        var inserted: Set<Int> = [], removed: Set<Int> = [], lines: Set<Int> = []
+        for case .insert(let offset, _, _) in difference { inserted.insert(offset); lines.insert(after[offset].line) }
+        for case .remove(let offset, _, _) in difference { removed.insert(offset) }
+        // Walks both at once, to find the line that follows each removed one.
+        var row = 0
+        for offset in before.indices {
+            while inserted.contains(row) { row += 1 }
+            if removed.contains(offset) { if let next = after.indices.contains(row) ? after[row] : after.last { lines.insert(next.line) } } else { row += 1 }
+        }
+        return lines.sorted()
     }
 
     private static func compare(_ old: [Part], _ new: [Part]) -> [Change] {
@@ -93,6 +119,7 @@ public enum SwiftChanges {
             var change = part.change
             if let match = before[index] {
                 guard old[match].code != part.code else { continue }
+                change.lines = differing(part, from: old[match])
             } else {
                 change.status = .added
                 added.insert(index)

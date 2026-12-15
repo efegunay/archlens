@@ -16,7 +16,7 @@ private func graph(_ files: [String: String]) async throws -> Graph {
 
 @Test func readsTapsAndDocs() {
     let facts = FactCollector.collect(path: "A.swift", source: """
-        /// Shows the cart. And more.
+        /// Shows the cart (spec.md 5.1, "Cart") with prices (6.4, K7). And more.
         /// Still the first paragraph.
         ///
         /// Not this.
@@ -31,12 +31,12 @@ private func graph(_ files: [String: String]) async throws -> Graph {
             }
         }
         """)
-    #expect(facts.declarations[0].doc == "Shows the cart.")
+    #expect(facts.declarations[0].doc == "Shows the cart with prices.")
     #expect(facts.declarations[0].taps == [
         Tap(title: "Pay", lines: LineRange(start: 7, end: 9)),
         Tap(title: "Again", lines: LineRange(start: 10, end: 10)),
-        Tap(title: nil, lines: LineRange(start: 11, end: 11)),
-        Tap(title: nil, lines: LineRange(start: 12, end: 12)),
+        Tap(title: nil, lines: LineRange(start: 11, end: 11), hint: .init(trigger: "Button", icon: "x", action: "pay()")),
+        Tap(title: nil, lines: LineRange(start: 12, end: 12), hint: .init(trigger: "onTapGesture", action: "pay()")),
     ])
 }
 
@@ -79,6 +79,15 @@ private func graph(_ files: [String: String]) async throws -> Graph {
 
 @Test func leavesOutStepsWithNothingToShow() async throws {
     #expect(Tour(try await graph(["Lib/A.swift": "func a() {}"])).steps.map(\.kind) == [.modules])
+}
+
+@Test func showsTheAppBeforeItsMainType() async throws {
+    let tour = Tour(try await graph([
+        "Host/A.swift": "@main enum Main { static func main() { Host.main() } }",
+        "Host/B.swift": "struct Host: App { var body: some Scene { WindowGroup { Text(\"a\") } } }",
+    ]))
+    #expect(tour.steps[0].items.map(\.name) == ["Host", "Main"])
+    #expect(tour.steps[0].items[1].note["en"] == "Also starts here: runs before Host.")
 }
 
 @Test func startsAtMainTypes() async throws {

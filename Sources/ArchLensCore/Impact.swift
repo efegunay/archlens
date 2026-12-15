@@ -20,6 +20,8 @@ public struct Change: Codable, Sendable, Equatable {
     public var declaration: String
     public var path: String
     public var line: Int
+    /// Where modified code differs, in today's file; for removed code, the line after it.
+    public var lines: [Int] = []
 
     public init(status: Status, id: String?, name: String, declaration: String, path: String, line: Int) {
         self.status = status
