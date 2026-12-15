@@ -272,6 +272,27 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .live.busy::before { background: var(--blue); }
 [hidden] { display: none !important; }
 #ready { position: fixed; left: calc(50% + 134px); bottom: 32px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 8px 8px 8px 20px; border-radius: 26px; background: light-dark(#fff, #3a3a3c); box-shadow: 0 4px 24px #0006; font-size: 14px; width: max-content; max-width: calc(100vw - 32px); }
+#brand { display: block; padding: 0 8px 14px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--second); }
+#brand:hover { color: var(--text); }
+#intro { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; background: var(--bg); overflow: hidden auto; scrollbar-width: none; outline: 0; }
+#intro .stage { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+#intro .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; overflow: hidden; }
+#intro .board { --well: light-dark(#fff, #2c2c2e); }
+#intro .lines { padding: 34px 36px 34px 110px; background: light-dark(#fff, #161618); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--blue) 55%, transparent); font: 16.5px/27px var(--mono); letter-spacing: 0; white-space: pre; }
+#intro .lines div { height: 27px; opacity: calc(1 - .68 * var(--dim, 1)); }
+#intro .lines .it { opacity: 1; }
+#intro .word { color: light-dark(#ad3da4, #ff7ab2); } #intro .type { color: light-dark(#3e6d8e, #6bdfff); } #intro .text { color: light-dark(#d12f1b, #ff8170); }
+#intro .wall { background: var(--blue); }
+#intro .wall img { position: absolute; object-fit: cover; object-position: top; background: #fff; }
+#intro .shade { position: absolute; inset: auto 0 0; height: 34vh; background: linear-gradient(transparent, var(--bg) 42%); pointer-events: none; }
+#intro .tell { position: absolute; inset: auto 24px 7vh; text-align: center; display: grid; gap: 10px; justify-items: center; overflow-wrap: anywhere; }
+#intro .tell h2 { font-size: clamp(32px, 4.4vw, 56px); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+#intro :is(.tell, .title) p { font-size: clamp(17px, 1.5vw, 21px); line-height: 1.4; color: var(--second); max-width: 34em; text-wrap: balance; }
+#intro .title { position: absolute; left: 0; right: 0; top: 0; display: grid; justify-items: center; gap: 16px; padding: 0 24px; text-align: center; transform-origin: 50% 100%; }
+#intro h1 { font-size: clamp(64px, 11vw, 148px); line-height: 1; letter-spacing: -.045em; }
+#intro .title .btn { min-height: 44px; padding: 0 24px; border-radius: 22px; font-size: 17px; margin-top: 4px; }
+#intro .skip { position: absolute; right: 20px; top: 20px; z-index: 2; background: var(--glass); backdrop-filter: blur(20px); }
+#intro .hint { position: absolute; left: 50%; bottom: 2.2vh; transform: translateX(-50%); color: var(--second); font-size: 13px; }
 #tip { position: fixed; z-index: 10; max-width: min(420px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: light-dark(#1d1d1f, #f5f5f7); color: light-dark(#f5f5f7, #1d1d1f); font-size: 13px; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; visibility: hidden; }
 #tip.on { visibility: visible; }
 .state { min-height: 90vh; display: grid; align-content: center; justify-items: center; text-align: center; gap: 20px; padding: 32px; max-width: 680px; margin: auto; }
@@ -428,7 +449,8 @@ button.uml:hover { background: var(--fill); }
 </head>
 <body>
 <div class="side">
-  <div class="project"><b id="project">ArchLens</b><small id="root"></small></div>
+  <button id="brand" title="See the intro again">ArchLens</button>
+  <div class="project"><b id="project"></b><small id="root"></small></div>
   <button class="find" id="find"></button>
   <nav aria-label="Pages"></nav>
   <footer>
@@ -438,6 +460,7 @@ button.uml:hover { background: var(--fill); }
 </div>
 <main id="main" tabindex="-1"></main>
 <dialog id="search" aria-label="Search"><input type="search" id="query" placeholder="A screen, button, part or file" aria-label="Search" autocomplete="off"><div id="hits"></div></dialog>
+<dialog id="intro" aria-label="ArchLens" tabindex="-1" autofocus></dialog>
 <div id="toast" role="status"></div>
 <div role="status"><div id="ready" hidden><span>The links now match your last edit.</span><button class="btn first">Reload</button></div></div>
 <div id="tip" aria-hidden="true"></div>
@@ -1004,7 +1027,7 @@ function layers(apps, { each = 1, picked } = {}) {
     for (const app of users) lines.push({ points: [[xOf(app) + colW / 2, bottom], [xOf(app) + colW / 2, y]], kind: "dash", label: "uses" })
     height = y + 92
   }
-  return Object.assign(board(W, height, boxes, lines), { guessed: lines.some(line => line.kind.includes("name")) })
+  return Object.assign(board(W, height, boxes, lines), { spots, width: W, height, guessed: lines.some(line => line.kind.includes("name")) })
 }
 
 /** The product in three tiles: what you touch, what works, what it changes. */
@@ -2141,6 +2164,140 @@ addEventListener("keydown", event => {
   if (!$("search").open) openSearch()
 })
 
+// MARK: The intro
+
+/**
+ * Scrolling zooms out: from one line of code to its button, its screen, all screens, the map and the name.
+ * Without pictures of the screens it goes from the line to its part. False when the project has no parts to draw.
+ */
+async function intro() {
+  const box = $("intro")
+  if (box.open || !D) return true
+  const drawn = layers(mainApps()), partWith = id => D.plain.parts.find(part => part.types.includes(id) && drawn.spots.has(part.id))
+  if (!drawn.spots.size) return false
+  box.replaceChildren()
+  box.showModal()
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x), x * x * (3 - 2 * x)), ramp = (x, a, b) => smooth((x - a) / (b - a)), mix = (a, b, f) => a + (b - a) * f
+  const within = (a, { x, y, width, height }) => ({ x: a.x + a.w * x, y: a.y + a.h * y, w: a.w * width, h: a.h * height })
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), map = { x: 0, y: 0, w: drawn.width, h: drawn.height }
+
+  // The button to start with: large enough to turn into code, near the top middle of the screen with the most known buttons.
+  const pictures = showsShots() ? Object.entries(D.pictures.pictures).filter(([id, { height }]) => nodes.has(id) && height > 300 && partWith(id)) : []
+  const middle = ({ x, y, width, height }) => Math.hypot(x + width / 2 - .5, y + height / 2 - .3)
+  const [first] = pictures.map(([id, picture]) => {
+    const fits = spots(id).filter(({ control, tap }) => { const wide = control.width * picture.width / (control.height * picture.height); return labeled(tap) && control.width * control.height > .008 && wide > .4 && wide < 4 })
+    return { id, picture, ...fits.sort((a, b) => middle(a.control) - middle(b.control))[0], count: fits.length }
+  }).filter(each => each.count).sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
+  const start = first?.tap ?? [firstTap(), ...D.taps].find(tap => tap && partWith(tap.owner.id))
+  const part = first ? partWith(first.id) : start && partWith(start.owner.id), home = part && drawn.spots.get(part.id)
+
+  const layersOf = [], stops = []
+  const layer = (node, at, size, see) => { node.classList.add("layer"); layersOf.push({ node, at, size, see }); return node }
+  const stop = (at, width, height, title, text) => stops.push({ at, width, height, title, text })
+  const board = drawn.querySelector(".board")
+  board.inert = true
+  board.style.margin = 0
+  layer(board, map, map.w)
+  let wall, code, last = home
+  if (first) {
+    const aspect = first.picture.width / first.picture.height, small = picture => `/screen.png?name=${encodeURIComponent(picture.file)}&small=1`
+    const like = pictures.filter(([id, { width, height }]) => id !== first.id && partWith(id) === part && Math.abs(width / height / aspect - 1) < .1)
+    // A screen without anything on it makes a small file; those with the most to see come first.
+    const sized = await Promise.all(like.map(async ([id, picture]) => ({ id, picture, size: (await fetch(small(picture)).then(answer => answer.ok ? answer.blob() : null).catch(() => null))?.size ?? 0 })))
+    const others = sized.filter(each => each.size).sort((a, b) => b.size - a.size || a.id.localeCompare(b.id)).slice(0, 23), count = others.length + 1
+    // As many rows as make the screens largest.
+    const W = 3024, H = W * home.h / home.w, pad = 62, gap = 60
+    const grid = [1, 2, 3, 4].map(rows => { const columns = Math.ceil(count / rows), h = Math.min((H - pad * 2 - gap * (rows - 1)) / rows, ((W - pad * 2 - gap * (columns - 1)) / columns) / aspect); return { columns, rows: Math.ceil(count / columns), h, w: h * aspect } }).sort((a, b) => b.h - a.h)[0]
+    const { columns, rows, w, h } = grid, at = index => ({ x: (W - columns * w) / (columns + 1) * (index % columns + 1) + w * (index % columns), y: (H - rows * h) / (rows + 1) * (Math.floor(index / columns) + 1) + h * Math.floor(index / columns) })
+    const place = Math.floor((columns - 1) / 2), round = aspect < .7 ? .124 : .02
+    others.splice(place, 0, null)
+    wall = el("div", { className: "wall", style: `width:${W}px;height:${H}px;border-radius:${W * 16 / home.w}px` }, others.map((each, index) => each && el("img", { alt: "", src: small(each.picture), style: `left:${at(index).x}px;top:${at(index).y}px;width:${w}px;height:${h}px;border-radius:${w * round}px` })))
+    layer(wall, home, W, "pictures")
+    const spot = at(place), hero = within(home, { x: spot.x / W, y: spot.y / H, width: w / W, height: h / H }), { width, height, file } = first.picture
+    layer(el("img", { alt: "", src: `/screen.png?name=${encodeURIComponent(file)}`, style: `width:${width}px;height:${height}px;border-radius:${width * round}px;background:#fff` }), hero, width, "pictures")
+    last = within(hero, first.control)
+    stop(last, .7, .46, "The line is a button.", `This one is called ${tapName(first.tap)}.`)
+    stop(hero, .8, .63, "The button is on a screen.", "A real picture of it, with made-up values.")
+    stop(home, .9, .61, count > 2 ? "The screen is one of many." : "The screen is in one part.", count > 2 ? "Together they are one part of the app." : `This part is called ${part.name}.`)
+  } else if (part) stop(home, .9, .5, "The line is in one part.", `This part is called ${part.name}.`)
+  stop(map, .9, .64, "And the parts work together.", `This is ${D.name}, on one map.`)
+  stop(map, .9, 0)
+
+  const text = start && await fetch(`/code?path=${encodeURIComponent(start.node.path)}`).then(answer => answer.ok ? answer.text() : null).catch(() => null)
+  const all = text?.replaceAll("\t", "    ").split("\n"), line = all?.[start.line - 1]?.trim()
+  if (line) {
+    const high = 1000 * last.h / last.w, count = Math.ceil((high - 68) / 27), from = Math.max(0, start.line - 1 - Math.floor(count / 2)), indent = all[start.line - 1].search(/\S/)
+    const paint = text => text.split(/("[^"]*"|\b(?:private|func|let|var|return|switch|case|some|if|else|guard|in|nil|self|true|false)\b|\b[A-Z]\w+\b)/).map((piece, index) =>
+      index % 2 ? el("span", { className: piece[0] === '"' ? "text" : /^[A-Z]/.test(piece) ? "type" : "word", textContent: piece }) : piece)
+    code = layer(el("div", { className: "lines", style: `width:1000px;height:${high}px;border-radius:${first ? 105 : 42}px` }, all.slice(from, from + count).map((each, index) =>
+      el("div", { className: from + index === start.line - 1 ? "it" : "" }, paint(each.replace(new RegExp(`^ {0,${indent}}`), ""))))), last, 1000, "code")
+    // Letters of this font are .6 of its size wide.
+    const spot = within(last, { x: .11, y: (34 + (start.line - 1 - from) * 27) / high, width: clamp(line.length * .0099, .35, .5), height: 27 / high })
+    stops.unshift({ at: spot, width: .74, height: 1, middle: .4, title: "It starts with one line of code.", text: `Line ${start.line} of ${base(start.node.path)}, in ${D.name}.` })
+  }
+
+  const leave = () => box.close(), skip = btn("Skip", leave), shade = el("div", { className: "shade" }), hint = el("div", { className: "hint", textContent: "Scroll to zoom out", data: { "aria-hidden": "true" } }), run = el("div")
+  skip.classList.add("skip")
+  const title = el("section", { className: "title" }, el("h1", { textContent: "ArchLens" }), el("p", { textContent: "See how your app works, from one line of code to the whole picture." }), btn(`Open ${D.name}`, leave, true))
+  const tells = stops.slice(0, -1).map(({ title, text }) => el("section", { className: "tell" }, el("h2", { textContent: title }), el("p", { textContent: text })))
+  const stage = el("div", { className: "stage" }, skip, el("div", { data: { "aria-hidden": "true" } }, layersOf.map(({ node }) => node), shade), tells, title, hint)
+  await Promise.all(layersOf.flatMap(({ node }) => node.tagName === "IMG" ? node : [...node.querySelectorAll(".wall img")]).map(image => image.decode().catch(() => null)))
+  if (!box.open) return true
+  box.replaceChildren(stage, run)
+  box.scrollTop = 0
+
+  const pace = 1.15, end = stops.length - 1, wallStop = wall && stops[end - 2]
+  let W, H, titleHeight, shown = -1, moving = false
+  const measure = () => {
+    W = box.clientWidth; H = innerHeight; titleHeight = title.offsetHeight
+    const top = H * .115 + titleHeight
+    for (const stop of stops) {
+      const isLast = stop === stops[end], high = isLast ? H * .96 - top : H * stop.height
+      Object.assign(stop, { k: Math.max(.01, Math.min(W * stop.width / stop.at.w, high / stop.at.h)), x: stop.at.x + stop.at.w / 2, y: stop.at.y + stop.at.h / 2, cy: isLast ? (top + H * .96) / 2 : H * (stop.middle ?? .37) })
+    }
+    run.style.height = `${end * pace * H}px`
+  }
+  const fade = (node, opacity) => { node.style.opacity = opacity; node.style.visibility = opacity > .002 ? "visible" : "hidden" }
+  const draw = t => {
+    const i = Math.min(Math.floor(t), end - 1), f = smooth((t - i - .18) / .74), a = stops[i], b = stops[i + 1]
+    // The same share of the size per step feels like one even zoom; the middle moves with the size, so one point of the world stays put.
+    const k = a.k * (b.k / a.k) ** f, g = Math.abs(a.k / b.k - 1) < 1e-6 ? f : (1 / k - 1 / a.k) / (1 / b.k - 1 / a.k), x = mix(a.x, b.x, g), y = mix(a.y, b.y, g), cy = mix(a.cy, b.cy, f)
+    // 0 where the code has become what it stands on, 1 where its line fills the window.
+    const near = code ? Math.log(k / stops[1].k) / Math.log(stops[0].k / stops[1].k) : 0
+    const out = wall && Math.sqrt(wallStop.k * stops[end - 1].k), see = { pictures: wall ? ramp(k, out * .86, out) : 0, code: ramp(near, .08, .35) }
+    for (const { node, at, size, see: name } of layersOf) {
+      fade(node, name ? see[name] : 1)
+      node.style.transform = `translate(${W / 2 + (at.x - x) * k}px, ${cy + (at.y - y) * k}px) scale(${at.w * k / size})`
+    }
+    code?.style.setProperty("--dim", ramp(near, .25, .9))
+    tells.forEach((tell, n) => { fade(tell, 1 - ramp(Math.abs(t - n), .2, .42)); tell.style.transform = `translateY(${clamp(n - t, -1, 1) * 40}px)` })
+    const last = t - end + 1
+    fade(shade, 1 - ramp(last, .15, .5))
+    fade(title, ramp(last, .35, .75))
+    // It stands on the map and comes in with it, so the two never overlap.
+    title.style.transform = `translateY(${cy - y * k - H * .045 - titleHeight}px) scale(${k / stops[end].k})`
+    fade(hint, 1 - ramp(t, .05, .2))
+    skip.style.visibility = last > .6 ? "hidden" : "visible"
+  }
+  const tick = () => {
+    if (!box.open) return
+    const want = clamp(box.scrollTop / (pace * H), 0, end), goal = still.matches ? Math.round(want) : want
+    // A mouse wheel jumps; the picture follows it softly.
+    shown = still.matches || shown < 0 || Math.abs(goal - shown) < .0005 ? goal : shown + (goal - shown) * .16
+    draw(shown)
+    moving = shown !== goal
+    if (moving) requestAnimationFrame(tick)
+  }
+  const wake = () => { if (!moving) { moving = true; requestAnimationFrame(tick) } }, resize = () => { measure(); wake() }
+  box.onscroll = wake
+  addEventListener("resize", resize)
+  box.onclose = () => { removeEventListener("resize", resize); box.onscroll = null; box.replaceChildren() }
+  measure()
+  tick()
+  return true
+}
+$("brand").onclick = async () => { if (!await intro()) go("home") }
+
 // MARK: Theme and tooltips
 
 function setTheme(theme) {
@@ -2189,6 +2346,9 @@ async function start() {
   $("build").hidden = false
   if (status) showIndex(status)
   render()
+  // Once for each project, and never over a page that was asked for by its address.
+  const seen = `intro ${D.root}`
+  if (!localStorage[seen] && !location.hash) { localStorage[seen] = "yes"; intro().catch(() => $("intro").close()) }
   // Still taking pictures for a page that was reloaded.
   shots.progress = await askScreens("progress").catch(() => null)
   if (shots.progress?.running) { $("shooting")?.draw(); followShots().catch(error => { Object.assign(shots, { progress: null, problem: error.message }); $("shooting")?.draw() }) } else shots.progress = null

@@ -1,3 +1,4 @@
+import AppKit
 import ArchLensCore
 import Foundation
 import Testing
@@ -80,4 +81,26 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
     #expect(try sourceFile("A.swift", in: graph, root: root).path == "/project/A.swift")
     #expect(throws: Problem.self) { try sourceFile("../.ssh/id", in: graph, root: root) }
     #expect(throws: Problem.self) { try sourceFile("A.swift", in: nil, root: root) }
+}
+
+@Test func readsCodeOnlyThroughItsCheck() async {
+    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _ in },
+                           code: { path in
+                               guard path == "App/A b.swift" else { throw Problem("no \(path)") }
+                               return Data("let a = 1".utf8)
+                           })
+    func answer(_ path: String) async -> String {
+        String(decoding: await server.respond(to: "GET \(path) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\r\n"), as: UTF8.self)
+    }
+    #expect(await answer("/code?path=App%2FA%20b.swift").hasSuffix("\r\n\r\nlet a = 1"))
+    #expect(await answer("/code?path=..%2Fsecret").hasPrefix("HTTP/1.1 500"))
+    #expect(await answer("/code").hasPrefix("HTTP/1.1 404"))
+}
+
+@Test func makesPicturesSmall() throws {
+    let large = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 1200, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    let png = try #require(large.representation(using: .png, properties: [:])), data = try #require(smallImage(png))
+    let small = try #require(NSBitmapImageRep(data: data))
+    #expect(small.pixelsWide == 280 && small.pixelsHigh == 560)
+    #expect(smallImage(Data("no picture".utf8)) == nil)
 }

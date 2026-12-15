@@ -16,3 +16,10 @@ func symbolImage(_ name: String) -> Data? {
     symbol.draw(in: NSRect(x: (side - width) / 2, y: (side - height) / 2, width: width, height: height))
     return image.representation(using: .png, properties: [:])
 }
+
+/// The picture at most 560 pixels high or wide, for a page that shows many at once.
+func smallImage(_ png: Data) -> Data? {
+    let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 560] as [CFString: Any]
+    guard let source = CGImageSourceCreateWithData(png as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+    return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+}

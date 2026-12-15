@@ -113,6 +113,8 @@ struct Serve: AsyncParsableCommand {
             // Only a picture that ArchLens made.
             guard ScreenPictures.read(project.root).pictures.values.contains(where: { $0.file == name }) else { return nil }
             return try? Data(contentsOf: ScreenPictures.directory(project.root).appending(path: name))
+        }, code: { path in
+            try Data(contentsOf: sourceFile(path, in: await shown.graph, root: project.root))
         }, index: { action in
             guard let fresh else { throw Problem("Not available with --index-store.") }
             switch action {
@@ -327,6 +329,8 @@ struct MapServer: Sendable {
     /// Pictures of the screens: `preview`, `start` with the preview's id and the screens to leave out, `stop` or `progress`.
     var screens: @Sendable (String, String?, [String]) async throws -> Data = { _, _, _ in throw Problem("Not available") }
     var picture: @Sendable (String) async -> Data? = { _ in nil }
+    /// The text of a file of the project.
+    var code: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
     /// The links that are kept exact: `on`, `off` or `status`.
     var index: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
 
@@ -414,7 +418,14 @@ struct MapServer: Sendable {
             }
         case "GET /screen.png":
             guard let name = value("name"), let image = await picture(name) else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
-            return Self.response("200 OK", "image/png", image, cache: "private, max-age=86400")
+            return Self.response("200 OK", "image/png", value("small") == nil ? image : smallImage(image) ?? image, cache: "private, max-age=86400")
+        case "GET /code":
+            guard let path = value("path") else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
+            do {
+                return Self.response("200 OK", "text/plain", try await code(path))
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
         case "GET /screens/preview", "GET /screens/progress", "POST /screens/start", "POST /screens/stop":
             guard target.hasPrefix("GET") || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
             do {

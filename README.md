@@ -8,6 +8,7 @@ swift run -c release archlens serve ~/MyApp
 
 opens the project in the browser, for someone who does not read code. Every page answers one question in plain words; names from the code are small and grey, and the code itself is behind "Show the code" or "Show the technical details".
 
+- **The intro**: once for each project, scrolling zooms out from one line of its code to its whole map. Press ArchLens, at the top of the list of pages, to see it again.
 - **What is this app?**: two sentences from the project's readme, one picture, and where to go next.
 - **How it works**: the big parts in layers (what you see, what it does, what it talks to, what is shared), a column per app. Blue is the main way from a tap to its result. Pick a part to look inside. "All files, as a map" shows every file as a block, as large as its code.
 - **What you can see**: which screen opens which, and how, with the buttons of each.

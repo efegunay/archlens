@@ -63,6 +63,8 @@ const open = async (...parts) => {
 }
 for (let i = 0; i < 600 && !D; i++) await wait(100)
 await wait(50)
+// It opens by itself the first time and has a map of its own; it is checked at the end.
+$("intro").close()
 for (const page of ["home", "how", "files", "screens", "flows", "changes", "build"]) await open(page)
 for (let i = 0; i < 8; i++) await open("tour", i + 1)
 for (const app of D.plain.apps) { ui.app = app.id; await open("how") }
@@ -97,7 +99,19 @@ $("query").value = D.files[0].name.slice(0, 4)
 find()
 const hits = $("hits").querySelectorAll("button").length
 $("query").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
-Object.assign(report, { claude, xcode: posts.filter(post => post.startsWith("/open")).slice(0, 2), hits, closed: !$("search").open, opened, different: seen.size, slowest: slow.sort((a, b) => b[0] - a[0]).slice(0, 3) })
+// The intro: every stop, then closed.
+if (!$("intro").open) await intro()
+await until(() => $("intro").querySelector(".title"))
+const intros = $("intro").querySelectorAll(".tell").length + 1
+for (let i = 0; i < intros; i++) {
+  $("intro").scrollTop = i * 1.15 * innerHeight
+  await wait(700)
+  const says = [...$("intro").querySelectorAll("h1, h2, .tell p")].filter(node => getComputedStyle(node).visibility === "visible" && node.getClientRects().length).map(node => node.innerText).join(" ")
+  if (!says || /undefined|NaN|\[object|\bnull\b/.test(says)) bad.add(`intro stop ${i} says "${says}"`)
+}
+$("intro").close()
+if ($("intro").childElementCount) { await wait(50); if ($("intro").childElementCount) bad.add("intro not cleared") }
+Object.assign(report, { intros, claude, xcode: posts.filter(post => post.startsWith("/open")).slice(0, 2), hits, closed: !$("search").open, opened, different: seen.size, slowest: slow.sort((a, b) => b[0] - a[0]).slice(0, 3) })
 } catch (error) { bad.add(`${address.hash} check stopped: ${error.stack}`) }
 await send("/done", { method: "POST", body: JSON.stringify({ project: D?.name, width: innerWidth, ...report, bad: [...bad] }) })
 })()</script>"""
