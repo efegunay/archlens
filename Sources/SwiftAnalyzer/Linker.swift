@@ -95,7 +95,8 @@ struct Linker {
                     path: facts.path, lineRange: declaration.lines,
                     parent: declaration.parent.map { ids[file][$0] } ?? fileID, declaration: declaration.keyword,
                     inheritedTypes: declaration.inheritedTexts.isEmpty ? nil : declaration.inheritedTexts,
-                    state: declaration.state.isEmpty ? nil : declaration.state))
+                    state: declaration.state.isEmpty ? nil : declaration.state,
+                    taps: declaration.taps.isEmpty ? nil : declaration.taps, doc: declaration.doc))
                 if declaration.kind == .type {
                     types[qualified, default: []].append(Candidate(
                         id: id, keyword: declaration.keyword, module: entry.module, file: file,

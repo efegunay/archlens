@@ -30,7 +30,7 @@ struct Serve: AsyncParsableCommand {
                 return (impact, try SummaryRequest(impact, graph: graph, git: Git(root: project.root)))
             }
             let (impact, request) = (try? found.get()) ?? (nil, nil)
-            return try MapData(graph: graph, impact: impact, impactError: found.failure?.localizedDescription,
+            return try MapData(graph: graph, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request)).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
@@ -63,6 +63,7 @@ private actor ShownRequest {
 /// Everything the page shows.
 private struct MapData: Encodable {
     var graph: Graph
+    var tour: Tour
     var impact: Impact?
     var impactError: String?
     var request: SummaryRequest?

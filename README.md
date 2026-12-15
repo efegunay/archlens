@@ -11,6 +11,7 @@ opens the project's map in the browser:
 - **Files**: every file as a box, as large as its code, grouped by target. Pick a file, type or function to color what uses it (blue) and what it uses (orange), and to list its callers and calls.
 - **Screens**: which SwiftUI screen opens which, and how.
 - **Changes**: what the last commit and your uncommitted work changed (dark purple), and the code and screens that can feel it (lighter). `--since <commit>` goes further back, `--working-tree` leaves the last commit out.
+- **Tour**: a first look in five steps: where the app starts, the modules, the main screens, the most used types, and one tap followed through the code. In Turkish or English.
 - A filled dot is a connection confirmed by the compiler, an empty one is matched by name. Files edited since their last build have a yellow border.
 
 Reload the page to scan again. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
@@ -30,7 +31,9 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 
 ## Options
 
-All three take these options. `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
+`archlens tour ~/MyApp --out tour.md` writes the Tour as Markdown (`--language en` for English). It is made from the map alone: nothing leaves your Mac.
+
+All of them take these options. `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
 
 ## The index
 
@@ -47,6 +50,8 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `type` | struct, class, enum, protocol, actor, extension (see `declaration`) |
 | `screen` | any SwiftUI `View`, small components included; `state` lists its property wrappers |
 | `function` | methods, initializers, free functions |
+
+`taps` lists the buttons and tap gestures in a type or function, `doc` is the first sentence of its `///` comment.
 
 | Edge | |
 |---|---|
@@ -69,6 +74,8 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - "Can be affected" means that a path of uses leads there, not that something breaks. Reading a changed property or state is not followed, and what used deleted code is not listed.
 - Changes are always compared with the files as they are now. To see an old commit, check it out in a copy.
 - The short summary comes from a template. Claude's explanation can be wrong, and is gone when the page reloads.
+
+- The Tour shows one tap, the one that passes through the most modules and files. A tap that only repeats a call made earlier in the same type or function is not followed.
 
 ## Development
 

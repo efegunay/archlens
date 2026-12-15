@@ -39,6 +39,8 @@ struct Declaration {
     var inherited: [[String]] = []
     var inheritedTexts: [String] = []
     var state: [StateProperty] = []
+    var taps: [Tap] = []
+    var doc: String?
     /// Functions only.
     var labels: [String] = []
 

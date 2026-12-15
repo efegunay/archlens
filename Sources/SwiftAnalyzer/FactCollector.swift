@@ -79,7 +79,7 @@ final class FactCollector: SyntaxVisitor {
                          lines: lines(of: node), namePosition: start(of: nameNode), start: start(of: node),
                          end: end(of: node), isPrivate: Self.isPrivate(node.modifiers),
                          inherited: inherited.compactMap { Self.chain($0) },
-                         inheritedTexts: inherited.map(\.trimmedDescription)))
+                         inheritedTexts: inherited.map(\.trimmedDescription), doc: Self.doc(node)))
         return .visitChildren
     }
 
@@ -113,7 +113,7 @@ final class FactCollector: SyntaxVisitor {
         push(Declaration(kind: .function, keyword: keyword, name: "\(base)(\(labels.map { $0 + ":" }.joined()))",
                          scope: scope, parent: stack.last, lines: lines(of: node),
                          namePosition: start(of: nameNode), start: start(of: node), end: end(of: node),
-                         isPrivate: Self.isPrivate(modifiers), labels: labels))
+                         isPrivate: Self.isPrivate(modifiers), doc: Self.doc(node), labels: labels))
         return .visitChildren
     }
 
@@ -188,6 +188,7 @@ final class FactCollector: SyntaxVisitor {
            Self.presentingModifiers.contains(member.declName.baseName.text) {
             recordNavigation(node, via: member.declName.baseName.text)
         }
+        recordTap(node)
         return .visitChildren
     }
 
@@ -206,6 +207,24 @@ final class FactCollector: SyntaxVisitor {
     override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
         if !handled.contains(node.id) { record(.reference, [node.baseName.text], at: node) }
         return .skipChildren
+    }
+
+    private func recordTap(_ call: FunctionCallExprSyntax) {
+        guard let owner = stack.last else { return }
+        var action: Syntax?, label: [Syntax] = []
+        if call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "Button" {
+            let written = call.arguments.first { $0.label?.text == "action" }
+            action = written.map { Syntax($0.expression) } ?? call.trailingClosure.map(Syntax.init)
+            label = call.arguments.filter { $0.label == nil }.map { Syntax($0) }
+                + call.additionalTrailingClosures.filter { $0.label.text == "label" }.map { Syntax($0) }
+            if written != nil, let closure = call.trailingClosure { label.append(Syntax(closure)) }
+        } else if call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "onTapGesture" {
+            action = call.trailingClosure.map(Syntax.init) ?? call.arguments.first { $0.label?.text == "perform" }.map { Syntax($0.expression) }
+        }
+        guard let action else { return }
+        let titles = TitleFinder(viewMode: .sourceAccurate)
+        for part in label { titles.walk(part) }
+        facts.declarations[owner].taps.append(Tap(title: titles.title, lines: lines(of: action)))
     }
 
     private func recordNavigation(_ call: FunctionCallExprSyntax, via: String) {
@@ -241,6 +260,18 @@ final class FactCollector: SyntaxVisitor {
     private func end(of node: some SyntaxProtocol) -> Position {
         let location = converter.location(for: node.endPositionBeforeTrailingTrivia)
         return Position(line: location.line, column: location.column)
+    }
+
+    private static func doc(_ node: some SyntaxProtocol) -> String? {
+        var lines: [String] = []
+        for case .docLineComment(let line) in node.leadingTrivia {
+            let text = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+            if text.isEmpty { break }
+            lines.append(text)
+        }
+        let text = lines.joined(separator: " ")
+        guard !text.isEmpty else { return nil }
+        return text.range(of: ". ").map { String(text[..<$0.lowerBound]) + "." } ?? text
     }
 
     private static func isPrivate(_ modifiers: DeclModifierListSyntax) -> Bool {
@@ -283,6 +314,18 @@ private final class LocalCallables: SyntaxVisitor {
     override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
         if node.initializer?.value.is(ClosureExprSyntax.self) == true { names.insert(node.pattern.trimmedDescription) }
         return .visitChildren
+    }
+}
+
+/// The first text in a button's label. Symbol names (`systemImage: "gear"`) are not text.
+private final class TitleFinder: SyntaxVisitor {
+    var title: String?
+
+    override func visit(_ node: LabeledExprSyntax) -> SyntaxVisitorContinueKind {
+        if title == nil, node.label == nil, let text = node.expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue {
+            title = text
+        }
+        return title == nil ? .visitChildren : .skipChildren
     }
 }
 

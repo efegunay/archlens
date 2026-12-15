@@ -6,7 +6,7 @@ import SwiftAnalyzer
 @main
 struct ArchLens: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self, Serve.self, Diff.self])
+        commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self, Serve.self, Diff.self, TourCommand.self])
 }
 
 struct ProjectOptions: ParsableArguments {

@@ -82,10 +82,14 @@ public struct Node: Codable, Sendable, Equatable {
     /// Inherited types as written, including ones outside the project (View, Codable).
     public var inheritedTypes: [String]?
     public var state: [StateProperty]?
+    /// Where a tap runs code in this declaration.
+    public var taps: [Tap]?
+    /// The first sentence of its documentation comment.
+    public var doc: String?
 
     public init(id: String, kind: Kind, name: String, path: String, lineRange: LineRange? = nil,
                 parent: String? = nil, declaration: String? = nil, inheritedTypes: [String]? = nil,
-                state: [StateProperty]? = nil) {
+                state: [StateProperty]? = nil, taps: [Tap]? = nil, doc: String? = nil) {
         self.id = id
         self.kind = kind
         self.name = name
@@ -95,6 +99,21 @@ public struct Node: Codable, Sendable, Equatable {
         self.declaration = declaration
         self.inheritedTypes = inheritedTypes
         self.state = state
+        self.taps = taps
+        self.doc = doc
+    }
+}
+
+/// A button or tap gesture.
+public struct Tap: Codable, Sendable, Equatable {
+    /// The button's text; nil when it is not a plain string.
+    public var title: String?
+    /// The lines of its action.
+    public var lines: LineRange
+
+    public init(title: String?, lines: LineRange) {
+        self.title = title
+        self.lines = lines
     }
 }
 

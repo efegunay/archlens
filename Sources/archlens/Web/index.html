@@ -52,6 +52,13 @@ aside { overflow: auto; padding: 16px; background: var(--surface); border-left: 
 .tile.in.out { background: linear-gradient(90deg, var(--in) 50%, var(--out) 50%); }
 .impact .tile { opacity: .4; }
 .impact .tile:is(.changed, .near, .far, .sel) { opacity: 1; }
+.stop { display: grid; grid-template-columns: 18px 1fr; gap: 6px; width: 100%; padding: 6px; border: 0; border-radius: 5px; background: none; text-align: left; overflow-wrap: anywhere; }
+.stop:hover, .stop:focus-visible { background: var(--tile); }
+.stop > b { color: var(--muted); font-weight: 400; }
+.stop small { display: block; color: var(--muted); }
+.steps { display: flex; gap: 8px; margin: 16px 0; }
+.steps button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.steps button.next { border-color: var(--text); }
 .tile.changed { background: var(--changed); color: var(--on); }
 .tile.near { background: color-mix(in srgb, var(--changed) 45%, var(--tile)); }
 .tile.far { background: color-mix(in srgb, var(--changed) 18%, var(--tile)); }
@@ -103,6 +110,7 @@ pre { max-height: 40vh; overflow: auto; margin: 6px 0; padding: 8px; border-radi
     <button data-view="map">Files</button>
     <button data-view="screens">Screens</button>
     <button data-view="changes">Changes</button>
+    <button data-view="tour">Tour</button>
   </nav>
   <div id="search">
     <input id="query" type="search" placeholder="Find a file, type or function" aria-label="Find a file, type or function" autocomplete="off">
@@ -138,14 +146,15 @@ const group = (items, key) => {
   return groups
 }
 
-let graph, nodes, children, extensions, incoming, outgoing, stale, unbuilt
+let graph, tour, nodes, children, extensions, incoming, outgoing, stale, unbuilt
 let impact, impactError, request, requestID, changesByFile, affected
 let view = "map", selected = null, language = "tr"
+let step = 0
 // What Claude wrote, by language; `asking` while it writes.
 let written = {}, asking = false, askError = null
 
 function load(data) {
-  ({ graph, impact, impactError, request, requestID } = data)
+  ({ graph, tour, impact, impactError, request, requestID } = data)
   nodes = new Map(graph.nodes.map(n => [n.id, n]))
   children = group(graph.nodes.filter(n => n.parent), n => n.parent)
   const links = graph.edges.filter(e => e.kind !== "contains")
@@ -233,6 +242,8 @@ const place = (element, box, gap) => {
 function drawMap() {
   const main = $("main"), width = main.clientWidth - 24, height = Math.max(main.clientHeight - 24, 400)
   const changes = view === "changes"
+  // The files of the current tour step; a step about whole modules dims nothing.
+  const stops = new Set(view === "tour" && !selected ? tour.steps[step]?.items.map(item => ancestor(nodes.get(item.id), "file")?.id).filter(Boolean) : [])
   // Changed tests show up without asking; the other tests do not.
   const changedModules = new Set(changes ? [...changesByFile.keys()].map(path => nodes.get(`file:${path}`)?.parent) : [])
   const modules = graph.nodes.filter(n => n.kind === "module" && ($("tests").checked || !isTest(n) || changedModules.has(n.id)))
@@ -256,7 +267,7 @@ function drawMap() {
   const inFiles = new Set(into.map(e => fileOf(e.from))), outFiles = new Set(out.map(e => fileOf(e.to)))
   const own = selected && fileOf(selected)
 
-  const map = el("div", { className: changes ? "impact" : selected ? "map picked" : "map" })
+  const map = el("div", { className: changes ? "impact" : selected || stops.size ? "map picked" : "map" })
   for (const box of treemap(modules, 12, 12, width, height)) {
     const part = place(el("div", { className: "module" + (selected === box.module.id ? " sel" : "") },
       el("button", { className: "name", textContent: box.module.name, title: box.module.name, onclick: () => select(box.module.id) })), box, 8)
@@ -265,7 +276,7 @@ function drawMap() {
       const classes = ["tile"]
       if ((children.get(file.id) ?? []).some(n => n.kind === "screen")) classes.push("screen")
       if (stale.has(file.path)) classes.push("stale")
-      if (file.id === own) classes.push("sel")
+      if (file.id === own || stops.has(file.id)) classes.push("sel")
       if (changes) {
         if (changesByFile.has(file.path)) classes.push("changed")
         else if (distances.has(file.id)) classes.push(distances.get(file.id) === 1 ? "near" : "far")
@@ -378,13 +389,15 @@ function drawPanel() {
   const panel = $("panel")
   panel.scrollTop = 0
   const node = nodes.get(selected)
-  if (!node) return panel.replaceChildren(...(view === "changes" ? changesIntro() : intro()))
+  if (!node) return panel.replaceChildren(...(view === "changes" ? changesIntro() : view === "tour" ? tourStep() : intro()))
 
   const trail = []
   for (let up = nodes.get(node.parent); up; up = nodes.get(up.parent)) trail.unshift(...(trail.length ? [link(up.id, up.name), " › "] : [link(up.id, up.name)]))
   const word = node.kind === "screen" ? `SwiftUI view (${node.declaration})` : node.declaration ?? node.kind
   const where = node.kind === "module" ? node.path : `${node.path}${node.kind === "file" ? `, ${plural(lines(node), "line")}` : `:${node.lineRange.start}`}`
-  const parts = [el("p", {}, ...trail), el("h2", { textContent: node.name }), el("p", { textContent: `${word}, ${where}` })]
+  const back = view === "tour" && el("button", { className: "link", textContent: language === "tr" ? "Tura dön" : "Back to the tour", lang: language,
+    onclick: () => { location.hash = `tour/${step + 1}` } })
+  const parts = [back, el("p", {}, ...trail), el("h2", { textContent: node.name }), el("p", { textContent: `${word}, ${where}` })]
   if (node.inheritedTypes) parts.push(el("p", { textContent: `Is a ${node.inheritedTypes.join(", ")}` }))
   if (stale.has(node.path) && node.kind !== "module")
     parts.push(el("p", { className: "notice", textContent: "This file was edited after its last build. What it calls is matched by name until you build again." }))
@@ -411,6 +424,37 @@ function drawPanel() {
   parts.push(...section("Contains", inside.map(child =>
     row(child.id, child.name, child.kind === "file" ? plural(lines(child), "line") : `${child.declaration}, line ${child.lineRange.start}`, "", true))))
   panel.replaceChildren(...parts.filter(Boolean))
+}
+
+function languageButton() {
+  const other = language === "en" ? "tr" : "en"
+  return el("button", { className: "link", textContent: { en: "English", tr: "Türkçe" }[other], lang: other, onclick: () => {
+    language = other
+    drawPanel()
+  } })
+}
+
+// MARK: Tour
+
+function tourStep() {
+  const current = tour.steps[step]
+  if (!current) return [el("h2", { textContent: "Tour" }), el("p", { textContent: "There is too little code here for a tour." })]
+  const words = { en: { back: "Back", next: "Next", done: "Explore the map" }, tr: { back: "Geri", next: "Sonraki", done: "Haritayı gez" } }[language]
+  const go = (text, hash, className = "") => el("button", { className, textContent: text, onclick: () => { location.hash = hash } })
+  const last = step === tour.steps.length - 1
+  const parts = [
+    el("p", { textContent: language === "tr" ? `Tur, ${step + 1} / ${tour.steps.length}` : `Tour, ${step + 1} of ${tour.steps.length}` }),
+    el("h2", { textContent: current.title[language] }),
+    el("p", { className: "summary", textContent: current.text[language] }),
+    ...current.items.map((item, index) => el("button", { className: "stop", onclick: () => select(item.id) },
+      el("b", { textContent: current.kind === "flow" ? index + 1 : "•" }),
+      el("span", {}, item.name, ...[item.note[language], item.doc, item.line ? `${item.path}:${item.line}` : item.path]
+        .filter(Boolean).map(text => el("small", { textContent: text }))))),
+    el("div", { className: "steps" }, step > 0 ? go(words.back, `tour/${step}`) : null,
+      last ? go(words.done, "map/", "next") : go(words.next, `tour/${step + 2}`, "next")),
+  ]
+  for (const part of parts) part.lang = language
+  return [...parts, languageButton()]
 }
 
 // MARK: Changes
@@ -473,17 +517,11 @@ function changesIntro() {
   if (!impact) return [el("h2", { textContent: "Changes" }), el("p", { className: "notice", textContent: `Changes cannot be shown: ${impactError}` })]
   const { commits, changes, files } = impact.changeSet
   const summary = el("p", { className: "summary", textContent: impact.summary[language], lang: language })
-  const other = { en: "tr", tr: "en" }
-  const names = { en: "English", tr: "Türkçe" }
-  const toggle = el("button", { className: "link", textContent: names[other[language]], lang: other[language], onclick: () => {
-    language = other[language]
-    drawPanel()
-  } })
   const code = impact.affected.filter(a => !a.isTest), tests = group(impact.affected.filter(a => a.isTest), a => ancestor(nodes.get(a.id), "file").id)
   const away = distance => distance ? `${plural(distance, "step")} away from a change` : "its own code changed"
   const key = (name, text) => el("div", { className: "key" }, el("span", { className: `tile ${name}` }), text)
   return [
-    el("h2", { textContent: "Changes" }), summary, toggle,
+    el("h2", { textContent: "Changes" }), summary, languageButton(),
     el("p", { textContent: (commits.length ? `${plural(commits.length, "commit")} and uncommitted changes` : "Uncommitted changes")
       + `, ${plural(files.length, "Swift file")}. Comments and formatting do not count.` }),
     key("changed", "changed"), key("near", "uses a change directly"), key("far", "uses it through other code"),
@@ -504,6 +542,7 @@ function intro() {
   return [
     el("h2", { textContent: "Start here" }),
     el("p", { textContent: "Each box is a file, as large as its code. Pick one to see what uses it and what it uses." }),
+    el("button", { className: "ask", textContent: "Take the tour", onclick: () => { location.hash = "tour/1" } }),
     ...section("Where the app starts", starts.map(n => row(n.id, n.name, n.path, "", true))),
     ...section("Modules", modules.map(m => {
       const uses = [...group(connections(m.id).out, e => ancestor(nodes.get(e.to), "module").name).keys()]
@@ -573,7 +612,8 @@ function draw() {
 
 function route() {
   const [, name, id] = /^#(\w+)\/?(.*)$/.exec(location.hash) ?? []
-  view = ["screens", "changes"].includes(name) ? name : "map"
+  view = ["screens", "changes", "tour"].includes(name) ? name : "map"
+  if (view === "tour" && /^\d+$/.test(id)) step = Math.max(0, Math.min(tour.steps.length, Number(id)) - 1)
   selected = nodes.has(decodeURIComponent(id ?? "")) ? decodeURIComponent(id) : null
   draw()
 }
@@ -590,7 +630,10 @@ fetch("/map.json").then(async response => {
   addEventListener("resize", () => view !== "screens" && drawMap())
   $("tests").onchange = draw
   for (const button of document.querySelectorAll("nav button"))
-    button.onclick = () => { location.hash = `${button.dataset.view}/${selected ? encodeURIComponent(selected) : ""}` }
+    button.onclick = () => {
+      const to = button.dataset.view
+      location.hash = to === "tour" ? `tour/${step + 1}` : `${to}/${selected ? encodeURIComponent(selected) : ""}`
+    }
   $("query").oninput = search
   $("query").onkeydown = event => { if (event.key === "Enter") $("results").querySelector("button")?.click() }
   $("search").onkeydown = event => {
