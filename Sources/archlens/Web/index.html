@@ -1056,6 +1056,11 @@ function meeting() {
   }
   return met
 }
+/** The first button of the list on “What happens when…”: on the screen that opens first. Null when no such screen was found. */
+function firstTap() {
+  const named = group(D.buttons.filter(labeled), tap => tap.owner.id), taps = named.get([...meeting().keys()].find(id => named.has(id)))
+  return taps?.find(tap => !sectionName(tap)) ?? taps?.[0]
+}
 const screenSymbol = owner => {
   const found = meeting().get(owner.id)
   return symbol({ icon: found?.isStart ? "house" : /settings|preferences/i.test(owner.name) ? "gearshape" : WAYS[found?.way] ?? "rectangle" })
@@ -1706,7 +1711,7 @@ const pages = {
   },
 
   flows(id, index) {
-    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : D.example)
+    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.example)
     const bar = el("div", { className: "only" }), list = el("ul", {}), current = trigger ?? tap
     if (!current && !node) return state("Nothing that starts code was found.", "ArchLens found no button, timer or message in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
     if (ui.screen !== current?.owner) ui.screen = null
