@@ -12,7 +12,7 @@ opens the project in the browser, for someone who does not read code. Every page
 - **How it works**: the big parts in layers (what you see, what it does, what it talks to, what is shared), a column per app. Blue is the main way from a tap to its result. Pick a part to look inside. "All files, as a map" shows every file as a block, as large as its code.
 - **What you can see**: which screen opens which, and how, with the buttons of each.
 - **What happens when…**: pick a button, or any action with ⌘K, and follow it in numbered steps with what each one does outside the code. "Who asks whom" draws the same as a UML sequence diagram, "Show the code" lists every call.
-- **What did AI change?**: what changed since the last commit and in your uncommitted work, whether it looks risky, and which screens to try by hand. The menu on top compares with an older commit. `--since <commit>` and `--working-tree` choose what the page starts with.
+- **What did AI change?**: what could break since the last commit and in your uncommitted work: the screens to try first and what to do there, the risks, and the two commits that are compared. The menu on top compares with an older commit. `--since <commit>` and `--working-tree` choose what the page starts with.
 - **I’m new here**: the same in up to five stops.
 
 A file's page (from a part, the map of files or ⌘K) shows what it remembers, what it can do, who uses it and what it uses, and the types in it as a UML diagram.

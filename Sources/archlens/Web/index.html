@@ -222,12 +222,16 @@ details[open] > summary { margin-bottom: 12px; }
 .commits { display: grid; gap: 4px; }
 .commits li { display: flex; gap: 12px; align-items: baseline; color: var(--second); }
 .commits .code { flex: none; }
-.checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.checks > li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 20px; border-radius: 20px; background: var(--well); }
-.checks h3 { font-size: 21px; line-height: 25px; overflow-wrap: anywhere; }
+.compared { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; }
+.compared > ul { display: grid; gap: 6px; flex: 1 1 400px; min-width: 0; }
+.compared li { display: grid; grid-template-columns: 52px 68px minmax(0, 1fr); align-items: baseline; overflow-wrap: anywhere; }
+.triage { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+.tries > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 16px; padding: 16px 0; }
+.tries > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.tries .stack { gap: 4px; }
+.tries .nth { margin: 0; }
+.tries .link { font-size: 14px; }
 .nth { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 8px; border-radius: 14px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 600; }
-.why { display: grid; gap: 4px; margin: 8px 0 12px; font-size: 14px; line-height: 20px; }
-.checks .link { margin-top: auto; }
 .explain { display: grid; gap: 8px; }
 [hidden] { display: none !important; }
 .file + .file { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
@@ -264,6 +268,7 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .state .meter { width: 280px; }
 .state .code { padding: 12px 20px; border-radius: 14px; background: var(--card); }
 
+@media (max-width: 1100px) { .triage { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   #ready { left: 50%; }
   body { height: auto; display: block; }
@@ -273,7 +278,7 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
   main { overflow: visible; }
   .page, .flowpage .page { padding: 32px 16px 64px; gap: 32px; }
   .card { padding: 20px; border-radius: 24px; }
-  .pair, .checks { grid-template-columns: minmax(0, 1fr); }
+  .pair { grid-template-columns: minmax(0, 1fr); }
   .cols { columns: 1; }
   .side { display: block; margin: 8px; padding: 12px; }
   .project { padding: 0 4px 8px; }
@@ -364,10 +369,9 @@ button.node.blue p { color: #fffffff0; }
 .memo b, .memo small { display: block; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .memo b { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .memo span > b:only-child { -webkit-line-clamp: 3; }
-.risks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.risks > li { display: grid; gap: 4px; align-content: start; padding: 20px; border-radius: 20px; background: var(--well); }
-.risks h3 { display: flex; gap: 10px; align-items: center; }
-.risks i { width: 12px; height: 12px; border-radius: 50%; flex: none; background: #28a745; }
+.risks { display: grid; gap: 18px; }
+.risks > li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 12px; }
+.risks i { width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: #28a745; }
 .risks i.warn { background: var(--orange); }
 .deep > summary { font-size: 17px; }
 .deep > .block { gap: 48px; margin-top: 20px; }
@@ -390,7 +394,7 @@ button.uml:hover { background: var(--fill); }
   .picture > div { flex: none; width: 240px; }
   .picture > span { flex: none; padding: 8px; }
   .picture > span svg { transform: rotate(90deg); margin: 8px 0; }
-  .asks, .words, .risks { grid-template-columns: minmax(0, 1fr); }
+  .asks, .words { grid-template-columns: minmax(0, 1fr); }
   .does > li { grid-template-columns: 36px minmax(0, 1fr); }
   .pills { grid-column: 2; margin-top: 8px; }
   .pill:not(.alone)::before { display: none; }
@@ -594,7 +598,7 @@ function load(data) {
   const code = near => [...new Set(hit.filter(each => !each.isTest && (each.distance === 1) === near && !D.changed.has(each.path)).map(each => each.path))].sort()
   D.direct = code(true)
   D.far = code(false).filter(path => !D.direct.includes(path))
-  D.usedByTests = new Set(hit.filter(each => each.isTest).map(each => each.path)).size
+  D.tests = new Set([...D.changes.filter(inTests), ...hit.filter(each => each.isTest)].map(each => each.path)).size
   const added = new Set(D.changes.filter(change => change.status === "added").map(change => change.id))
   D.screens = (impact?.screens ?? []).map(screen => ({ ...screen, node: nodes.get(screen.id), module: moduleOf(nodes.get(screen.id)), isNew: added.has(screen.id),
     tap: screen.tap && D.taps.find(tap => tap.node.id === screen.tap.id && tap.index === screen.tap.index) }))
@@ -821,7 +825,7 @@ const changeKey = () => key([["var(--orange)", "Changed"], ["color-mix(in srgb, 
 // MARK: Diagrams
 
 const narrow = () => innerWidth < 760
-const FIRST = 3
+const FIRST = 5
 
 const COLORS = { network: "#007aff", fileWrite: "#5856d6", fileRead: "#2a95a8", settings: "#8e8e93", keychain: "#af52de", process: "#48484a", system: "#ff2d55", state: "#28a745" }
 const square = (kind, title) => el("span", { className: "sq", style: `--c:${COLORS[kind] ?? "var(--blue)"}` }, icon(kind, title))
@@ -1307,20 +1311,20 @@ function typeMap(file, main) {
 
 const CAN = { network: "use the network", fileWrite: "write files", fileRead: "read files", settings: "save settings", keychain: "use the Keychain",
   process: "run programs", system: "control the system or other apps" }
-const reasons = screen => [
-  screen.isNew ? "It is new." : screen.changes ? "This screen itself changed." : null,
-  screen.uses ? `It uses ${plural(screen.uses, `${screen.changes ? "other " : ""}changed part`)}.` : null,
-  screen.effects.length ? `Check that it can still ${listed(screen.effects.map(kind => CAN[kind]))}.` : null,
-].filter(Boolean)
+/** What to do on a screen. Names a button only when that one runs changed code. */
+function tryIt({ tap }) {
+  const name = tap && labeled(tap) && tapName(tap)
+  if (!name || /^(Tap|Long press|Return key|Pull to refresh|Drag): /.test(name)) return "Open it and look: does it still look and work right?"
+  return `Open it and use “${name}”.${/^(remove|delete|clear|reset|erase)\b/i.test(name) ? " It deletes something, so try it on something you do not need." : ""}`
+}
 /** The change in one plain sentence. */
 function headline() {
   if (!D.impact) return "Changes need a Git repository with at least one commit."
   if (!D.changes.length) return "Nothing in the code changed."
-  if (!D.codeFiles.length) return "Only tests changed, not the code of the app."
-  const where = [...new Set(D.codeFiles.map(path => D.fileAt.get(path)?.module).filter(Boolean).map(module => !D.plain.apps.some(app => app.id === module.id) ? "the shared rules"
-    : `the ${plainName(module.id).replace(/^The /, "")}`))]
-  const names = [...new Set(D.codeFiles.map(path => D.fileAt.has(path) ? D.fileName(D.fileAt.get(path)) : base(path)))]
-  return `${sentence(spelled(names.length, "place"))} changed${where.length ? ` in ${listed(where)}` : ""}: ${names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : listed(names)}.`
+  if (!D.codeFiles.length) return `Nothing you can see should break. Only ${spelled(D.testFiles, "test file")} changed.`
+  const own = D.screens.filter(screen => screen.changes).length, rest = D.screens.length - own
+  if (!D.screens.length) return `${sentence(spelled(D.codeFiles.length, "file"))} changed. No screen was found that uses ${D.codeFiles.length === 1 ? "it" : "them"}.`
+  return `${own ? sentence(spelled(own, "screen")) : "No screen"} changed${rest ? `, ${own ? "and" : "but"} ${own ? `${WORDS[rest] ?? rest} more` : spelled(rest, "screen")} ${rest === 1 ? "uses" : "use"} code that changed` : ""}. ${D.screens.length === 1 ? "This is the one" : "These are the ones"} that could break.`
 }
 
 /** Opens the presses page with only the controls of this one's screen. */
@@ -1835,28 +1839,40 @@ const pages = {
   changes() {
     const title = head("What did AI change?", headline())
     if (!D.impact) return el("div", { className: "page" }, el("div", { className: "bar spread", style: "align-items:end" }, title, rangeMenu()), D.impactError ? notice(D.impactError) : null)
-    const commits = D.commits, first = D.screens.slice(0, FIRST), away = screen => screen.changes ? screen.isNew ? "New" : "Changed" : screen.distance === 1 ? "Uses a change" : `${screen.distance} steps away`
-    const shared = D.codeFiles.filter(path => { const module = D.fileAt.get(path)?.module; return module && !D.plain.apps.some(app => app.id === module.id) })
-    const tile = (warn, title, text) => el("li", {}, el("h3", {}, el("i", { className: warn ? "warn" : "", data: { role: "img", "aria-label": warn ? "Look at this" : "Fine" } }), title), el("p", { className: "second", textContent: text }))
-    const tested = D.usedByTests + D.testFiles
-    const row = screen => el("li", {}, el("div", { className: "row" }, named(plainName(screen.id), screen.node.name, `${away(screen)}, ${plainName(screen.module.id)}`), screenLink(screen)))
+    const { commits, screens } = D, first = screens.slice(0, FIRST), own = screens.filter(screen => screen.changes)
+    const from = D.impact.changeSet.base, before = D.recent.find(({ id }) => from.startsWith(id))
+    const end = (word, id, text) => el("li", {}, el("span", { className: "second", textContent: word }), el("span", { className: "code", textContent: id }), el("span", { textContent: text }))
+    const compared = el("div", { className: "compared" }, el("ul", {}, end("Before", from.slice(0, 7), before?.subject ?? ""),
+      commits.length ? end("Now", commits[0].id, commits[0].subject + (D.uncommitted ? ", and your uncommitted work" : "")) : end("Now", "", D.uncommitted ? "Your uncommitted work" : "The same")),
+      el("div", { className: "stack", style: "gap:6px;justify-items:end" }, rangeMenu(), el("small", { textContent: sentence(D.range) + (D.uncommitted ? "" : ", no uncommitted work") })))
+    const shared = D.codeFiles.filter(path => { const module = D.fileAt.get(path)?.module; return module && !D.plain.apps.some(app => app.id === module.id) }).length
+    const can = [...new Set(own.flatMap(screen => screen.effects))]
+    const risk = (warn, title, text) => el("li", {}, el("i", { className: warn ? "warn" : "", data: { role: "img", "aria-label": warn ? "Look at this" : "Fine" } }), el("div", {}, el("h3", { textContent: title }), el("p", { className: "second", textContent: text })))
+    const risks = el("ul", { className: "risks" },
+      !D.codeFiles.length ? null : shared ? risk(true, D.plain.apps.length > 1 ? "More than one app" : "More than one place", `${plural(shared, "changed file")} ${shared === 1 ? "is" : "are"} shared. A mistake there can show up in more than one ${D.plain.apps.length > 1 ? "app" : "place"}.`)
+        : risk(false, "Shared code is the same", "Nothing changed in the files that other parts rely on."),
+      can.length ? risk(true, "What the app saves and sends", `The changed screens can ${listed(can.map(kind => CAN[kind]))}.`) : null,
+      D.tests ? risk(false, D.codeFiles.length ? "Tests can catch some of it" : "Run the tests", `${plural(D.tests, "test file")} changed or ${D.tests === 1 ? "uses" : "use"} this code. ArchLens did not run them, so run them first.`)
+        : risk(true, "No test looks at this", "Only trying it by hand can show a mistake."))
+    const row = (screen, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 1 }), el("div", { className: "stack" },
+      el("div", { className: "bar", style: "gap:2px 10px;align-items:baseline" }, el("h3", { textContent: plainName(screen.id) }),
+        el("small", { textContent: `${plainName(screen.module.id)}${screen.isNew ? ", new" : screen.changes ? "" : ", uses code that changed"}` })),
+      el("p", { textContent: tryIt(screen) }), screen.effects.length ? el("p", { className: "second", textContent: `Check that it can still ${listed(screen.effects.map(kind => CAN[kind]))}.` }) : null, screenLink(screen)))
+    const order = first.every(screen => screen.changes) ? first.length === 1 ? "Its own code changed." : "Their own code changed. The one with the most changes is on top." : own.length ? "First the ones that changed, then the ones that use code that changed." : `${first.length === 1 ? "It uses" : "They use"} code that changed.`
     const files = [...group([...D.codeChanges, ...D.changes.filter(change => !D.codeChanges.includes(change))], change => change.path)].map(([path, changes]) => el("div", { className: "file" },
       el("div", { className: "bar spread" }, D.fileAt.has(path) ? el("button", { className: "link", textContent: base(path), onclick: () => go("file", path) }) : el("span", { textContent: base(path) }),
         el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" })),
       changes.map(change => el("div", { className: "chg" }, el("small", { textContent: MARK[change.status] }),
         change.id ? el("button", { className: "code", textContent: change.name, title: "Open in Xcode", onclick: () => openInXcode(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
     return el("div", { className: "page" },
-      el("div", { className: "block" }, title, rangeMenu(), el("small", { textContent: `Looks at ${D.range}, whoever made ${D.commits.length + D.uncommitted > 1 ? "them" : "it"}.` })),
-      D.changes.length ? card(el("h2", { textContent: "Is anything risky?" }), el("ul", { className: "risks" },
-        tile(shared.length, shared.length ? "Shared rules changed" : "Shared rules are the same", shared.length ? "More than one part uses them, so look around a little more." : "Nothing changed in the code that other parts rely on."),
-        tile(D.screens.length, D.screens.length ? `${sentence(spelled(D.screens.length, "screen"))} can be affected` : "No screen is affected", D.screens.length ? "It does not mean that they broke. Try the ones below." : "No screen was found that uses this change."),
-        tile(D.codeFiles.length && !tested, tested ? "Tests look at this" : D.codeFiles.length ? "No test looks at this" : "No test needed", tested ? `${sentence(spelled(tested, "test file"))} changed or ${tested === 1 ? "uses" : "use"} this code. ArchLens did not run them.` : "Nothing checks this change by itself, so try it by hand."))) : null,
-      first.length ? card(cardHead(`Try ${first.length === 1 ? "this screen" : `these ${first.length} screens`} by hand.`), el("ol", { className: "checks" }, first.map((screen, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 1 }),
-        el("h3", { textContent: plainName(screen.id) }), el("small", { textContent: plainName(screen.module.id) }), el("ul", { className: "why" }, reasons(screen).map(text => el("li", { textContent: text }))), screenLink(screen))))) : null,
-      D.request ? card(explain()) : null,
-      D.changes.length || commits.length ? folded("Show the technical details", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
-        D.screens.length ? card(cardHead("Every screen to check.", "Changed screens first, then the ones that use the most changes."), ...rows(D.screens, 8, row),
-          note("“Can be affected” means the code leads there, not that something broke.")) : null,
+      el("div", { className: "block" }, title, compared),
+      D.changes.length ? el("div", { className: "triage" },
+        first.length ? card(cardHead(first.length === 1 ? "Try this screen first." : "Try these screens first.", order), el("ol", { className: "tries" }, first.map(row)),
+          screens.length > FIRST ? el("details", {}, el("summary", { textContent: `Show the other ${plural(screens.length - FIRST, "screen")}` }), el("ol", { className: "tries" }, screens.slice(FIRST).map((screen, index) => row(screen, index + FIRST)))) : null,
+          note("“Could break” means that the code leads there, not that something broke."))
+          : card(cardHead("No screen to try.", D.codeFiles.length ? "No screen was found that uses the code that changed." : "The app itself did not change, so there is nothing to check by hand.")),
+        el("div", { className: "block" }, card(el("h2", { textContent: "What could break?" }), risks), D.request ? card(explain()) : null)) : null,
+      D.changes.length || commits.length ? folded(files.length ? `Show the ${plural(files.length, "changed file")} and the code` : "Show the commits", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
         files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
           files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null,
         D.codeFiles.length ? card(cardHead("Where it landed.", null, changeKey()), plan(440, { colored: true })) : null) : null)
