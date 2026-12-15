@@ -2,13 +2,21 @@
 
 Maps the architecture of a codebase, so you can see what is where, how it connects and what a change touches. First language: Swift. See [PLAN.md](PLAN.md).
 
-This is the first prototype: a CLI that reads Swift source and writes a graph as JSON. Nothing is written to the scanned project.
-
 ```bash
-swift run -c release archlens scan ~/MyApp --out out/graph.json
+swift run -c release archlens serve ~/MyApp
 ```
 
-`--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
+opens the project's map in the browser:
+
+- **Files**: every file as a box, as large as its code, grouped by target. Pick a file, type or function to color what uses it (blue) and what it uses (orange), and to list its callers and calls.
+- **Screens**: which SwiftUI screen opens which, and how.
+- A filled dot is a connection confirmed by the compiler, an empty one is matched by name. Files edited since their last build have a yellow border.
+
+Reload the page to scan again. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
+
+`archlens scan ~/MyApp --out out/graph.json` writes the same graph as JSON.
+
+Both take these options. `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
 
 ## The index
 
@@ -52,4 +60,4 @@ swift test
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
-`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `archlens` is the CLI.
+`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `archlens` is the CLI and the map (`Web/index.html`, plain HTML built into the binary).

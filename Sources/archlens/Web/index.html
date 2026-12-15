@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArchLens</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f4f1, #191a1c); --surface: light-dark(#fff, #232528); --tile: light-dark(#e4e4de, #34373b);
+  --screen: light-dark(#d3ddd3, #3b4a41); --line: light-dark(#d2d2cb, #414449);
+  --text: light-dark(#1f2123, #ececea); --muted: light-dark(#63666a, #a3a6aa);
+  --in: light-dark(#2463b4, #74a9ee); --out: light-dark(#b04a10, #ee9a5f); --warn: light-dark(#8a6100, #e2b64c);
+  --on: light-dark(#fff, #16171a);
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr / 1fr 400px; background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--in); outline-offset: 1px; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0; }
+nav { display: flex; gap: 4px; }
+nav button { border: 1px solid transparent; background: none; padding: 4px 10px; border-radius: 6px; }
+nav button[aria-pressed=true] { background: var(--tile); font-weight: 600; }
+#search { position: relative; flex: 1 1 220px; max-width: 420px; }
+#query { width: 100%; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+#results { position: absolute; z-index: 2; top: calc(100% + 4px); left: 0; right: 0; max-height: 60vh; overflow: auto; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0003; }
+#results:empty { display: none; }
+#index { border: 0; background: none; padding: 4px 0; color: var(--muted); text-align: left; }
+#index.warn { color: var(--warn); }
+main { position: relative; overflow: auto; min-width: 0; min-height: 0; }
+aside { overflow: auto; padding: 16px; background: var(--surface); border-left: 1px solid var(--line); }
+#message { padding: 32px; color: var(--muted); }
+
+.module { position: absolute; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.module > .name { position: absolute; inset: 0 0 auto; height: 24px; padding: 0 8px; border: 0; background: none; text-align: left;
+  font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.module.sel { border-color: var(--text); }
+.tile { position: absolute; padding: 0; border: 0; border-radius: 3px; background: var(--tile); font-size: 12px; text-align: left; overflow: hidden; }
+.tile span { position: absolute; inset: 2px 5px auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.screen { background: var(--screen); }
+.stale { box-shadow: inset 0 0 0 2px var(--warn); }
+.picked .tile { opacity: .45; }
+.picked .tile:is(.sel, .in, .out) { opacity: 1; }
+.tile.in { background: var(--in); color: var(--on); }
+.tile.out { background: var(--out); color: var(--on); }
+.tile.in.out { background: linear-gradient(90deg, var(--in) 50%, var(--out) 50%); }
+.tile.sel, .node.sel { background: var(--text); color: var(--surface); }
+
+.node { position: absolute; width: 190px; height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); text-align: left; line-height: 1.25; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.node small { display: block; color: var(--muted); }
+.node.sel small { color: inherit; }
+svg { position: absolute; inset: 0; pointer-events: none; }
+path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+svg text { fill: var(--muted); font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; }
+
+aside h2 { margin: 2px 0; font-size: 18px; overflow-wrap: anywhere; }
+aside h3 { margin: 20px 0 4px; font-size: 14px; }
+aside p { margin: 4px 0; color: var(--muted); overflow-wrap: anywhere; }
+aside .notice { margin: 10px 0; color: var(--warn); }
+.link { border: 0; background: none; padding: 0; color: inherit; text-align: left; text-decoration: underline;
+  text-decoration-color: var(--line); text-underline-offset: 3px; }
+.row { display: grid; grid-template-columns: 12px 1fr; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
+  background: none; text-align: left; overflow-wrap: anywhere; }
+.row:hover, .row:focus-visible { background: var(--tile); }
+.row small { display: block; color: var(--muted); }
+.mark { width: 9px; height: 9px; margin-top: 6px; border: 2px solid var(--c, var(--muted)); border-radius: 50%; }
+.mark.full { background: var(--c, var(--muted)); }
+.c-in { --c: var(--in); } .c-out { --c: var(--out); }
+.key { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.key .tile { position: static; width: 22px; height: 14px; flex: none; }
+.key .mark { margin: 0 6px; flex: none; }
+@media (max-width: 800px) {
+  body { height: auto; grid-template: auto 70vh auto / 1fr; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">ArchLens</h1>
+  <nav aria-label="View">
+    <button data-view="map">Files</button>
+    <button data-view="screens">Screens</button>
+  </nav>
+  <div id="search">
+    <input id="query" type="search" placeholder="Find a file, type or function" aria-label="Find a file, type or function" autocomplete="off">
+    <div id="results"></div>
+  </div>
+  <label><input type="checkbox" id="tests"> Show tests</label>
+  <button id="index"></button>
+</header>
+<main id="main"><p id="message">Scanning the project…</p></main>
+<aside id="panel" aria-live="polite"></aside>
+<script>
+"use strict"
+const $ = id => document.getElementById(id)
+// Names come from source code: they only ever become text.
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children.filter(child => child != null))
+  return node
+}
+const svg = (tag, attributes, text = "") => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag)
+  for (const key in attributes) node.setAttribute(key, attributes[key])
+  node.textContent = text
+  return node
+}
+const plural = (count, word) => `${count.toLocaleString("en")} ${word}${count === 1 ? "" : "s"}`
+const group = (items, key) => {
+  const groups = new Map()
+  for (const item of items) {
+    const k = key(item)
+    groups.has(k) ? groups.get(k).push(item) : groups.set(k, [item])
+  }
+  return groups
+}
+
+let graph, nodes, children, extensions, incoming, outgoing, stale, unbuilt
+let view = "map", selected = null
+
+function load(data) {
+  graph = data
+  nodes = new Map(graph.nodes.map(n => [n.id, n]))
+  children = group(graph.nodes.filter(n => n.parent), n => n.parent)
+  const links = graph.edges.filter(e => e.kind !== "contains")
+  extensions = group(links.filter(e => e.detail === "extension"), e => e.to)
+  incoming = group(links, e => e.to)
+  outgoing = group(links, e => e.from)
+  stale = new Set(graph.metadata.index?.staleFiles)
+  unbuilt = new Set(graph.metadata.index?.missingFiles)
+}
+
+const ancestor = (node, kind) => {
+  while (node && node.kind !== kind) node = nodes.get(node.parent)
+  return node
+}
+const isTest = node => /Tests$/.test(ancestor(node, "module").name)
+const lines = file => file.lineRange.end
+
+/** `Type.method(_:)`, without the file or module. */
+function fullName(node) {
+  const names = [node.name]
+  for (let up = nodes.get(node.parent); up && up.kind !== "file" && up.kind !== "module"; up = nodes.get(up.parent)) names.unshift(up.name)
+  return names.join(".")
+}
+
+/** A node with everything in it; types bring their extensions, also from other files. */
+function family(id) {
+  const wide = ["file", "module"].includes(nodes.get(id).kind)
+  const ids = new Set(), todo = [id]
+  while (todo.length) {
+    const next = todo.pop()
+    if (ids.has(next)) continue
+    ids.add(next)
+    todo.push(...(children.get(next) ?? []).map(child => child.id))
+    if (!wide) todo.push(...(extensions.get(next) ?? []).map(edge => edge.from))
+  }
+  return ids
+}
+
+/** Edges that cross the border of the selected node, and its calls to itself. */
+function connections(id) {
+  const inside = family(id), into = [], out = []
+  for (const member of inside) {
+    for (const edge of incoming.get(member) ?? []) if (!inside.has(edge.from) || edge.from === id && edge.to === id) into.push(edge)
+    for (const edge of outgoing.get(member) ?? []) if (!inside.has(edge.to)) out.push(edge)
+  }
+  const shown = end => edge => $("tests").checked || isTest(nodes.get(id)) || !isTest(nodes.get(edge[end]))
+  return { into: into.filter(shown("from")), out: out.filter(shown("to")) }
+}
+
+// MARK: Files
+
+/** Squarified treemap: rectangles with areas in proportion to `weight`. */
+function treemap(items, x, y, w, h) {
+  const total = items.reduce((sum, item) => sum + item.weight, 0)
+  let rest = items.map(item => ({ ...item, area: item.weight / total * w * h })).sort((a, b) => b.area - a.area)
+  const placed = []
+  while (rest.length && w > 0 && h > 0) {
+    const side = Math.min(w, h)
+    const worst = row => {
+      const sum = row.reduce((s, r) => s + r.area, 0)
+      return Math.max(side * side * row[0].area / (sum * sum), sum * sum / (side * side * row.at(-1).area))
+    }
+    let count = 1
+    while (count < rest.length && worst(rest.slice(0, count + 1)) <= worst(rest.slice(0, count))) count++
+    const row = rest.slice(0, count), depth = row.reduce((s, r) => s + r.area, 0) / side
+    let offset = 0
+    for (const item of row) {
+      const length = item.area / depth
+      placed.push(w < h ? { ...item, x: x + offset, y, w: length, h: depth } : { ...item, x, y: y + offset, w: depth, h: length })
+      offset += length
+    }
+    if (w < h) { y += depth; h -= depth } else { x += depth; w -= depth }
+    rest = rest.slice(count)
+  }
+  return placed
+}
+
+const place = (element, box, gap) => {
+  element.style.cssText = `left:${box.x}px;top:${box.y}px;width:${Math.max(box.w - gap, 1)}px;height:${Math.max(box.h - gap, 1)}px`
+  return element
+}
+
+function drawMap() {
+  const main = $("main"), width = main.clientWidth - 24, height = Math.max(main.clientHeight - 24, 400)
+  const modules = graph.nodes.filter(n => n.kind === "module" && ($("tests").checked || !isTest(n)))
+    .map(module => {
+      const files = children.get(module.id) ?? []
+      return { module, files, weight: files.reduce((sum, file) => sum + lines(file), 0) }
+    })
+  // A one-file module still needs room for its name.
+  const least = modules.reduce((sum, m) => sum + m.weight, 0) * .03
+  for (const m of modules) m.weight = Math.max(m.weight, least)
+
+  const { into, out } = selected ? connections(selected) : { into: [], out: [] }
+  const fileOf = id => ancestor(nodes.get(id), "file")?.id
+  const inFiles = new Set(into.map(e => fileOf(e.from))), outFiles = new Set(out.map(e => fileOf(e.to)))
+  const own = selected && fileOf(selected)
+
+  const map = el("div", { className: selected ? "picked" : "" })
+  for (const box of treemap(modules, 12, 12, width, height)) {
+    const part = place(el("div", { className: "module" + (selected === box.module.id ? " sel" : "") },
+      el("button", { className: "name", textContent: box.module.name, title: box.module.name, onclick: () => select(box.module.id) })), box, 8)
+    for (const tile of treemap(box.files.map(file => ({ file, weight: lines(file) })), 5, 25, box.w - 16, box.h - 36)) {
+      const { file } = tile, name = file.name.replace(/\.swift$/, "")
+      const classes = ["tile"]
+      if ((children.get(file.id) ?? []).some(n => n.kind === "screen")) classes.push("screen")
+      if (stale.has(file.path)) classes.push("stale")
+      if (file.id === own) classes.push("sel")
+      else {
+        if (inFiles.has(file.id)) classes.push("in")
+        if (outFiles.has(file.id)) classes.push("out")
+      }
+      const roomy = tile.w > 40 && tile.h > 20
+      const button = el("button", { className: classes.join(" "), title: `${file.path}\n${plural(lines(file), "line")}`,
+        onclick: () => select(file.id) }, roomy ? el("span", { textContent: name }) : null)
+      button.setAttribute("aria-label", file.name)
+      part.append(place(button, tile, 2))
+    }
+    map.append(part)
+  }
+  main.replaceChildren(map)
+}
+
+// MARK: Screens
+
+function drawScreens() {
+  const edges = graph.edges.filter(e => e.kind === "navigates")
+  if (!edges.length) {
+    $("main").replaceChildren(el("p", { id: "message", textContent: "No navigation between SwiftUI screens was found in this project." }))
+    return
+  }
+  const ids = [...new Set(edges.flatMap(e => [e.from, e.to]))]
+  const next = group(edges, e => e.from), targets = new Set(edges.map(e => e.to))
+  const starts = ids.filter(id => !targets.has(id))
+  // Depth first keeps a screen's destinations together; a screen is drawn once, loops come back to it.
+  const spots = new Map()
+  let row = 0
+  const visit = (id, column) => {
+    if (spots.has(id)) return
+    spots.set(id, null)
+    const first = row
+    for (const edge of next.get(id) ?? []) visit(edge.to, column + 1)
+    if (row === first) row++
+    spots.set(id, { x: 24 + column * 300, y: 24 + (first + row - 1) / 2 * 64 })
+  }
+  for (const id of [...starts, ...ids]) visit(id, 0)
+
+  const width = Math.max(...[...spots.values()].map(s => s.x)) + 230, height = row * 64 + 40
+  const picture = svg("svg", { width, height })
+  const board = el("div", {}, picture)
+  board.style.cssText = `position:relative;width:${width}px;height:${height}px`
+  const labels = []
+  for (const edge of edges) {
+    const a = spots.get(edge.from), b = spots.get(edge.to)
+    const x1 = a.x + 190, y1 = a.y + 22, x2 = b.x, y2 = b.y + 22
+    picture.append(svg("path", { d: `M${x1} ${y1}C${x1 + 55} ${y1} ${x2 - 55} ${y2} ${x2} ${y2}` }),
+      svg("path", { d: `M${x2 - 7} ${y2 - 5}L${x2} ${y2}L${x2 - 7} ${y2 + 5}` }))
+    labels.push(svg("text", { x: x1 + (x2 - x1) * .55, y: y1 + (y2 - y1) * .6 + 4 }, edge.detail ?? ""))
+  }
+  picture.append(...labels)
+  for (const [id, spot] of spots) {
+    const node = nodes.get(id)
+    const button = el("button", { className: "node" + (id === selected ? " sel" : ""), title: node.path, onclick: () => select(id) },
+      node.name, el("small", { textContent: ancestor(node, "module").name }))
+    button.style.left = spot.x + "px"
+    button.style.top = spot.y + "px"
+    board.append(button)
+  }
+  const others = graph.nodes.filter(n => n.kind === "screen" && !spots.has(n.id)).length
+  const note = el("p", { textContent: `${plural(others, "other view")} opened from no known place: most are parts of these screens. Search finds them.` })
+  note.style.cssText = "margin:0 24px 24px;color:var(--muted)"
+  $("main").replaceChildren(board, note)
+}
+
+// MARK: Panel
+
+const link = (id, text) => el("button", { className: "link", textContent: text, onclick: () => select(id) })
+
+function row(id, title, detail, color, resolved) {
+  const mark = el("span", { className: `mark ${color} ${resolved ? "full" : ""}` })
+  return el("button", { className: "row", onclick: () => select(id) }, mark, el("span", {}, title, el("small", { textContent: detail })))
+}
+
+function section(title, rows, total = rows.length) {
+  if (!rows.length) return []
+  const limit = 40, list = el("div", {}, ...rows.slice(0, limit))
+  const more = rows.length > limit && el("button", { className: "link", textContent: `Show all ${rows.length}`,
+    onclick: () => { list.append(...rows.slice(limit)); more.remove() } })
+  return [el("h3", { textContent: `${title} (${total.toLocaleString("en")})` }), list, more || null]
+}
+
+const how = { references: "uses", conforms: "conforms to", inherits: "inherits from", navigates: "opens", ownsState: "keeps state in" }
+
+/** One row per symbol; files and modules are summed up at their own level. */
+function edgeRows(edges, end, color, level) {
+  const at = edge => `${edge.path.split("/").at(-1)}:${edge.line}`
+  if (level === "file" || level === "module") {
+    const groups = group(edges, e => (ancestor(nodes.get(e[end]), level) ?? ancestor(nodes.get(e[end]), "module")).id)
+    return [...groups].sort((a, b) => b[1].length - a[1].length).map(([id, list]) => {
+      const guessed = list.filter(e => e.source !== "index").length
+      return row(id, nodes.get(id).name, plural(list.length, "connection") + (guessed ? `, ${guessed} by name` : ""), color, !guessed)
+    })
+  }
+  return edges.map(e => {
+    const verb = e.kind === "calls" ? "calls" : e.detail === "override" ? "overrides" : how[e.kind]
+    // Which member of the selected type this is about.
+    const member = end === "from" && e.to !== selected ? ` ${nodes.get(e.to).name}` : end === "to" && e.from !== selected ? ` from ${nodes.get(e.from).name}` : ""
+    const what = (e.kind === "calls" && !member ? "" : verb + member + (e.kind === "navigates" ? ` (${e.detail})` : "") + ", ")
+    return row(e[end], fullName(nodes.get(e[end])), what + at(e) + (e.source === "index" ? "" : ", by name"), color, e.source === "index")
+  })
+}
+
+function drawPanel() {
+  const panel = $("panel")
+  panel.scrollTop = 0
+  const node = nodes.get(selected)
+  if (!node) return panel.replaceChildren(...intro())
+
+  const trail = []
+  for (let up = nodes.get(node.parent); up; up = nodes.get(up.parent)) trail.unshift(...(trail.length ? [link(up.id, up.name), " › "] : [link(up.id, up.name)]))
+  const word = node.kind === "screen" ? `SwiftUI view (${node.declaration})` : node.declaration ?? node.kind
+  const where = node.kind === "module" ? node.path : `${node.path}${node.kind === "file" ? `, ${plural(lines(node), "line")}` : `:${node.lineRange.start}`}`
+  const parts = [el("p", {}, ...trail), el("h2", { textContent: node.name }), el("p", { textContent: `${word}, ${where}` })]
+  if (node.inheritedTypes) parts.push(el("p", { textContent: `Is a ${node.inheritedTypes.join(", ")}` }))
+  if (stale.has(node.path) && node.kind !== "module")
+    parts.push(el("p", { className: "notice", textContent: "This file was edited after its last build. What it calls is matched by name until you build again." }))
+  if (unbuilt.has(node.path) && node.kind !== "module")
+    parts.push(el("p", { className: "notice", textContent: "This file was never built. What it calls is matched by name." }))
+
+  if (node.state) parts.push(...section("State", node.state.map(s =>
+    el("p", { textContent: `@${s.wrapper} ${s.name}${s.type ? `: ${s.type}` : ""}` }))))
+
+  const { into, out } = connections(node.id)
+  if (node.kind === "file" || node.kind === "module") {
+    parts.push(...section("Used by", edgeRows(into, "from", "c-in", node.kind)), ...section("Uses", edgeRows(out, "to", "c-out", node.kind)))
+  } else {
+    const calls = e => e.kind === "calls", other = e => e.kind !== "calls"
+    parts.push(...section("Called by", edgeRows(into.filter(calls), "from", "c-in")), ...section("Calls", edgeRows(out.filter(calls), "to", "c-out")),
+      ...section("Also used by", edgeRows(into.filter(other), "from", "c-in")), ...section("Also uses", edgeRows(out.filter(other), "to", "c-out")))
+  }
+  if (!into.length && !out.length) parts.push(el("p", { textContent: "No connections found." }))
+
+  const inside = [node.id, ...(node.kind === "file" || node.kind === "module" ? [] : (extensions.get(node.id) ?? []).map(e => e.from))]
+    .flatMap(id => children.get(id) ?? [])
+  parts.push(...section("Contains", inside.map(child =>
+    row(child.id, child.name, child.kind === "file" ? plural(lines(child), "line") : `${child.declaration}, line ${child.lineRange.start}`, "", true))))
+  panel.replaceChildren(...parts.filter(Boolean))
+}
+
+function intro() {
+  const key = (sample, text) => el("div", { className: "key" }, sample, text)
+  const starts = graph.nodes.filter(n => n.inheritedTypes?.includes("App"))
+  const modules = graph.nodes.filter(n => n.kind === "module")
+  return [
+    el("h2", { textContent: "Start here" }),
+    el("p", { textContent: "Each box is a file, as large as its code. Pick one to see what uses it and what it uses." }),
+    ...section("Where the app starts", starts.map(n => row(n.id, n.name, n.path, "", true))),
+    ...section("Modules", modules.map(m => {
+      const uses = [...group(connections(m.id).out, e => ancestor(nodes.get(e.to), "module").name).keys()]
+      return row(m.id, m.name, plural((children.get(m.id) ?? []).length, "file") + (uses.length ? `, uses ${uses.join(", ")}` : ""), "", true)
+    })),
+    el("h3", { textContent: "Colors" }),
+    key(el("span", { className: "tile screen" }), "has SwiftUI views"),
+    key(el("span", { className: "tile in" }), "uses the selection"),
+    key(el("span", { className: "tile out" }), "used by the selection"),
+    key(el("span", { className: "tile stale" }), "edited after its last build"),
+    key(el("span", { className: "mark full" }), "connection confirmed by the compiler"),
+    key(el("span", { className: "mark" }), "connection matched by name, can be wrong"),
+  ].filter(Boolean)
+}
+
+function drawIndex() {
+  const button = $("index"), index = graph.metadata.index
+  button.className = !index || stale.size || unbuilt.size ? "warn" : ""
+  button.textContent = !index ? "Never built: connections matched by name"
+    : `${index.indexedFiles} of ${graph.nodes.filter(n => n.kind === "file").length} files match the last build`
+  button.onclick = () => {
+    selected = null
+    draw()
+    const list = (title, paths) => section(title, [...paths].map(path => row(`file:${path}`, path.split("/").at(-1), path, "", false)))
+    $("panel").replaceChildren(...[
+      el("h2", { textContent: "Last build" }),
+      el("p", { textContent: index ? "Connections in files that match the last build are confirmed by the compiler. Build the project and reload this page to update the rest."
+        : "Build the project once with Xcode or swift build, then reload this page: the compiler then confirms the connections." }),
+      index?.newestIndex && el("p", { textContent: `Built ${new Date(index.newestIndex).toLocaleString()}` }),
+      ...list("Edited since", stale), ...list("Never built", unbuilt),
+    ].filter(Boolean))
+  }
+}
+
+// MARK: Search
+
+function search() {
+  const query = $("query").value.trim().toLowerCase()
+  if (!query) return $("results").replaceChildren()
+  const rank = node => {
+    const name = node.name.toLowerCase()
+    return name.startsWith(query) ? 0 : name.includes(query) ? 1 : fullName(node).toLowerCase().includes(query) ? 2 : 9
+  }
+  const found = graph.nodes.filter(n => n.declaration !== "extension" && ($("tests").checked || !isTest(n)))
+    .map(node => ({ node, rank: rank(node) })).filter(r => r.rank < 9)
+    .sort((a, b) => a.rank - b.rank || a.node.name.length - b.node.name.length).slice(0, 30)
+  $("results").replaceChildren(...found.length
+    ? found.map(({ node }) => row(node.id, fullName(node), `${node.declaration ?? node.kind}, ${node.path}`, "", true))
+    : [el("p", { textContent: "Nothing with that name." })])
+}
+
+const closeSearch = () => { $("results").replaceChildren() }
+
+// MARK: Navigation
+
+/** The address holds the view and the selection, so Back works and a reload keeps its place. */
+function select(id) {
+  closeSearch()
+  location.hash = `${view}/${encodeURIComponent(id)}`
+}
+
+function draw() {
+  for (const button of document.querySelectorAll("nav button")) button.setAttribute("aria-pressed", button.dataset.view === view)
+  view === "map" ? drawMap() : drawScreens()
+  drawPanel()
+}
+
+function route() {
+  const [, name, id] = /^#(\w+)\/?(.*)$/.exec(location.hash) ?? []
+  view = name === "screens" ? "screens" : "map"
+  selected = nodes.has(decodeURIComponent(id ?? "")) ? decodeURIComponent(id) : null
+  draw()
+}
+
+fetch("/graph.json").then(async response => {
+  if (!response.ok) throw new Error(await response.text())
+  load(await response.json())
+  const name = graph.metadata.root.split("/").at(-1)
+  $("title").textContent = name
+  document.title = `${name}, ArchLens`
+  drawIndex()
+  route()
+  addEventListener("hashchange", route)
+  addEventListener("resize", () => view === "map" && drawMap())
+  $("tests").onchange = draw
+  for (const button of document.querySelectorAll("nav button"))
+    button.onclick = () => { location.hash = `${button.dataset.view}/${selected ? encodeURIComponent(selected) : ""}` }
+  $("query").oninput = search
+  $("query").onkeydown = event => { if (event.key === "Enter") $("results").querySelector("button")?.click() }
+  $("search").onkeydown = event => {
+    if (event.key === "Escape") closeSearch()
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    const stops = [$("query"), ...$("results").querySelectorAll("button")]
+    stops[Math.max(0, Math.min(stops.length - 1, stops.indexOf(document.activeElement) + step))].focus()
+  }
+  document.addEventListener("click", event => { if (!$("search").contains(event.target)) closeSearch() })
+}).catch(error => { $("main").replaceChildren(el("p", { id: "message", textContent: `The scan failed: ${error.message}` })) })
+</script>
+</body>
+</html>

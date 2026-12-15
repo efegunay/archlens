@@ -6,17 +6,12 @@ import SwiftAnalyzer
 @main
 struct ArchLens: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self])
+        commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self, Serve.self])
 }
 
-struct Scan: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Scan a Swift project and write its graph as JSON.")
-
+struct ProjectOptions: ParsableArguments {
     @Argument(help: "The project's directory.", completion: .directory)
     var path: String
-
-    @Option(help: "Where to write the graph.")
-    var out = "graph.json"
 
     @Option(help: "Directories to skip, comma separated: names, or paths inside the project. Hidden ones are always skipped.")
     var exclude = "build,.build,DerivedData"
@@ -25,14 +20,27 @@ struct Scan: AsyncParsableCommand {
             completion: .directory)
     var indexStore: String?
 
-    func run() async throws {
-        let start = ContinuousClock.now
+    func scan() async throws -> Graph {
         let excluded = Set(exclude.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) })
         let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         let stores = indexStore.map { [URL(fileURLWithPath: $0, isDirectory: true)] }
             ?? IndexStoreAnalyzer.discoverStores(root: root)
         let analyzer: any Analyzer = stores.isEmpty ? SwiftSyntaxAnalyzer() : try IndexStoreAnalyzer(stores: stores)
-        let graph = try await analyzer.analyze(root: root, excluding: excluded)
+        return try await analyzer.analyze(root: root, excluding: excluded)
+    }
+}
+
+struct Scan: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Scan a Swift project and write its graph as JSON.")
+
+    @OptionGroup var project: ProjectOptions
+
+    @Option(help: "Where to write the graph.")
+    var out = "graph.json"
+
+    func run() async throws {
+        let start = ContinuousClock.now
+        let graph = try await project.scan()
 
         let output = URL(fileURLWithPath: out)
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
