@@ -287,6 +287,9 @@ struct MapServer: Sendable {
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }
+        case "GET /symbol.png":
+            guard let image = value("name").flatMap(symbolImage) else { return Self.response("404 Not Found", "text/plain", Data("Not an Apple symbol".utf8)) }
+            return Self.response("200 OK", "image/png", image, cache: "private, max-age=86400")
         case "GET /flow.json":
             guard let id = value("id") else {
                 return Self.response("404 Not Found", "text/plain", Data("Not found".utf8))
@@ -327,15 +330,15 @@ struct MapServer: Sendable {
         }
     }
 
-    private static func response(_ status: String, _ type: String, _ body: Data) -> Data {
-        let policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:"
+    private static func response(_ status: String, _ type: String, _ body: Data, cache: String = "no-store") -> Data {
+        let policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"
         return Data("""
             HTTP/1.1 \(status)\r
-            Content-Type: \(type); charset=utf-8\r
+            Content-Type: \(type)\(type.hasPrefix("image") ? "" : "; charset=utf-8")\r
             Content-Length: \(body.count)\r
             Content-Security-Policy: \(policy)\r
             X-Content-Type-Options: nosniff\r
-            Cache-Control: no-store\r
+            Cache-Control: \(cache)\r
             Connection: close\r
             \r\n
             """.utf8) + body

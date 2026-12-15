@@ -135,6 +135,14 @@ public struct Tap: Codable, Sendable, Equatable {
     public var lines: LineRange
     /// What tells it apart when it has no title.
     public var hint: Hint?
+    /// The name of the SF Symbol on it.
+    public var icon: String?
+    /// Nothing is written on it, only drawn.
+    public var isIconOnly: Bool?
+    /// The part of the screen around it: `Cut & Trim`.
+    public var section: String?
+    /// Names in the code that also say what it is: `zoomIn`.
+    public var keywords: [String]?
 
     public struct Hint: Codable, Sendable, Equatable {
         /// The button, control, own view or gesture: `Button`, `onTapGesture`.
@@ -151,7 +159,8 @@ public struct Tap: Codable, Sendable, Equatable {
         }
     }
 
-    public init(title: String?, lines: LineRange, hint: Hint? = nil) {
+    public init(title: String?, lines: LineRange, hint: Hint? = nil, icon: String? = nil, isIconOnly: Bool? = nil, section: String? = nil, keywords: [String]? = nil) {
+        (self.icon, self.isIconOnly, self.section, self.keywords) = (icon, isIconOnly, section, keywords)
         self.title = title
         self.lines = lines
         self.hint = hint

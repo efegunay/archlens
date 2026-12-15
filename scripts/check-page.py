@@ -13,7 +13,7 @@ PORT = sys.argv[1]
 SIZE = ",".join(sys.argv[2:4]) or "1440,1000"
 PAGE = pathlib.Path(__file__).parent.parent / "Sources/archlens/Web/index.html"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:"
+POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"
 
 # Chrome ignores address changes after about 200 of them, so the test keeps the address in a variable.
 ADDRESS = "const address = { now: '', get hash() { return this.now }, set hash(to) { this.now = to[0] === '#' ? to : `#${to}`; queueMicrotask(render) } }"

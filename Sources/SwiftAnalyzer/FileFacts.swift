@@ -8,6 +8,8 @@ struct FileFacts {
     var imports: Set<String> = []
     var declarations: [Declaration] = []
     var uses: [Use] = []
+    var formulas: [Formula] = []
+    var helperCalls: [HelperCall] = []
 }
 
 /// 1-based, columns in UTF-8 bytes, as in the index.
@@ -41,7 +43,11 @@ struct Declaration {
     /// `@main` and its older forms.
     var isEntry = false
     var state: [StateProperty] = []
-    var taps: [Tap] = []
+    var controls: [Control] = []
+    var taps: [Tap] { controls.map(\.tap) }
+    /// Functions only: what a call can give, and the values set inside.
+    var parameters: [(label: String, name: String, fallback: Value?)] = []
+    var locals: [String: Value] = [:]
     var members: [Member] = []
     /// Parameters and properties of type `() -> Void`, with the label a caller writes.
     var closures: [String: String] = [:]
@@ -73,6 +79,7 @@ struct Handler {
     var trailing: LineRange?
     /// For a button without a title, by the closure's lines.
     var hints: [LineRange: Tap.Hint]
+    var look = Look()
 }
 
 /// A name used somewhere, still unresolved.

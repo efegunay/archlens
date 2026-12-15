@@ -140,7 +140,15 @@ input::placeholder { color: var(--second); opacity: 1; }
 .hinted { font-size: 28px; line-height: 36px; overflow-wrap: anywhere; }
 .tap > small { flex: none; margin-left: auto; }
 .tap[aria-current] > small { color: #ffffffd9; }
-.tap > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sym { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--fill); font-size: 12px; color: var(--second); }
+.sym img { width: 18px; height: 18px; }
+:root[data-theme=dark] .tap:not([aria-current]) .sym img, :root[data-theme=dark] .row .sym img { filter: invert(1); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) :is(.tap:not([aria-current]), .row) .sym img { filter: invert(1); } }
+.sym:empty { background: none; }
+.sym.missing { background: none; box-shadow: inset 0 0 0 1px var(--orange); color: var(--orange-text); }
+.tap[aria-current] .sym { background: #fff; }
+.listing h4 { margin: 0; padding: 10px 12px 2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--second); }
+.tap > span.say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mark { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--orange-text); box-shadow: inset 0 0 0 1px currentColor; }
 .mark.now { background: var(--orange); color: #1d1d1f; box-shadow: none; }
 .marks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--second); }
@@ -502,6 +510,7 @@ function load(data) {
   useBetter()
   D.fileName = file => D.plain.names[`file:${file.path}`] ?? file.name
   const reach = reachOf(links)
+  D.missing = new Set()
   D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
     ({ ...tap, index, node, owner: ownerOf(node), module: moduleOf(node), line: tap.lines.start, kinds: reach(node, tap) })))
 
@@ -561,7 +570,33 @@ const tapName = tap => D.plain.taps[tap.node.id][tap.index]
 /** The others are only called by their line. */
 const labeled = tap => !/ on line \d+$/.test(tapName(tap))
 /** Two with the same name in one screen also get their line. */
-const isTwin = tap => labeled(tap) && D.taps.some(other => other !== tap && other.owner === tap.owner && tapName(other) === tapName(tap))
+const isTwin = tap => labeled(tap) && D.taps.some(other => other !== tap && other.owner === tap.owner && other.section === tap.section && tapName(other) === tapName(tap))
+/** The picture on a control. One that Apple does not have shows nothing in the app either. */
+const symbol = tap => {
+  const box = el("span", { className: "sym" })
+  if (!tap.icon) return box
+  const missing = () => { box.className = "sym missing"; box.title = `The code asks for “${tap.icon}”. This Mac has no symbol with that name, so the button can be without its picture.`; box.replaceChildren("?") }
+  if (D.missing.has(tap.icon)) missing()
+  else box.append(el("img", { src: `/symbol.png?name=${encodeURIComponent(tap.icon)}`, alt: "", loading: "lazy", onerror: () => { D.missing.add(tap.icon); missing() } }))
+  return box
+}
+/** What people call the pictures, by a word in the name of the symbol. */
+const SYNONYMS = { magnifyingglass: "magnifier zoom search find loupe lens", plus: "add new create more increase", minus: "remove less decrease", trash: "delete remove bin garbage", xmark: "close cancel cross x dismiss",
+  checkmark: "done ok tick confirm", gear: "settings cog preferences options", gearshape: "settings cog preferences options", slider: "settings adjust filter", pencil: "edit write change", square: "box", arrow: "direction", chevron: "arrow",
+  uturn: "undo back return", clockwise: "refresh reload again rotate", counterclockwise: "undo reset rotate", play: "start run", pause: "stop wait", playpause: "play pause start stop", stop: "end", forward: "next skip", backward: "previous back rewind",
+  speaker: "sound volume audio mute", mic: "microphone record voice", waveform: "sound audio wave", bell: "notification alert alarm", heart: "like favorite love", star: "favorite rate", bookmark: "save marker keep", scissors: "cut blade split",
+  doc: "file document copy page", folder: "directory files", link: "url chain", person: "user account profile people", envelope: "mail email", paperplane: "send", bubble: "chat message comment", camera: "photo picture", photo: "image picture",
+  qrcode: "scan pair code", lock: "secure private password", eye: "show view visible hide", ellipsis: "more menu dots", questionmark: "help", info: "about details", exclamationmark: "warning error problem", house: "home", globe: "web world language",
+  power: "on off quit shut", keyboard: "keys type", display: "screen monitor", iphone: "phone device", ipad: "tablet device", music: "song note", repeat: "loop again", shuffle: "random mix", sun: "light brightness day", moon: "dark night sleep",
+  calendar: "date day", clock: "time", timer: "time countdown", map: "location place", location: "place gps", flag: "mark report", tag: "label", cart: "buy shop", creditcard: "pay", list: "rows items", bolt: "fast flash power", paintbrush: "color draw", wifi: "network internet", up: "top", down: "bottom" }
+const wordsOf = name => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ")
+/** Everything a person can call a control: its text, what it looks like, where it is and what the code calls it. */
+const says = tap => [tapName(tap), plainName(tap.owner.id), tap.owner.name, tap.section, tap.icon, ...(tap.icon ?? "").split(".").map(word => SYNONYMS[word]), tap.isIconOnly ? "icon only" : "",
+  ...[tap.node.kind === "function" ? tap.node.name.split("(")[0] : "", ...tap.keywords ?? []].flatMap(name => [name, wordsOf(name)])].filter(Boolean).join(" ").toLowerCase()
+/** Every word that was typed, in any order. */
+const matches = (tap, text) => { if (!text) return true; const all = says(tap); return text.split(/\s+/).every(word => all.includes(word)) }
+/** `CUT & TRIM` is `Cut & trim`. */
+const sectionName = tap => tap.section && (tap.section === tap.section.toUpperCase() ? tap.section[0] + tap.section.slice(1).toLowerCase() : tap.section)
 const listName = tap => isTwin(tap) ? `${tapName(tap)}, line ${tap.line}` : tapName(tap)
 
 const MARK = { added: "New", modified: "Changed", uses: "Uses a change", deleted: "Deleted" }
@@ -1221,7 +1256,7 @@ function rangeMenu() {
 
 const state = (title, text, ...kids) => el("div", { className: "state" }, el("h1", { textContent: title }), el("p", { textContent: text }), ...kids)
 const commitRow = commit => el("li", {}, el("small", { className: "code", textContent: commit.id }), el("span", { textContent: commit.subject }))
-const tapRow = tap => el("li", {}, el("button", { className: "row", onclick: () => openTap(tap) }, el("span", {}, listName(tap)), squares(tap.kinds)))
+const tapRow = tap => el("li", {}, el("button", { className: "row", onclick: () => openTap(tap) }, el("span", { className: "bar" }, symbol(tap), listName(tap)), squares(tap.kinds)))
 /** Plain words first, the name in code small under them. */
 const named = (name, code, text) => el("span", {}, name, text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: code }))
 const folded = (title, ...kids) => el("details", { className: "deep" }, el("summary", { textContent: title }), el("div", { className: "block" }, ...kids))
@@ -1334,22 +1369,24 @@ const pages = {
 
   flows(id, index) {
     const node = nodes.get(id), tap = D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : D.example)
-    const bar = el("div", { className: "only" }), list = el("ul", {}), says = (tap, text) => `${tapName(tap)} ${plainName(tap.owner.id)} ${tap.owner.name}`.toLowerCase().includes(text)
+    const bar = el("div", { className: "only" }), list = el("ul", {})
     if (!tap && !node) return state("No buttons here.", "ArchLens found no button in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
     if (ui.screen !== tap?.owner) ui.screen = null
-    if (tap && !says(tap, ui.filter.trim().toLowerCase())) ui.filter = ""
-    const filter = el("input", { type: "search", placeholder: "Find a button", value: ui.filter, data: { "aria-label": "Find a button" } })
+    if (tap && !matches(tap, ui.filter.trim().toLowerCase())) ui.filter = ""
+    const filter = el("input", { type: "search", placeholder: "Try “zoom” or “magnifier”", value: ui.filter, data: { "aria-label": "Find a button" } })
     const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null } },
-      el("span", { textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : null)
+      symbol(each), el("span", { className: "say", textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : each.isIconOnly ? el("small", { textContent: "icon only" }) : null)
+    // The ones outside any part first, then the parts as they are in the code.
+    const parts = taps => [...group(taps, sectionName)].sort(([a], [b]) => (a ? 1 : 0) - (b ? 1 : 0)).flatMap(([section, taps]) => [section ? el("h4", { textContent: section }) : null, ...taps.map(each => entry(each))]).filter(Boolean)
     const reveal = () => setTimeout(() => { const current = list.querySelector("[aria-current]"); if (current) list.scrollTop = current.offsetTop - list.offsetTop - 160 })
     const fillList = () => {
       ui.filter = filter.value
-      const found = D.taps.filter(each => (!ui.screen || each.owner === ui.screen) && says(each, filter.value.trim().toLowerCase())), bare = found.filter(each => !labeled(each))
+      const found = D.taps.filter(each => (!ui.screen || each.owner === ui.screen) && matches(each, filter.value.trim().toLowerCase())), bare = found.filter(each => !labeled(each))
       const groups = [...group(found.filter(labeled), each => each.owner)].sort((a, b) => plainName(a[0].id).localeCompare(plainName(b[0].id)))
       bar.hidden = !ui.screen
       bar.replaceChildren(el("span", { textContent: ui.screen ? `Only ${plainName(ui.screen.id)}` : "" }), el("button", { className: "link", textContent: "Show all", onclick: () => { ui.screen = null; fillList(); reveal() } }))
-      list.replaceChildren(...groups.map(([owner, taps]) => el("li", {}, el("h3", { textContent: `${plainName(owner.id)}${D.plain.apps.length > 1 ? `, ${plainName(taps[0].module.id)}` : ""}` }), taps.map(each => entry(each)))))
-      if (!found.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: D.taps.length ? "No button with that text" : "No buttons in this project" }))
+      list.replaceChildren(...groups.map(([owner, taps]) => el("li", {}, el("h3", { textContent: `${plainName(owner.id)}${D.plain.apps.length > 1 ? `, ${plainName(taps[0].module.id)}` : ""}` }), parts(taps))))
+      if (!found.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: D.taps.length ? "No button like that" : "No buttons in this project" }))
       if (bare.length) list.append(el("li", { style: "padding-top:16px" }, el("details", { open: bare.includes(tap) }, el("summary", { textContent: `${bare.length} without a name` }), bare.map(each => entry(each, true)))))
     }
     filter.oninput = fillList
@@ -1533,7 +1570,7 @@ function find() {
   }).filter(each => each.rank < 9).sort((a, b) => a.rank - b.rank || a.length - b.length).slice(0, limit).map(each => each.item)
   if (!query) return $("hits").replaceChildren(el("p", { textContent: "Type a name, or the text on a button" }))
   const hits = [
-    ...best(D.taps.filter(labeled), tapName, 5).map(tap => hit("Button", tapName(tap), `${plainName(tap.owner.id)}, ${plainName(tap.module.id)}`, () => go("flows", tap.node.id, tap.index))),
+    ...[...new Set([...best(D.taps.filter(labeled), tapName, 5), ...D.taps.filter(tap => labeled(tap) && matches(tap, query))])].slice(0, 6).map(tap => hit("Button", tapName(tap), `${[plainName(tap.owner.id), sectionName(tap)].filter(Boolean).join(", ")}, ${plainName(tap.module.id)}`, () => go("flows", tap.node.id, tap.index))),
     ...best(D.files.filter(file => ui.tests || !file.module.test), file => `${D.fileName(file)} ${file.name}`, 5).map(file => hit("File", D.fileName(file), file.name, () => go("file", file.path))),
     ...best(D.symbols, ({ node, name }) => `${name} ${plainName(node.id)}`, 12).map(({ node, name, file }) => hit(node.kind === "function" ? "Action" : "Part", plainName(node.id), `${name}, ${file.name}`,
       () => node.kind === "function" ? go("flows", node.id) : go("file", file.path))),

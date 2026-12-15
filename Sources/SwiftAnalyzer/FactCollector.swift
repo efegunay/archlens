@@ -20,6 +20,8 @@ final class FactCollector: SyntaxVisitor {
     private var passes: [(owner: Int, name: String, lines: LineRange)] = []
 
     private let texts: ProjectTexts
+    /// By enum, then case.
+    private var rawValues: [String: [String: Value]] = [:]
 
     private static let stateWrappers: Set<String> = [
         "State", "StateObject", "ObservedObject", "Environment", "EnvironmentObject", "Bindable",
@@ -59,6 +61,9 @@ final class FactCollector: SyntaxVisitor {
         collector.walk(tree)
         collector.findEffects()
         collector.findButtonClosures()
+        for (type, cases) in collector.rawValues {
+            collector.facts.formulas.append(Formula(type: type, name: "rawValue", value: .table(.name("self"), cases, otherwise: nil)))
+        }
         return collector.facts
     }
 
@@ -127,8 +132,8 @@ final class FactCollector: SyntaxVisitor {
         if isAction, let owner = stack.last {
             // A name shared by several controls says more than any one of them.
             let titles = texts.actions[node.name.text] ?? [], title = titles.count == 1 ? titles.first : nil
-            facts.declarations[owner].taps.append(Tap(title: title, lines: lines(of: node),
-                                                      hint: title == nil ? .init(trigger: "IBAction", icon: nil, action: node.name.text + "()") : nil))
+            facts.declarations[owner].controls.append(Control(tap: Tap(title: title, lines: lines(of: node),
+                                                                          hint: title == nil ? .init(trigger: "IBAction", icon: nil, action: node.name.text + "()") : nil)))
         }
         return next
     }
@@ -155,6 +160,10 @@ final class FactCollector: SyntaxVisitor {
                          scope: scope, parent: stack.last, lines: lines(of: node),
                          namePosition: start(of: nameNode), start: start(of: node), end: end(of: node),
                          isPrivate: Self.isPrivate(modifiers), doc: doc(node), labels: labels))
+        facts.declarations[stack.last!].parameters = parameters.parameters.map { ($0.firstName.text, ($0.secondName ?? $0.firstName).text, $0.defaultValue.flatMap { Value($0.value) }) }
+        if let body, keyword == "func", let function = node.as(FunctionDeclSyntax.self), let result = function.signature.returnClause?.type, !result.is(SomeOrAnyTypeSyntax.self), let value = Value(body.statements) {
+            facts.formulas.append(Formula(type: scope.last, name: base, parameters: facts.declarations[stack.last!].parameters, locals: Self.locals(body.statements), value: value))
+        }
         return .visitChildren
     }
 
@@ -250,6 +259,11 @@ final class FactCollector: SyntaxVisitor {
     override func visit(_ node: EnumCaseDeclSyntax) -> SyntaxVisitorContinueKind {
         if let owner = stack.last, !isLocal {
             facts.declarations[owner].members += node.elements.map { Member(name: $0.name.text, isCase: true) }
+            for element in node.elements {
+                if let raw = element.rawValue.flatMap({ Value($0.value) }) {
+                    rawValues[facts.declarations[owner].baseName, default: [:]][element.name.text] = raw
+                }
+            }
         }
         return .visitChildren
     }
@@ -271,6 +285,7 @@ final class FactCollector: SyntaxVisitor {
         }
         let name = node.pattern.trimmedDescription
         record(type, of: name)
+        recordFormula(node, name)
         if let owner = stack.last, !isLocal, let type = node.typeAnnotation?.type, Self.isAction(type) {
             facts.declarations[owner].closures[name] = name
         }
@@ -385,6 +400,9 @@ final class FactCollector: SyntaxVisitor {
             }
         }
         recordTap(node)
+        if let name = Self.chain(callee), name.count == 1, let owner = stack.last, !node.arguments.isEmpty {
+            facts.helperCalls.append(HelperCall(callee: name[0], arguments: Self.arguments(node), place: place(of: node), from: owner))
+        }
         return .visitChildren
     }
 
@@ -449,15 +467,17 @@ final class FactCollector: SyntaxVisitor {
                                       uniquingKeysWith: { first, _ in first }),
                 trailing: call.trailingClosure.map { lines(of: $0) },
                 hints: Dictionary(closures.map { (lines(of: $0), Self.hint(name, icon: call.arguments.map { Syntax($0) }, action: $0)) },
-                                  uniquingKeysWith: { _, last in last })))
+                                  uniquingKeysWith: { _, last in last }),
+                look: look(of: call, label: call.arguments.map { Syntax($0) }, action: call.trailingClosure.map { Syntax($0) })))
         }
         guard let action else { return }
         if let passed = action.as(DeclReferenceExprSyntax.self) { record(.passed, [passed.baseName.text], at: passed) }
-        let title = title(of: call, in: label)
+        let look = look(of: call, label: label, action: action), title = look.isMisnamed ? nil : title(of: call, in: label)
         // `Text("a").onTapGesture`: the chain is not only names.
         let trigger = call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? name
-        facts.declarations[owner].taps.append(Tap(title: title, lines: lines(of: action),
-                                                  hint: title == nil ? Self.hint(trigger, icon: label, action: action) : nil))
+        facts.declarations[owner].controls.append(Control(tap: Tap(title: title, lines: lines(of: action),
+                                                                   hint: title == nil ? Self.hint(trigger, icon: label, action: action) : nil),
+                                                          look: look))
     }
 
     /// `UIBarButtonItem(…, action: #selector(save))`, `saveButton.addTarget(self, action: #selector(save), for: .touchUpInside)`
@@ -472,8 +492,10 @@ final class FactCollector: SyntaxVisitor {
         if title == nil, let item = call.arguments.first(where: { $0.label?.text == "barButtonSystemItem" })?.expression.as(MemberAccessExprSyntax.self) {
             title = Words.thing(item.declName.baseName.text)
         }
-        facts.declarations[owner].taps.append(Tap(title: title, lines: lines(of: macro),
-                                                  hint: title == nil ? .init(trigger: "selector", icon: Self.hint("", icon: label, action: Syntax(macro)).icon, action: function + "()") : nil))
+        var look = look(of: call, label: label, action: nil)
+        look.runs = function
+        facts.declarations[owner].controls.append(Control(tap: Tap(title: title, lines: lines(of: macro),
+                                                                   hint: title == nil ? .init(trigger: "selector", icon: Self.hint("", icon: label, action: Syntax(macro)).icon, action: function + "()") : nil), look: look))
         return true
     }
 
@@ -505,7 +527,7 @@ final class FactCollector: SyntaxVisitor {
             if !facts.declarations[place].buttonClosures.contains(where: { $0.label == label }) {
                 facts.declarations[place].buttonClosures.append((label, title))
             }
-            facts.declarations[owner].taps.removeAll { $0.lines == lines }
+            facts.declarations[owner].controls.removeAll { $0.tap.lines == lines }
         }
     }
 
@@ -527,6 +549,111 @@ final class FactCollector: SyntaxVisitor {
             view = modifier
         }
         return nil
+    }
+
+    // MARK: What a control looks like
+
+    private static func arguments(_ call: FunctionCallExprSyntax) -> [(label: String, value: Value)] {
+        call.arguments.compactMap { argument in Value(argument.expression).map { (argument.label?.text ?? "_", $0) } }
+    }
+
+    private static func locals(_ statements: CodeBlockItemListSyntax) -> [String: Value] {
+        var found: [String: Value] = [:]
+        for statement in statements {
+            for binding in statement.item.as(VariableDeclSyntax.self)?.bindings ?? [] { found[binding.pattern.trimmedDescription] = binding.initializer.flatMap { Value($0.value) } }
+        }
+        return found
+    }
+
+    /// `let keys: [Key] = [.play, .stop]`, `var title: String { switch self { ... } }`.
+    private func recordFormula(_ node: PatternBindingSyntax, _ name: String) {
+        guard node.pattern.is(IdentifierPatternSyntax.self) else { return }
+        var value = node.initializer.flatMap { Value($0.value) }, locals: [String: Value] = [:]
+        if let body = node.accessorBlock?.accessors, node.typeAnnotation?.type.is(SomeOrAnyTypeSyntax.self) != true {
+            switch body {
+            case .getter(let statements): (value, locals) = (Value(statements), Self.locals(statements))
+            case .accessors(let list):
+                if let statements = list.first(where: { $0.accessorSpecifier.tokenKind == .keyword(.get) })?.body?.statements { (value, locals) = (Value(statements), Self.locals(statements)) }
+            }
+        }
+        guard let value else { return }
+        if let owner = stack.last, isLocal { facts.declarations[owner].locals[name] = value } else { facts.formulas.append(Formula(type: scope.last, name: name, locals: locals, value: value)) }
+    }
+
+    private func look(of call: FunctionCallExprSyntax, label: [Syntax], action: Syntax?) -> Look {
+        let finder = LookFinder(), words = TitleFinder(texts.strings)
+        if let first = call.arguments.first, first.label == nil, label.contains(where: { $0.id == first.id }) { finder.found(title: Value(first.expression)) }
+        for part in label { finder.walk(part); words.walk(part) }
+        var look = Look(title: finder.title, spoken: spokenValue(call), icon: finder.icon, place: place(of: call))
+        if look.title == nil { look.title = look.spoken == nil ? finder.rareTitle : nil }
+        look.isBare = finder.title == nil && finder.rareTitle == nil && words.title == nil && look.icon != nil
+        look.isRarelyNamed = finder.title == nil && finder.rareTitle != nil
+        look.isMisnamed = finder.title != nil && look.spoken == nil && words.title != nil && !words.isSure
+        if let action {
+            let first = FirstCall(viewMode: .sourceAccurate)
+            first.walk(action)
+            look.runs = first.call.flatMap { Self.chain($0.calledExpression)?.last } ?? action.as(ExprSyntax.self).flatMap { Self.chain($0)?.last }
+            look.passes = first.call.map { Self.arguments($0).map(\.value) } ?? []
+        }
+        return look
+    }
+
+    private func spokenValue(_ call: FunctionCallExprSyntax) -> Value? {
+        var view = call
+        while let member = view.parent?.as(MemberAccessExprSyntax.self), let modifier = member.parent?.as(FunctionCallExprSyntax.self) {
+            if member.declName.baseName.text == "accessibilityLabel" { return modifier.arguments.first.flatMap { Value($0.expression) } }
+            view = modifier
+        }
+        return nil
+    }
+
+    private static let barNames = ["toolbar": "Toolbar", "contextMenu": "Context menu", "swipeActions": "Swipe actions", "confirmationDialog": "Question", "alert": "Alert", "commands": "Menu bar"]
+    private static let kindNames = ["UIBarButtonItem": "Bar buttons", "NSMenuItem": "Menu", "UIAction": "Menu", "UIAlertAction": "Alert", "UIContextualAction": "Swipe actions", "NSToolbarItem": "Toolbar"]
+
+    /// Goes up from a control to the function or property it is in.
+    private func place(of call: FunctionCallExprSyntax) -> Place {
+        let kind = Self.chain(call.calledExpression)?.last.flatMap { Self.kindNames[$0] }
+        var place = Place(), current = Syntax(call)
+        while let up = current.parent {
+            defer { current = up }
+            if let function = up.as(FunctionDeclSyntax.self) {
+                let isBuilder = function.signature.returnClause?.type.is(SomeOrAnyTypeSyntax.self) == true || function.name.text.contains(/^(make|set[uU]p|configure|create|build)[A-Z]/)
+                place.builder = isBuilder ? function.name.text : nil
+                break
+            }
+            if let variable = up.as(PatternBindingSyntax.self), variable.accessorBlock != nil {
+                place.builder = variable.pattern.trimmedDescription == "body" ? nil : variable.pattern.trimmedDescription
+                break
+            }
+            if up.is(MemberBlockSyntax.self) { break }
+            if let loop = up.as(ForStmtSyntax.self), let values = Value(loop.sequence), current.id == Syntax(loop.body).id {
+                place.loops.insert((loop.pattern.trimmedDescription, values), at: 0)
+            }
+            guard let around = up.as(FunctionCallExprSyntax.self), current.id != Syntax(around.calledExpression).id else { continue }
+            let name = around.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? Self.chain(around.calledExpression)?.last ?? ""
+            if let closure = around.trailingClosure, current.id == Syntax(closure).id, ["ForEach", "forEach", "map"].contains(name) {
+                let source = name == "ForEach" ? around.arguments.first.flatMap { Value($0.expression) } : around.calledExpression.as(MemberAccessExprSyntax.self)?.base.flatMap { Value($0) }
+                let parameters = closure.signature?.parameterClause
+                let variable: String? = switch parameters {
+                case .simpleInput(let list): list.count == 1 ? list.first!.name.text : nil
+                case .parameterClause(let clause): clause.parameters.count == 1 ? clause.parameters.first!.firstName.text : nil
+                case nil: "$0"
+                }
+                if let source, let variable { place.loops.insert((variable, source), at: 0) }
+                continue
+            }
+            // Only what holds other things has a title for them.
+            guard place.title == nil, current.is(ClosureExprSyntax.self) || current.is(MultipleTrailingClosureElementListSyntax.self) || current.is(LabeledExprListSyntax.self) && name == "UIMenu",
+                  name != "Button" else { continue }
+            let titles = TitleFinder(texts.strings)
+            if let first = around.arguments.first, [nil, "title"].contains(first.label?.text) { titles.walk(first) }
+            for part in around.additionalTrailingClosures where ["header", "label"].contains(part.label.text) && Syntax(part).id != current.id { titles.walk(part.closure) }
+            if let header = around.arguments.first(where: { ["header", "label"].contains($0.label?.text) }) { titles.walk(header.expression) }
+            // `Button { } label: { }` and lists of data are not parts of a screen.
+            if !["NavigationLink", "Tab", "WindowGroup", "Window", "Task", "withAnimation", "sheet"].contains(name) { place.title = [titles.title, spokenLabel(around), Self.barNames[name]].compactMap { $0 }.first { !$0.hasPrefix("…") } }
+        }
+        if place.title == nil, place.builder == nil { kind.map { place.title = $0 } }
+        return place
     }
 
     private func recordNavigation(_ call: FunctionCallExprSyntax, via: String) {
@@ -637,7 +764,13 @@ private final class LocalCallables: SyntaxVisitor {
 /// The first text in a button's label. Symbol names (`systemImage: "gear"`) are not text.
 private final class TitleFinder: SyntaxVisitor {
     var title: String?
+    /// Not only in some cases.
+    private(set) var isSure = false
     private let strings: [String: String]
+    private var depth = 0
+
+    override func visit(_ node: IfExprSyntax) -> SyntaxVisitorContinueKind { depth += 1; return .visitChildren }
+    override func visitPost(_ node: IfExprSyntax) { depth -= 1 }
 
     init(_ strings: [String: String]) {
         self.strings = strings
@@ -651,7 +784,10 @@ private final class TitleFinder: SyntaxVisitor {
     }
 
     override func visit(_ node: LabeledExprSyntax) -> SyntaxVisitorContinueKind {
-        if title == nil, ["title", "label", "text", "localized", nil].contains(node.label?.text) { title = text(node.expression) }
+        if title == nil, ["title", "label", "text", "localized", nil].contains(node.label?.text) {
+            title = text(node.expression)
+            isSure = depth == 0
+        }
         return title == nil ? .visitChildren : .skipChildren
     }
 
@@ -711,6 +847,18 @@ private final class ActionFinder: SyntaxVisitor {
     }
 
     private static func line(_ node: some SyntaxProtocol) -> String { node.trimmedDescription.replacing(/\s+/, with: " ") }
+}
+
+/// The first call in an action, with what it passes on.
+private final class FirstCall: SyntaxVisitor {
+    var call: FunctionCallExprSyntax?
+
+    override func visit(_ node: GuardStmtSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+
+    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if call == nil, !["withAnimation", "Task"].contains(node.calledExpression.trimmedDescription) { call = node }
+        return call == nil ? .visitChildren : .skipChildren
+    }
 }
 
 /// Every `Name(...)` call that can be a type, at any depth: the linker keeps the ones that are screens.

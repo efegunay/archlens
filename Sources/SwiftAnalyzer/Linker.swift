@@ -85,7 +85,7 @@ struct Linker {
 
     /// Buttons made by the project's own views and helpers, such as `MenuItem("Quit") { quit() }`.
     /// shortcut: by name, so a helper with the same name in the module counts too; use the resolved call if that shows.
-    private func passedTaps() -> (Declaration, String) -> [Tap] {
+    private func passedTaps() -> (Declaration, String) -> [Control] {
         var buttons: [String: [(label: String, title: String?)]] = [:]
         for entry in files {
             for declaration in entry.facts.declarations where !declaration.buttonClosures.isEmpty {
@@ -95,22 +95,22 @@ struct Linker {
             }
         }
         return { declaration, module in
-            let passed = declaration.handlers.flatMap { handler -> [Tap] in
+            let passed = declaration.handlers.flatMap { handler -> [Control] in
                 let own = buttons[handler.callee] ?? buttons["\(module)/\(handler.callee)"] ?? []
                 // The trailing closure is the one that is not written with its label.
                 let unnamed = own.first { handler.arguments[$0.label] == nil }?.label
                 return own.compactMap { button in
                     guard let lines = handler.arguments[button.label] ?? (button.label == unnamed ? handler.trailing : nil) else { return nil }
                     let title = own.count > 1 ? button.title ?? handler.title : handler.title ?? button.title
-                    return Tap(title: title, lines: lines, hint: title == nil ? handler.hints[lines] : nil)
+                    return Control(tap: Tap(title: title, lines: lines, hint: title == nil ? handler.hints[lines] : nil), look: handler.look)
                 }
             }
-            return (declaration.taps + passed).sorted { ($0.lines.start, $0.lines.end) < ($1.lines.start, $1.lines.end) }
+            return (declaration.controls + passed).sorted { ($0.tap.lines.start, $0.tap.lines.end) < ($1.tap.lines.start, $1.tap.lines.end) }
         }
     }
 
     private mutating func addDeclarations() {
-        let taps = passedTaps()
+        let controls = passedTaps(), seen = LookResolver(files)
         for (file, entry) in files.enumerated() {
             let facts = entry.facts
             let fileID = "file:\(facts.path)"
@@ -119,8 +119,8 @@ struct Linker {
                               parent: "module:\(entry.module)"))
             nodes[nodes.count - 1].imports = facts.imports.isEmpty ? nil : facts.imports.sorted()
             ids.append([])
-            for declaration in facts.declarations {
-                let taps = taps(declaration, entry.module)
+            for (index, declaration) in facts.declarations.enumerated() {
+                let taps = controls(declaration, entry.module).flatMap { seen.taps($0, declaration: index, file: file) }
                 let qualified = (declaration.scope + [declaration.name]).joined(separator: ".")
                 let prefix = switch declaration.kind {
                 case .type: "type"

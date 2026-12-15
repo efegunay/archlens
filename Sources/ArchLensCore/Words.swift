@@ -3,7 +3,7 @@ import Foundation
 /// Plain English made from names in code. The same name always gives the same words, and nothing is added that the name does not say.
 package enum Words {
     /// `OBSClientState` as `OBS`, `client`, `state`.
-    static func split(_ name: String) -> [String] {
+    package static func split(_ name: String) -> [String] {
         let bare = name.prefix { $0 != "(" }.split(separator: ".").last.map(String.init) ?? name
         let words = bare.replacing(/([a-z0-9])([A-Z])/) { "\($0.1) \($0.2)" }.replacing(/([A-Z])([A-Z][a-z])/) { "\($0.1) \($0.2)" }
             .split { " _-+`$".contains($0) }.map(String.init)
@@ -25,7 +25,7 @@ package enum Words {
     private static let swaps = ["config": "settings", "configuration": "settings", "prefs": "settings", "preferences": "settings", "info": "details",
                                 "auth": "sign-in", "img": "picture", "btn": "button", "nav": "navigation", "msg": "message"]
 
-    static func capitalized(_ text: String) -> String {
+    package static func capitalized(_ text: String) -> String {
         // "iPad" keeps its small i.
         guard let first = text.split(separator: " ").first, first.dropFirst().allSatisfy({ !$0.isUppercase }) || first.first!.isUppercase else { return text }
         return text.prefix(1).uppercased() + text.dropFirst()
