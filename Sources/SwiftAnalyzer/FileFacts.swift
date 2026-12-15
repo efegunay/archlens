@@ -1,0 +1,54 @@
+import ArchLensCore
+
+/// What one file says, before names are resolved against the rest of the project.
+struct FileFacts {
+    var path: String
+    var lineCount = 0
+    var hasErrors = false
+    var imports: Set<String> = []
+    var declarations: [Declaration] = []
+    var uses: [Use] = []
+}
+
+struct Declaration {
+    enum Kind { case type, `extension`, function }
+
+    var kind: Kind
+    /// struct, class, func, init...
+    var keyword: String
+    /// `Row`, `Outer.Row` for `extension Outer.Row`, `pair(uri:)` for functions.
+    var name: String
+    /// Names of the types around it, outermost first.
+    var scope: [String]
+    /// Index in `FileFacts.declarations`; nil at file level.
+    var parent: Int?
+    var lines: LineRange
+    var isPrivate: Bool
+    var inherited: [[String]] = []
+    var inheritedTexts: [String] = []
+    var state: [StateProperty] = []
+    /// Functions only.
+    var labels: [String] = []
+
+    /// The scope its members see.
+    var innerScope: [String] { kind == .function ? scope : scope + name.components(separatedBy: ".") }
+    var baseName: String { String(name.prefix { $0 != "(" }) }
+}
+
+/// A name used somewhere, still unresolved.
+struct Use {
+    enum Kind {
+        case reference
+        case call(labels: [String])
+        case navigates(via: String)
+        case ownsState(detail: String)
+    }
+
+    var kind: Kind
+    /// `Foo.Bar.make` split at the dots.
+    var chain: [String]
+    /// Index of the innermost declaration around it; nil at file level.
+    var from: Int?
+    var scope: [String]
+    var line: Int
+}
