@@ -231,7 +231,7 @@ private struct Guide {
                 let node = nodes[edge.to]!, next = module(node.id)
                 let moved = next?.id != last
                 let guess = edge.source != .index
-                items.append(item(node, (moved ? "Now in \(next?.name ?? "")." : "") + (guess ? " Matched by name." : ""),
+                items.append(item(node, (moved ? "Now in \(next?.name ?? "")." : "") + (guess ? " Best guess by name." : ""),
                                   (moved ? "Artık \(next?.name ?? "") modülünde." : "") + (guess ? " İsimle eşleşti." : "")))
                 last = next?.id
             }

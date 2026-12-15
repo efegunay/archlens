@@ -243,3 +243,21 @@ private let app = """
     let help = try flow(2).start
     #expect(help.mark == nil && help.steps.map(\.mark) == [nil])
 }
+
+@Test func recentCommitsFollowTheMainLine() throws {
+    let repository = try Repository(), git = Git(root: repository.root)
+    for (name, title) in [("A", "one"), ("B", "two")] {
+        try repository.write("App/\(name).swift", "func \(name.lowercased())() {}")
+        try repository.commit(title)
+    }
+    try repository.git("checkout", "-q", "-b", "side", "HEAD~1")
+    try repository.write("App/C.swift", "func c() {}")
+    try repository.commit("aside")
+    try repository.git("checkout", "-q", "-")
+    try repository.git("merge", "-q", "--no-ff", "-m", "merge", "side")
+    let recent = try git.recent(15)
+    #expect(recent.map(\.subject) == ["merge", "two", "one"])
+    // The second one is what the last commit is compared with.
+    #expect(try git.beforeLastCommit().hasPrefix(recent[1].id))
+    #expect(try git.recent(1).count == 1)
+}

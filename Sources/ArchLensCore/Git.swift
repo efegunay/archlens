@@ -31,9 +31,15 @@ public struct Git: Sendable {
     }
 
     public func commits(since base: String) throws -> [Commit] {
-        let range = base == Self.emptyTree ? "HEAD" : "\(base)..HEAD"
+        try log(base == Self.emptyTree ? "HEAD" : "\(base)..HEAD", "--", ".")
+    }
+
+    /// The last commits, newest first. Of a merge only the side it was merged into.
+    public func recent(_ count: Int) throws -> [Commit] { try log("--first-parent", "-n", "\(count)", "HEAD") }
+
+    private func log(_ arguments: String...) throws -> [Commit] {
         let format = "%h%x1f%an%x1f%s%x1f%(trailers:key=Co-Authored-By,valueonly,separator=%x1e)"
-        return try text("log", "--format=" + format, range, "--", ".").split(separator: "\n").map { line in
+        return try text(["log", "--format=" + format] + arguments).split(separator: "\n").map { line in
             let parts = line.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
             return Commit(id: parts[0], author: parts[1], subject: parts[2],
                           coAuthors: parts[3].split(separator: "\u{1e}").map {
@@ -63,7 +69,9 @@ public struct Git: Sendable {
         return "new file \(path)\n" + new.split(separator: "\n", omittingEmptySubsequences: false).map { "+\($0)\n" }.joined()
     }
 
-    private func text(_ arguments: String...) throws -> String {
+    private func text(_ arguments: String...) throws -> String { try text(arguments) }
+
+    private func text(_ arguments: [String]) throws -> String {
         let process = Process(), output = Pipe(), errors = Pipe()
         process.executableURL = URL(filePath: "/usr/bin/git")
         process.arguments = ["-C", root.path] + arguments

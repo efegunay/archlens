@@ -8,12 +8,14 @@ swift run -c release archlens serve ~/MyApp
 
 opens the project's map in the browser:
 
-- **Files**: every file as a box, as large as its code, grouped by target. Pick a file, type or function to color what uses it (blue) and what it uses (orange), and to list its callers and calls.
-- **Screens**: which SwiftUI screen opens which, and how.
-- **Flows**: pick a button, tap or any function and follow what runs after it, step by step, to the network, files, settings, the Keychain, processes, other apps and state changes. Steps that only pass a call on are folded, and so are calls where no effect was found.
-- **Changes**: what the last commit and your uncommitted work changed (dark purple), and the code and screens that can feel it (lighter). `--since <commit>` goes further back, `--working-tree` leaves the last commit out.
-- **Tour**: a first look in five steps: where the app starts, the modules, the main screens, the most used types, and one tap followed through the code. In Turkish or English.
-- A filled dot is a connection confirmed by the compiler, an empty one is matched by name. Files edited since their last build have a yellow border.
+- **Home**: the project in one picture: its apps, programs and shared modules, which uses which, what changed and one tap followed through the code.
+- **Map**: every file as a block, as large as its code, grouped by target. Pick a module's name to zoom in. Pick a file to see which files use it and which it uses, and the types and functions in it. "Highlight changes" colors what changed.
+- **Screens**: which SwiftUI screen opens which, and how, with the buttons of each.
+- **Flows**: pick a button, tap or any function (find it with ⌘K) and follow what runs after it, as a diagram or step by step, to the network, files, settings, the Keychain, processes, other apps and state changes. Steps that only pass a call on are folded, and so are calls where no effect was found. A function also lists who uses it.
+- **Changes**: which screens to check first after the last commit and your uncommitted work, and why; then every file that changed or uses a change. The menu on top compares with an older commit. `--since <commit>` and `--working-tree` choose what the page starts with.
+- **Tour**: a first look in up to five stops: where the app starts, the modules, the main screens, the most used types, and one tap followed through the code.
+
+A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in Xcode when you pick them.
 
 Reload the page to scan again. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
 
@@ -25,10 +27,10 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 
 ## Claude's explanation
 
-**Explain with Claude** in the Changes view, or `archlens diff --summarize`, lets Claude write what changed, why it may matter, what to check by hand and what is risky. It runs the `claude` command of your Mac with your login, so [Claude Code](https://claude.com/claude-code) must be installed and signed in.
+**Explain with Claude** on the Changes page, or `archlens diff --summarize`, lets Claude write what changed, why it may matter, what to check by hand and what is risky. It runs the `claude` command of your Mac with your login, so [Claude Code](https://claude.com/claude-code) must be installed and signed in.
 
 - Nothing is sent until you press the button or pass the flag. Each time uses your Claude plan.
-- Sent to Anthropic: the changed lines of changed Swift files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. The page shows the exact text first. Check it for passwords or keys in the changed code.
+- Sent to Anthropic: the changed lines of changed Swift files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. "See exactly what is sent" on the page shows the exact text first. Check it for passwords or keys in the changed code.
 - `claude` runs without tools, plugins, project files or a saved session.
 - At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
 
@@ -90,6 +92,8 @@ With several indexes, each file uses every build newer than its last edit. A fil
 ```bash
 swift test
 ```
+
+`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text and overlaps. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or Xcode.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 

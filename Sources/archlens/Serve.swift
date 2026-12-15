@@ -22,17 +22,22 @@ struct Serve: AsyncParsableCommand {
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
         let shown = Shown()
-        let server = MapServer(port: port, map: {
+        let server = MapServer(port: port, map: { since in
+            let git = Git(root: project.root)
+            var changes = changes
+            if let since { (changes.since, changes.workingTree) = (since, false) }
             let graph = try await project.scan()
             // Without a repository the rest of the map still works; the page says why changes are missing.
-            let found = Result {
+            let found = Result { [changes] in
                 let impact = try changes.impact(on: graph, project: project)
-                return (impact, try SummaryRequest(impact, graph: graph, git: Git(root: project.root)))
+                return (impact, try SummaryRequest(impact, graph: graph, git: git))
             }
             let (impact, request) = (try? found.get()) ?? (nil, nil)
             await shown.set(graph, changes: impact?.changeSet)
             return try MapData(graph: graph, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
-                               request: request, requestID: await shown.set(request)).json()
+                               request: request, requestID: await shown.set(request),
+                               recent: (try? git.recent(15)) ?? [],
+                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
@@ -42,7 +47,9 @@ struct Serve: AsyncParsableCommand {
             guard let graph = await shown.graph, let flow = Flow(from: id, tap: tap, in: graph, changes: await shown.changes) else {
                 throw Problem("This is not in the project any more. Reload the page.")
             }
-            return try JSONEncoder().encode(FlowData(flow: flow))
+            return try JSONEncoder().encode(flow)
+        }, open: { path, line in
+            try await openInXcode(sourceFile(path, in: await shown.graph, root: project.root), line: line)
         })
         try await server.start()
 
@@ -69,19 +76,29 @@ private actor Shown {
     func request(_ id: String) -> SummaryRequest? { current?.id == id ? current?.request : nil }
 }
 
-private struct FlowData: Encodable {
-    struct Reached: Encodable {
-        var effect: Effect
-        var id: String
-        var name: String
-        var path: String
+/// Where `path` is on this Mac. Only a file of the map: the page cannot open anything else.
+func sourceFile(_ path: String, in graph: Graph?, root: URL) throws -> URL {
+    guard graph?.nodes.contains(where: { $0.kind == .file && $0.path == path }) == true else {
+        throw Problem("\(path) is not in the project any more. Reload the page.")
     }
-    var flow: Flow
-    var effects: [Reached]
+    return root.appending(path: path)
+}
 
-    init(flow: Flow) {
-        self.flow = flow
-        effects = flow.effects.map { Reached(effect: $0.effect, id: $0.step.id, name: $0.step.name, path: $0.step.path) }
+private func openInXcode(_ file: URL, line: Int?) async throws {
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/xed")
+    process.arguments = (line.map { ["--line", "\($0)"] } ?? []) + [file.path]
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+        process.terminationHandler = { _ in done.resume() }
+        do { try process.run() } catch {
+            process.terminationHandler = nil
+            done.resume(throwing: error)
+        }
+    }
+    guard process.terminationStatus == 0 else {
+        throw Problem("Xcode could not open \(file.lastPathComponent). Check that Xcode is installed and has been opened once.")
     }
 }
 
@@ -93,6 +110,10 @@ private struct MapData: Encodable {
     var impactError: String?
     var request: SummaryRequest?
     var requestID: String?
+    /// To choose what to compare with.
+    var recent: [Commit]
+    var uncommitted: Bool
+    /// In the order to show them.
     var effectKinds = Effect.Kind.allCases
     var effectWords = Dictionary(uniqueKeysWithValues: Effect.Kind.allCases.map { ($0.rawValue, $0.words) })
 
@@ -113,12 +134,14 @@ private extension Result {
 /// Serves the page and its data to this Mac only.
 struct MapServer: Sendable {
     let port: UInt16
-    /// Called for every load of the page.
-    let map: @Sendable () async throws -> Data
+    /// Called for every load of the page, with the commit to compare with when the person chose one.
+    let map: @Sendable (String?) async throws -> Data
     /// Called when the person asks Claude for a summary, with the request's id and the language.
     let summary: @Sendable (String, String) async throws -> String
     /// What runs after a function, or after one of a declaration's taps.
     let flow: @Sendable (String, Int?) async throws -> Data
+    /// Opens a file of the project in Xcode, at a line.
+    let open: @Sendable (String, Int?) async throws -> Void
 
     func start() async throws {
         let parameters = NWParameters.tcp
@@ -161,30 +184,43 @@ struct MapServer: Sendable {
 
     func respond(to request: String) async -> Data {
         let lines = request.components(separatedBy: "\r\n")
-        let host = lines.dropFirst().first { $0.lowercased().hasPrefix("host:") }?
-            .dropFirst(5).trimmingCharacters(in: .whitespaces).lowercased()
+        func header(_ name: String) -> String? {
+            lines.dropFirst().first { $0.lowercased().hasPrefix(name + ":") }?
+                .dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        let host = header("host")
         // A web page can point its own name at 127.0.0.1 and read the answer; its name gives it away.
         guard let host, ["127.0.0.1:\(port)", "localhost:\(port)"].contains(host) else {
             return Self.response("403 Forbidden", "text/plain", Data("Unknown host".utf8))
         }
         let target = lines[0].split(separator: " ").prefix(2).joined(separator: " ")
-        switch target {
+        let query = URLComponents(string: String(target.drop { $0 != "/" }))?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        switch target.prefix(while: { $0 != "?" }) {
         case "GET /":
             return Self.response("200 OK", "text/html", Data(PackageResources.index_html))
         case "GET /map.json":
             do {
-                return Self.response("200 OK", "application/json", try await map())
+                return Self.response("200 OK", "application/json", try await map(value("since")))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }
-        case _ where target.hasPrefix("GET /flow.json?"):
-            let query = URLComponents(string: String(target.dropFirst(4)))?.queryItems ?? []
-            guard let id = query.first(where: { $0.name == "id" })?.value else {
+        case "GET /flow.json":
+            guard let id = value("id") else {
                 return Self.response("404 Not Found", "text/plain", Data("Not found".utf8))
             }
             do {
-                let tap = query.first { $0.name == "tap" }?.value.flatMap(Int.init)
-                return Self.response("200 OK", "application/json", try await flow(id, tap))
+                return Self.response("200 OK", "application/json", try await flow(id, value("tap").flatMap(Int.init)))
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case "POST /open":
+            // Any web page can send this request; the browser says which one did.
+            guard header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
+            guard let path = value("path") else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
+            do {
+                try await open(path, value("line").flatMap(Int.init))
+                return Self.response("200 OK", "text/plain", Data())
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

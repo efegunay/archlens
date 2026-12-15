@@ -8,152 +8,327 @@
 <style>
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f4f4f1, #191a1c); --surface: light-dark(#fff, #232528); --tile: light-dark(#e4e4de, #34373b);
-  --screen: light-dark(#d3ddd3, #3b4a41); --line: light-dark(#d2d2cb, #414449);
-  --text: light-dark(#1f2123, #ececea); --muted: light-dark(#63666a, #a3a6aa);
-  --in: light-dark(#2463b4, #74a9ee); --out: light-dark(#b04a10, #ee9a5f); --warn: light-dark(#8a6100, #e2b64c);
-  --on: light-dark(#fff, #16171a); --changed: light-dark(#7a3fb5, #bd93f2);
+  --bg: light-dark(#f5f5f7, #000); --card: light-dark(#fff, #1d1d1f); --well: light-dark(#f5f5f7, #2c2c2e); --fill: light-dark(#e8e8ed, #3a3a3c); --line: light-dark(#d2d2d7, #424245);
+  --glass: light-dark(#ffffffb8, #28282ab8); --text: light-dark(#1d1d1f, #f5f5f7); --second: light-dark(#6e6e73, #a1a1a6); --link: light-dark(#0066cc, #2997ff); --blue: #0071e3; --indigo: light-dark(#5856d6, #7d7aff);
+  --orange: light-dark(#ff9500, #ff9f0a); --orange-text: light-dark(#b34000, #ffb340); --tile: light-dark(#dcdce1, #48484a); --wire: light-dark(#a1a1a6, #6e6e73);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace; --ease: cubic-bezier(.25, .1, .25, 1); --shadow: light-dark(0 2px 12px #0000000a, 0 0 0 1px #ffffff0f);
 }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr / 1fr 400px; background: var(--bg); color: var(--text);
-  font: 14px/1.45 -apple-system, system-ui, sans-serif; }
-button, input { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--in); outline-offset: 1px; }
-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px;
-  background: var(--surface); border-bottom: 1px solid var(--line); }
-h1 { font-size: 16px; margin: 0; }
-nav { display: flex; gap: 4px; }
-nav button { border: 1px solid transparent; background: none; padding: 4px 10px; border-radius: 6px; }
-nav button[aria-pressed=true] { background: var(--tile); font-weight: 600; }
-#search { position: relative; flex: 1 1 220px; max-width: 420px; }
-#query { width: 100%; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
-#results { position: absolute; z-index: 2; top: calc(100% + 4px); left: 0; right: 0; max-height: 60vh; overflow: auto; padding: 4px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0003; }
-#results:empty { display: none; }
-#index { border: 0; background: none; padding: 4px 0; color: var(--muted); text-align: left; }
-#index.warn { color: var(--warn); }
-main { position: relative; overflow: auto; min-width: 0; min-height: 0; }
-aside { overflow: auto; padding: 16px; background: var(--surface); border-left: 1px solid var(--line); }
-#message { padding: 32px; color: var(--muted); }
+body { margin: 0; height: 100vh; display: grid; grid-template: 1fr / 256px minmax(0, 1fr); background: var(--bg); color: var(--text); font: 15px/22px -apple-system, "SF Pro Text", system-ui, sans-serif; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; text-align: left; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 60%, transparent); outline-offset: 2px; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font: 600 48px/52px -apple-system, "SF Pro Display", system-ui; letter-spacing: -.015em; text-wrap: balance; }
+h2 { font: 600 28px/32px -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; }
+h3 { font-size: 17px; line-height: 21px; font-weight: 600; letter-spacing: -.02em; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+code, .code { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; letter-spacing: 0; }
+small { font-size: 12px; line-height: 16px; color: var(--second); letter-spacing: 0; }
+.second { color: var(--second); }
+.num { font-variant-numeric: tabular-nums; }
 
-.module { position: absolute; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
-.module > .name { position: absolute; inset: 0 0 auto; height: 24px; padding: 0 8px; border: 0; background: none; text-align: left;
-  font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.module.sel { border-color: var(--text); }
-.tile { position: absolute; padding: 0; border: 0; border-radius: 3px; background: var(--tile); font-size: 12px; text-align: left; overflow: hidden; }
-.tile span { position: absolute; inset: 2px 5px auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.screen { background: var(--screen); }
-.stale { box-shadow: inset 0 0 0 2px var(--warn); }
+.side { display: flex; flex-direction: column; margin: 12px 0 12px 12px; padding: 20px 12px 12px; border-radius: 20px; background: var(--glass); backdrop-filter: blur(24px) saturate(1.8); box-shadow: var(--shadow); min-height: 0; overflow: auto; }
+.project { padding: 0 8px 16px; }
+.project b { display: block; font-size: 17px; font-weight: 600; }
+.find { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; margin-bottom: 16px; border-radius: 16px; background: light-dark(#0000000d, #ffffff17); color: var(--second); }
+kbd { margin-left: auto; font: 12px/16px -apple-system, system-ui; }
+nav { display: grid; gap: 2px; }
+nav button { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 10px; transition: background-color .2s var(--ease); }
+nav svg { color: var(--link); }
+nav button:hover { background: light-dark(#0000000a, #ffffff12); }
+nav button[aria-current] { background: var(--blue); color: #fff; font-weight: 500; }
+nav button[aria-current] svg { color: #fff; }
+.side footer { margin-top: auto; padding: 24px 8px 4px; display: grid; gap: 12px; }
+.build { display: grid; gap: 6px; }
+.meter { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
+
+@keyframes in { from { opacity: 0; } }
+main { overflow: auto; min-width: 0; min-height: 0; outline: 0; }
+.page { padding: 56px 40px 96px; max-width: 1184px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; animation: in .3s var(--ease); }
+.head { display: grid; gap: 12px; justify-items: start; }
+.head p { font-size: 21px; line-height: 29px; color: var(--second); max-width: 44em; text-wrap: pretty; letter-spacing: 0; }
+.block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.spread { justify-content: space-between; }
+.card { background: var(--card); border-radius: 28px; padding: 28px; box-shadow: var(--shadow); min-width: 0; }
+.stack { display: grid; gap: 12px; justify-items: start; align-content: start; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 18px; border-radius: 18px; background: var(--fill); font-size: 14px; white-space: nowrap; transition: background-color .2s var(--ease); }
+.btn:hover { background: color-mix(in srgb, var(--fill) 88%, var(--text)); }
+.btn.first { background: var(--blue); color: #fff; }
+.btn.first:hover { background: #0077ed; }
+select.btn { border: 0; border-right: 12px solid transparent; padding-right: 4px; }
+.link { color: var(--link); }
+.link:hover { text-decoration: underline; }
+.more::after { content: " ›"; }
+.xcode { font: 12px/16px var(--mono); letter-spacing: 0; color: var(--second); display: inline-flex; gap: 4px; align-items: center; overflow-wrap: anywhere; }
+.xcode svg { width: 12px; height: 12px; }
+.xcode:hover { color: var(--link); }
+.seg { display: inline-flex; padding: 2px; border-radius: 18px; background: var(--fill); }
+.seg button { height: 32px; padding: 0 16px; border-radius: 16px; font-size: 14px; }
+.seg [aria-pressed=true] { background: light-dark(#fff, #636366); box-shadow: 0 1px 4px #0002; font-weight: 500; }
+.sq { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--c); color: #fff; flex: none; }
+.sq svg { width: 14px; height: 14px; stroke-width: 2; }
+.sq.big { width: 40px; height: 40px; border-radius: 11px; }
+.sq.big svg { width: 22px; height: 22px; }
+.icons { display: flex; flex-wrap: wrap; gap: 4px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--second); font-size: 13px; line-height: 18px; }
+.key > span { display: inline-flex; gap: 8px; align-items: center; }
+.key > span > i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
+.check { display: flex; gap: 8px; align-items: center; }
+.check input { accent-color: var(--blue); margin: 0; width: 16px; height: 16px; }
+.bigfind { height: 52px; width: 100%; max-width: 640px; margin: 8px 0 0; padding: 0 20px; border-radius: 26px; font-size: 17px; background: var(--card); box-shadow: var(--shadow); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+/* Diagrams */
+.scroll { overflow-x: auto; padding: 4px; margin: -4px; }
+.board { position: relative; margin: 0 auto; }
+.wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.wires path { fill: none; stroke: var(--wire); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.wires .name { stroke-dasharray: 2 5; }
+.wires text { font-size: 13px; fill: var(--second); text-anchor: middle; paint-order: stroke; stroke: var(--card); stroke-width: 8px; }
+.node { position: absolute; padding: 10px 14px; border-radius: 14px; background: var(--well); overflow: hidden; transition: background-color .2s var(--ease); }
+button.node:hover { background: var(--fill); }
+.node b, .node small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.node.blue { background: var(--blue); color: #fff; }
+button.node.blue:hover { background: #0077ed; }
+.node.blue small { color: #ffffffd9; }
+.node .icons { margin-top: 8px; }
+.node.rowed { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 14px; }
+.node.rowed b { font-weight: 500; }
+.node.quiet { background: none; color: var(--link); }
+.module { padding: 20px; border-radius: 20px; display: grid; gap: 12px; align-content: start; }
+.module .title { display: flex; gap: 12px; align-items: center; }
+.module b { font-size: 21px; line-height: 25px; }
+.module p { font-size: 14px; line-height: 20px; color: var(--second); }
+.module .icons { margin: 0; }
+.impact { display: flex; align-items: stretch; }
+.impact > div { flex: 1 1 0; min-width: 0; padding: 20px; border-radius: 20px; background: var(--well); display: grid; gap: 4px; align-content: start; }
+.impact > svg { align-self: center; margin: 0 6px; width: 24px; height: 24px; color: var(--wire); }
+.impact strong { font: 600 40px/44px -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; }
+.impact .now strong { color: var(--orange-text); }
+.impact ul { margin-top: 12px; display: grid; gap: 4px; }
+.impact li { font-size: 13px; line-height: 18px; color: var(--second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars { display: grid; gap: 4px; }
+.bars li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 88px; gap: 16px; align-items: center; min-height: 32px; }
+.bars i { display: block; height: 12px; border-radius: 6px; background: var(--blue); }
+
+.plan { position: relative; width: 100%; }
+.mod { position: absolute; border-radius: 16px; background: var(--well); }
+.mod > .name { position: absolute; inset: 0 0 auto; height: 32px; padding: 4px 12px 0; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.mod > .name small { margin-left: 8px; font-weight: 400; }
+.tile { position: absolute; border-radius: 5px; background: var(--tile); overflow: hidden; font-size: 12px; line-height: 16px; letter-spacing: 0; }
+.tile span { position: absolute; left: 6px; right: 4px; top: 4px; }
+.tile:hover { box-shadow: inset 0 0 0 2px var(--text); }
+.tile:focus-visible { outline-offset: -3px; }
+.tile.red { background: var(--orange); color: #1d1d1f; }
+.tile.near { background: color-mix(in srgb, var(--orange) 34%, var(--tile)); }
 .picked .tile { opacity: .45; }
 .picked .tile:is(.sel, .in, .out) { opacity: 1; }
-.tile.in { background: var(--in); color: var(--on); }
-.tile.out { background: var(--out); color: var(--on); }
-.tile.in.out { background: linear-gradient(90deg, var(--in) 50%, var(--out) 50%); }
-.impact .tile { opacity: .4; }
-.impact .tile:is(.changed, .near, .far, .sel) { opacity: 1; }
-.stop { display: grid; grid-template-columns: 18px 1fr; gap: 6px; width: 100%; padding: 6px; border: 0; border-radius: 5px; background: none; text-align: left; overflow-wrap: anywhere; }
-.stop:hover, .stop:focus-visible { background: var(--tile); }
-.stop > b { color: var(--muted); font-weight: 400; }
-.stop small { display: block; color: var(--muted); }
-.taps { columns: 260px; column-gap: 20px; padding: 16px; }
-.taps section { break-inside: avoid; margin-bottom: 18px; }
-.taps h3 { margin: 0 0 4px; font-size: 14px; }
-.flow { padding: 16px 20px 40px; max-width: 900px; }
-.flow ul { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
-.flow > ul { padding: 0; border: 0; }
-.flow li { padding: 5px 0; overflow-wrap: anywhere; }
-.flow li > .name { border: 0; background: none; padding: 0; font-weight: 600; text-align: left; }
-.flow li > .name:hover { text-decoration: underline; }
-.flow small { display: block; color: var(--muted); }
-.flow summary { color: var(--muted); padding: 2px 0; }
-.effect { display: grid; grid-template-columns: 12px 1fr; gap: 6px; padding: 2px 0; }
-.effect .mark { margin-top: 5px; }
-.effect > span { min-width: 0; overflow-wrap: anywhere; }
-.effect small { display: block; color: var(--muted); }
-.effect.state { --c: var(--in); } .effect { --c: var(--out); }
-.steps { display: flex; gap: 8px; margin: 16px 0; }
-.steps button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; }
-.steps button.next { border-color: var(--text); }
-.tile.changed { background: var(--changed); color: var(--on); }
-.tile.near { background: color-mix(in srgb, var(--changed) 45%, var(--tile)); }
-.tile.far { background: color-mix(in srgb, var(--changed) 18%, var(--tile)); }
-.impact .tile.sel { outline: 3px solid var(--text); outline-offset: -3px; }
-.map .tile.sel, .node.sel { background: var(--text); color: var(--surface); }
+.tile.sel { background: var(--text); color: var(--card); }
+.tile.in { background: var(--blue); color: #fff; }
+.tile.out { background: #5856d6; color: #fff; }
+.tile.in.out { background: linear-gradient(90deg, var(--blue) 50%, #5856d6 50%); }
 
-.node { position: absolute; width: 190px; height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--surface); text-align: left; line-height: 1.25; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.node small { display: block; color: var(--muted); }
-.node.sel small { color: inherit; }
-svg { position: absolute; inset: 0; pointer-events: none; }
-path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
-svg text { fill: var(--muted); font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; }
+.rows > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; width: 100%; min-height: 44px; padding: 8px 0; }
+.row > span:first-child { overflow-wrap: anywhere; }
+button.row:hover { color: var(--link); }
+.cols { columns: 2; column-gap: 48px; }
+.cols > li { break-inside: avoid; }
+.split { display: grid; grid-template-columns: 288px minmax(0, 1fr); height: 100vh; }
+.listing { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.listing > .key { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 12px 12px 16px 24px; border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; }
+.listing > .key i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.only { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 0 12px; font-size: 13px; }
+.listing summary { padding: 8px 12px; font-size: 13px; }
+.listing > div { padding: 24px 12px 8px 24px; }
+.listing > ul { overflow: auto; padding: 0 12px 32px; min-height: 0; }
+input[type=search] { width: 100%; height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--fill); }
+input::placeholder { color: var(--second); opacity: 1; }
+.listing h3 { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 16px 12px 4px; font-size: 12px; line-height: 16px; color: var(--second); letter-spacing: 0; }
+.tap { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 12px; border-radius: 10px; font-size: 14px; }
+.tap:hover { background: var(--fill); }
+.tap[aria-current] { background: var(--blue); color: #fff; }
+.dots { display: flex; gap: 3px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.tap[aria-current] .dots { padding: 3px 4px; border-radius: 7px; background: var(--card); }
+.flowpage { overflow: auto; }
+.flowpage .page { padding: 56px 32px 96px 20px; gap: 28px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 6px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; }
+.chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--blue); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dim { opacity: .25; }
+.hinted { font-size: 28px; line-height: 36px; overflow-wrap: anywhere; }
+.tap > small { flex: none; margin-left: auto; }
+.tap[aria-current] > small { color: #ffffffd9; }
+.tap > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--orange-text); box-shadow: inset 0 0 0 1px currentColor; }
+.mark.now { background: var(--orange); color: #1d1d1f; box-shadow: none; }
+.node.now { box-shadow: inset 0 0 0 2px var(--orange); }
+.node.uses { box-shadow: inset 0 0 0 1px var(--orange); }
+.node:not(.blue) small .did { color: var(--orange-text); font-weight: 500; }
+.marks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--second); }
+.route > li { position: relative; padding: 0 0 20px 32px; }
+.route > li::before { content: ""; position: absolute; left: 4px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--wire); z-index: 1; }
+.route > li.on::before { background: var(--blue); }
+.route > li::after { content: ""; position: absolute; left: 9px; top: 11px; bottom: -11px; width: 2px; background: var(--line); }
+.route > li:last-child::after { display: none; }
+.route > li:last-child { padding-bottom: 0; }
+.step { display: grid; gap: 4px; justify-items: start; }
+.step .name { font-weight: 600; overflow-wrap: anywhere; }
+.step .doc { color: var(--second); max-width: 64ch; }
+.fxs { display: grid; gap: 2px; width: 100%; max-width: 640px; margin: 6px 0; padding: 4px 12px; border-radius: 14px; background: var(--well); }
+.fx { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 6px 0; }
+.fx small { overflow-wrap: anywhere; }
+.sub { width: 100%; margin-top: 12px; }
+summary { cursor: pointer; color: var(--link); padding: 2px 0; width: fit-content; }
+details[open] > summary { margin-bottom: 12px; }
+.notice { color: var(--orange-text); max-width: 64ch; display: flex; gap: 8px; }
+.notice svg { margin-top: 3px; }
+.commits { display: grid; gap: 4px; }
+.commits li { display: flex; gap: 12px; align-items: baseline; color: var(--second); }
+.commits .code { flex: none; }
+.checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.checks > li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 20px; border-radius: 20px; background: var(--well); }
+.checks h3 { font-size: 21px; line-height: 25px; overflow-wrap: anywhere; }
+.nth { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 8px; border-radius: 14px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 600; }
+.why { display: grid; gap: 4px; margin: 8px 0 12px; font-size: 14px; line-height: 20px; }
+.checks .link { margin-top: auto; }
+.explain { display: grid; gap: 8px; }
+[hidden] { display: none !important; }
+.file + .file { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+.file { display: grid; gap: 4px; }
+.chg { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.chg small { color: var(--orange-text); }
+.chg button:hover { color: var(--link); }
+.place { display: grid; gap: 4px; justify-items: start; padding: 16px 0; }
+.place + .place { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.place p { max-width: 68ch; color: var(--second); }
+.stops { display: flex; gap: 8px; }
+.stops button { width: 8px; height: 8px; border-radius: 4px; background: var(--line); position: relative; transition: background-color .2s var(--ease); }
+.stops button::before { content: ""; position: absolute; inset: -12px -4px; }
+.stops [aria-current] { width: 32px; background: var(--blue); }
+dialog { width: min(640px, calc(100vw - 32px)); margin: 12vh auto 0; padding: 0; border: 0; border-radius: 24px; background: light-dark(#fffffff0, #2c2c2ef0); backdrop-filter: blur(32px) saturate(1.8); color: var(--text); box-shadow: 0 24px 64px #0004, 0 0 0 1px light-dark(#0000000f, #ffffff1f); overflow: hidden; }
+dialog::backdrop { background: #0003; }
+dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; font-size: 21px; background: none; outline: 0; }
+#hits { max-height: 52vh; overflow: auto; padding: 8px; border-top: 1px solid var(--line); }
+#hits button { display: grid; grid-template-columns: 72px minmax(0, 1fr); width: 100%; gap: 0 8px; padding: 8px 16px; border-radius: 14px; align-items: baseline; }
+#hits button:hover, #hits button:focus-visible { background: var(--blue); color: #fff; outline: 0; }
+#hits button:is(:hover, :focus-visible) small { color: #ffffffd9; }
+#hits p { padding: 16px; color: var(--second); }
+#toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); padding: 12px 20px; border-radius: 22px; background: light-dark(#1d1d1fe6, #f5f5f7eb); color: light-dark(#f5f5f7, #1d1d1f); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); z-index: 9; max-width: calc(100vw - 32px); }
+#toast.on { opacity: 1; }
+#tip { position: fixed; z-index: 10; max-width: min(420px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: light-dark(#1d1d1f, #f5f5f7); color: light-dark(#f5f5f7, #1d1d1f); font-size: 13px; line-height: 18px; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; visibility: hidden; }
+#tip.on { visibility: visible; }
+.state { min-height: 90vh; display: grid; align-content: center; justify-items: center; text-align: center; gap: 20px; padding: 32px; max-width: 680px; margin: auto; }
+.state p { font-size: 21px; line-height: 29px; color: var(--second); letter-spacing: 0; }
+.state .meter { width: 280px; }
+.state .code { padding: 12px 20px; border-radius: 14px; background: var(--card); }
 
-aside h2 { margin: 2px 0; font-size: 18px; overflow-wrap: anywhere; }
-aside h3 { margin: 20px 0 4px; font-size: 14px; }
-aside p { margin: 4px 0; color: var(--muted); overflow-wrap: anywhere; }
-aside .notice { margin: 10px 0; color: var(--warn); }
-.link { border: 0; background: none; padding: 0; color: inherit; text-align: left; text-decoration: underline;
-  text-decoration-color: var(--line); text-underline-offset: 3px; }
-.row { display: grid; grid-template-columns: 12px 1fr; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 5px;
-  background: none; text-align: left; overflow-wrap: anywhere; }
-.row:hover, .row:focus-visible { background: var(--tile); }
-.row small { display: block; color: var(--muted); }
-.mark { width: 9px; height: 9px; margin-top: 6px; border: 2px solid var(--c, var(--muted)); border-radius: 50%; }
-.mark.full { background: var(--c, var(--muted)); }
-.c-in { --c: var(--in); } .c-changed { --c: var(--changed); } .c-out { --c: var(--out); }
-.change { grid-template-columns: 62px 1fr; }
-.change > b { font-weight: 400; color: var(--changed); }
-aside .summary { margin: 10px 0 4px; color: var(--text); font-size: 15px; }
-aside .written { white-space: pre-wrap; color: var(--text); }
-.ask { margin: 10px 0; padding: 6px 12px; border: 1px solid var(--changed); border-radius: 6px; background: none; }
-.ask:disabled { opacity: .6; cursor: default; }
-details summary { cursor: pointer; }
-pre { max-height: 40vh; overflow: auto; margin: 6px 0; padding: 8px; border-radius: 6px; background: var(--bg); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.key { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
-.key .tile { position: static; width: 22px; height: 14px; flex: none; }
-.key .mark { margin: 0 6px; flex: none; }
-@media (max-width: 800px) {
-  body { height: auto; grid-template: auto 70vh auto / 1fr; }
-  aside { border-left: 0; border-top: 1px solid var(--line); }
+@media (max-width: 1120px) { .impact { flex-direction: column; } .impact > svg { transform: rotate(90deg); margin: 6px 0; } .split { grid-template-columns: 240px minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  body { height: auto; display: block; }
+  h1 { font-size: 32px; line-height: 36px; }
+  h2 { font-size: 24px; line-height: 28px; }
+  .head p, .state p { font-size: 17px; line-height: 25px; }
+  main { overflow: visible; }
+  .page, .flowpage .page { padding: 32px 16px 64px; gap: 32px; }
+  .card { padding: 20px; border-radius: 24px; }
+  .pair, .checks { grid-template-columns: minmax(0, 1fr); }
+  .cols { columns: 1; }
+  .side { display: block; margin: 8px; padding: 12px; }
+  .project { padding: 0 4px 8px; }
+  .project small, .build { display: none; }
+  .side .find { width: 100%; margin-bottom: 8px; }
+  nav { display: flex; overflow-x: auto; }
+  nav button { flex: none; }
+  .side footer { padding: 8px 0 0; display: flex; align-items: center; }
+  .module { padding: 14px; }
+  .module b { font-size: 15px; line-height: 20px; }
+  .module .title { gap: 8px; }
+  .split { display: block; height: auto; }
+  .listing > div { padding: 16px 16px 8px; }
+  .listing > ul { max-height: 36vh; }
+  .bars li { grid-template-columns: minmax(0, 1fr) 72px; }
+  .bars i { grid-row: 2; grid-column: 1 / -1; }
+  .sub .route > li { padding-left: 24px; }
 }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .side, dialog { background: var(--card); backdrop-filter: none; } }
+
+.head .notice { font-size: 15px; line-height: 22px; color: var(--orange-text); }
+.answer { display: grid; gap: 8px; padding: 20px; margin-bottom: 8px; border-radius: 20px; background: var(--well); }
+.answer p { white-space: pre-wrap; max-width: 72ch; }
+.btn:disabled { opacity: .5; cursor: default; }
+.range { max-width: min(360px, 100%); }
+pre { margin: 0; max-height: 40vh; overflow: auto; padding: 16px; border-radius: 14px; background: var(--well); font: 12px/18px var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meter.busy i { width: 40%; animation: busy 1.2s infinite alternate var(--ease); }
+@keyframes busy { to { transform: translateX(150%); } }
 </style>
 </head>
 <body>
-<header>
-  <h1 id="title">ArchLens</h1>
-  <nav aria-label="View">
-    <button data-view="map">Files</button>
-    <button data-view="screens">Screens</button>
-    <button data-view="flows">Flows</button>
-    <button data-view="changes">Changes</button>
-    <button data-view="tour">Tour</button>
-  </nav>
-  <div id="search">
-    <input id="query" type="search" placeholder="Find a file, type, function or button" aria-label="Find a file, type, function or button" autocomplete="off">
-    <div id="results"></div>
-  </div>
-  <label><input type="checkbox" id="tests"> Show tests</label>
-  <button id="index"></button>
-</header>
-<main id="main"><p id="message">Scanning the project…</p></main>
-<aside id="panel" aria-live="polite"></aside>
+<div class="side">
+  <div class="project"><b id="project">ArchLens</b><small id="root"></small></div>
+  <button class="find" id="find"></button>
+  <nav aria-label="Pages"></nav>
+  <footer>
+    <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><button class="link">What this means</button></div>
+    <button class="btn" id="theme"></button>
+  </footer>
+</div>
+<main id="main" tabindex="-1"></main>
+<dialog id="search" aria-label="Search"><input type="search" id="query" placeholder="File, type, function or button" aria-label="Search" autocomplete="off"><div id="hits"></div></dialog>
+<div id="toast" role="status"></div>
+<div id="tip" aria-hidden="true"></div>
 <script>
 "use strict"
 const $ = id => document.getElementById(id)
-// Names come from source code: they only ever become text.
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props)
-  node.append(...children.filter(child => child != null))
+/** Names come from source code: they only ever become text. `data` holds attributes. */
+const el = (tag, props = {}, ...kids) => {
+  const { data, style, ...rest } = props, node = Object.assign(document.createElement(tag), rest)
+  if (style) node.style.cssText = style
+  for (const [name, value] of Object.entries(data ?? {})) if (value != null) node.setAttribute(name, value)
+  node.append(...kids.flat().filter(kid => kid != null && kid !== false))
   return node
 }
+const NS = "http://www.w3.org/2000/svg"
 const svg = (tag, attributes, text = "") => {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag)
-  for (const key in attributes) node.setAttribute(key, attributes[key])
+  const node = document.createElementNS(NS, tag)
+  for (const name in attributes) if (attributes[name] != null) node.setAttribute(name, attributes[name])
   node.textContent = text
   return node
 }
+const ICONS = {
+  home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
+  flows: "M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 8h8", changes: "M4 20h16M5 15 15 5l4 4L9 19H5z", tour: "M5 21V4h13l-3 4.5L18 13H5",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5", arrow: "M4 12h16M14 6l6 6-6 6", out: "M7 17 17 7M9 7h8v8",
+  warn: "M12 3 2 20h20zM12 10v4M12 17h.01", app: "M3 4h18v12H3zM9 20h6M12 16v4",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500 19 19M5 19l1.500-1.500M17.500 6.500 19 5",
+  network: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", fileWrite: "M13 3H5v18h14v-8M17 3l4 4-8 8H9v-4z",
+  fileRead: "M14 3H5v18h14V8zM14 3v5h5M9 13h6M9 17h4", settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+  keychain: "M8 11a5 5 0 1 0 0 8 5 5 0 0 0 0-8zM11.500 11.500 20 3M16 7l3 3", process: "M3 4h18v16H3zM7 9l3 3-3 3M13 15h4",
+  system: "M3 5h18v14H3zM3 9h18M6 7h.01", state: "M20 11a8 8 0 0 0-14-4L3 10M3 5v5h5M4 13a8 8 0 0 0 14 4l3-3M21 19v-5h-5",
+}
+const icon = (name, title) => {
+  const node = svg("svg", { class: "i", viewBox: "0 0 24 24", role: title && "img", "aria-label": title, "aria-hidden": title ? null : "true" })
+  if (title) node.append(svg("title", {}, title))
+  node.append(svg("path", { d: ICONS[name] }))
+  return node
+}
+
 const plural = (count, word) => `${count.toLocaleString("en")} ${word}${count === 1 ? "" : "s"}`
+const parts = count => count === 1 ? "1 type or function" : `${count.toLocaleString("en")} types and functions`
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+const spelled = (count, word) => `${WORDS[count] ?? count} ${word}${count === 1 ? "" : "s"}`
+const sentence = text => text.charAt(0).toUpperCase() + text.slice(1)
+const listed = words => words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
+const base = path => path.split("/").at(-1)
 const group = (items, key) => {
   const groups = new Map()
   for (const item of items) {
@@ -162,36 +337,51 @@ const group = (items, key) => {
   }
   return groups
 }
+/** Text with `code` in it, as in documentation comments. */
+const prose = text => text.split("`").map((part, index) => index % 2 ? el("code", { textContent: part }) : part)
+const btn = (text, onclick, first) => el("button", { className: "btn" + (first ? " first" : ""), textContent: text, onclick })
+const more = (text, onclick) => el("button", { className: "link more", textContent: text, onclick })
+const note = text => el("p", { className: "second", textContent: text })
+const notice = text => el("p", { className: "notice" }, icon("warn"), el("span", { textContent: text }))
+const head = (title, text) => el("div", { className: "head" }, el("h1", { textContent: title }), text ? el("p", { textContent: text }) : null)
+const cardHead = (title, text, side) => el("div", { className: "bar spread" },
+  el("div", { style: "display:grid;gap:4px" }, el("h2", { textContent: title }), text ? note(text) : null), side)
+const card = (...kids) => el("section", { className: "card block" }, ...kids)
+/** Rows, the ones after `limit` behind a click. */
+const rows = (items, limit, row) => [
+  el("ul", { className: "rows" }, items.slice(0, limit).map(row)),
+  items.length > limit ? el("details", {}, el("summary", { textContent: `Show ${items.length - limit} more` }), el("ul", { className: "rows" }, items.slice(limit).map(row))) : null,
+]
 
-let graph, tour, nodes, children, extensions, incoming, outgoing, stale, unbuilt
-let impact, impactError, request, requestID, effectKinds, effectWords, taps, changesByFile, affected
-let view = "map", selected = null, language = "tr"
-let step = 0, tapIndex = null
-// What Claude wrote, by language; `asking` while it writes.
-let written = {}, asking = false, askError = null
-
-function load(data) {
-  ({ graph, tour, impact, impactError, request, requestID, effectKinds, effectWords } = data)
-  nodes = new Map(graph.nodes.map(n => [n.id, n]))
-  children = group(graph.nodes.filter(n => n.parent), n => n.parent)
-  const links = graph.edges.filter(e => e.kind !== "contains")
-  extensions = group(links.filter(e => e.detail === "extension"), e => e.to)
-  incoming = group(links, e => e.to)
-  outgoing = group(links, e => e.from)
-  taps = graph.nodes.flatMap(node => (node.taps ?? []).map((tap, index) => ({ ...tap, index, node })))
-  stale = new Set(graph.metadata.index?.staleFiles)
-  unbuilt = new Set(graph.metadata.index?.missingFiles)
-  changesByFile = group(impact?.changeSet.changes ?? [], change => change.path)
-  affected = new Map(impact?.affected.map(a => [a.id, a]))
+const STOPPED = "ArchLens isn’t running. Start it again in Terminal."
+let toastTimer
+function toast(text, duration = 2600) {
+  $("toast").textContent = text
+  $("toast").classList.add("on")
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => $("toast").classList.remove("on"), duration)
 }
+async function openInXcode(path, line) {
+  toast(`Opening ${base(path)}${line ? ` at line ${line}` : ""} in Xcode`)
+  const answer = await fetch(`/open?path=${encodeURIComponent(path)}${line ? `&line=${line}` : ""}`, { method: "POST" }).catch(() => null)
+  if (!answer?.ok) toast(answer ? await answer.text() : STOPPED, 8000)
+}
+const xcode = (path, line) => el("button", { className: "xcode", title: "Open in Xcode", onclick: () => openInXcode(path, line) },
+  `${base(path)}${line ? `:${line}` : ""}`, icon("out"))
 
-const ancestor = (node, kind) => {
-  while (node && node.kind !== kind) node = nodes.get(node.parent)
+// MARK: The project
+
+/** What the server sent, and what the pages need of it. */
+let D, nodes
+/** What the person chose on the pages; gone after a reload. */
+const ui = { view: "Diagram", filter: "", screen: null, zoom: null, hot: false, tests: false }
+
+const ancestor = (node, ...kinds) => {
+  while (node && !kinds.includes(node.kind)) node = nodes.get(node.parent)
   return node
 }
-const isTest = node => /Tests$/.test(ancestor(node, "module").name)
-const lines = file => file.lineRange.end
-
+const moduleOf = node => D.moduleAt.get(ancestor(node, "module")?.id)
+const fileOf = node => D.fileAt.get(node?.path)
 /** `Type.method(_:)`, without the file or module. */
 function fullName(node) {
   const names = [node.name]
@@ -199,575 +389,872 @@ function fullName(node) {
   return names.join(".")
 }
 
-/** A node with everything in it; types bring their extensions, also from other files. */
-function family(id) {
-  const wide = ["file", "module"].includes(nodes.get(id).kind)
-  const ids = new Set(), todo = [id]
-  while (todo.length) {
-    const next = todo.pop()
-    if (ids.has(next)) continue
-    ids.add(next)
-    todo.push(...(children.get(next) ?? []).map(child => child.id))
-    if (!wide) todo.push(...(extensions.get(next) ?? []).map(edge => edge.from))
+function load(data) {
+  const { graph, tour, impact } = data
+  nodes = new Map(graph.nodes.map(node => [node.id, node]))
+  const links = graph.edges.filter(edge => edge.kind !== "contains"), index = graph.metadata.index
+  const stale = new Set(index?.staleFiles), unbuilt = new Set(index?.missingFiles)
+  D = { ...data, graph, root: graph.metadata.root, name: base(graph.metadata.root), index, tour: tour.steps, words: {}, incoming: group(links, edge => edge.to) }
+  for (const kind of D.effectKinds) D.words[kind] = D.effectWords[kind].en
+  // The index says nothing about manifests.
+  D.allFiles = index ? index.indexedFiles + stale.size + unbuilt.size : graph.nodes.filter(node => node.kind === "file").length
+  D.views = graph.nodes.filter(node => node.kind === "screen").length
+
+  // A package's manifest says how to build, not what the code does.
+  D.files = graph.nodes.filter(node => node.kind === "file" && node.name !== "Package.swift").map(node =>
+    ({ name: node.name, path: node.path, parent: node.parent, lines: node.lineRange.end, stale: stale.has(node.path), unbuilt: unbuilt.has(node.path), uses: new Map(), usedBy: new Map() }))
+  D.fileAt = new Map(D.files.map(file => [file.path, file]))
+  const byModule = group(D.files, file => file.parent)
+  D.modules = graph.nodes.filter(node => byModule.has(node.id)).map(({ id, name }) =>
+    ({ id, name, files: byModule.get(id), test: name.endsWith("Tests"), uses: new Map(), effects: new Set(), views: 0, controls: 0 }))
+  D.moduleAt = new Map(D.modules.map(module => [module.id, module]))
+  for (const module of D.modules) {
+    module.lines = module.files.reduce((sum, file) => sum + file.lines, 0)
+    for (const file of module.files) file.module = module
   }
-  return ids
+  for (const node of graph.nodes) {
+    const module = node.kind === "module" ? null : moduleOf(node)
+    if (!module) continue
+    if (node.kind === "screen") module.views++
+    module.controls += node.taps?.length ?? 0
+    for (const effect of node.effects ?? []) module.effects.add(effect.kind)
+  }
+  for (const edge of links) {
+    const a = fileOf(nodes.get(edge.from)), b = fileOf(nodes.get(edge.to))
+    if (!a || !b || a === b) continue
+    const link = a.uses.get(b) ?? { count: 0, sure: false }
+    link.count++
+    link.sure ||= edge.source === "index"
+    a.uses.set(b, link)
+    b.usedBy.set(a, link)
+    if (a.module !== b.module) a.module.uses.set(b.module, (a.module.uses.get(b.module) ?? new Set()).add(a))
+  }
+  D.symbols = graph.nodes.filter(node => ["type", "screen", "function"].includes(node.kind) && node.declaration !== "extension")
+    .map(node => ({ node, name: fullName(node), file: fileOf(node) })).filter(symbol => symbol.file && !symbol.file.module.test)
+
+  // The type around a control; for an extension, the type it extends.
+  const extended = new Map(links.filter(edge => edge.detail === "extension").map(edge => [edge.from, edge.to]))
+  const ownerOf = node => { const type = ancestor(node, "type", "screen"); return nodes.get(extended.get(type?.id)) ?? type ?? node }
+  const reach = reachOf(links)
+  D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
+    ({ ...tap, index, node, owner: ownerOf(node), module: moduleOf(node), line: tap.lines.start, kinds: reach(node, tap) })))
+
+  D.changes = impact?.changeSet.changes ?? []
+  D.commits = impact?.changeSet.commits ?? []
+  D.changed = group(D.changes, change => change.path)
+  // A deleted file is in no module any more.
+  const inTests = change => D.fileAt.get(change.path)?.module.test ?? /Tests\//.test(change.path)
+  D.codeChanges = D.changes.filter(change => !inTests(change))
+  D.codeFiles = [...new Set(D.codeChanges.map(change => change.path))]
+  D.testFiles = new Set(D.changes.filter(inTests).map(change => change.path)).size
+  const hit = (impact?.affected ?? []).map(({ id, distance, isTest }) => ({ distance, isTest, path: nodes.get(id).path }))
+  D.near = new Set(hit.filter(each => each.distance === 1).map(each => each.path))
+  const code = near => [...new Set(hit.filter(each => !each.isTest && (each.distance === 1) === near && !D.changed.has(each.path)).map(each => each.path))].sort()
+  D.direct = code(true)
+  D.far = code(false).filter(path => !D.direct.includes(path))
+  D.usedByTests = new Set(hit.filter(each => each.isTest).map(each => each.path)).size
+  const added = new Set(D.changes.filter(change => change.status === "added").map(change => change.id))
+  D.screens = (impact?.screens ?? []).map(screen => ({ ...screen, node: nodes.get(screen.id), module: moduleOf(nodes.get(screen.id)), isNew: added.has(screen.id),
+    tap: screen.tap && D.taps.find(tap => tap.node.id === screen.tap.id && tap.index === screen.tap.index) }))
+  const changers = [D.commits.length && plural(D.commits.length, "commit"), D.uncommitted && "your uncommitted work"].filter(Boolean)
+  D.range = changers.length ? listed(changers) : "the compared code"
+
+  // The tour's example is the control that passes through the most modules and files.
+  const example = D.tour.find(step => step.kind === "flow")?.items[0]
+  D.example = D.taps.find(tap => tap.node.id === example?.id && tap.line === example.line) ?? D.taps.find(labeled) ?? D.taps[0]
 }
 
-/** Edges that cross the border of the selected node, and its calls to itself. */
-function connections(id) {
-  const inside = family(id), into = [], out = []
-  for (const member of inside) {
-    for (const edge of incoming.get(member) ?? []) if (!inside.has(edge.from) || edge.from === id && edge.to === id) into.push(edge)
-    for (const edge of outgoing.get(member) ?? []) if (!inside.has(edge.to)) out.push(edge)
+/** What a control can reach, as `Flow` finds it: the same calls, at most 6 deep. */
+function reachOf(links) {
+  const calls = new Map(), add = (from, edge) => calls.has(from) ? calls.get(from).push(edge) : calls.set(from, [edge])
+  for (const edge of links) {
+    if (edge.from === edge.to || !["calls", "references"].includes(edge.kind) || nodes.get(edge.to)?.kind !== "function") continue
+    edge.detail === "override" ? add(edge.to, { to: edge.from }) : add(edge.from, { to: edge.to, lines: [edge.line, ...edge.otherLines ?? []] })
   }
-  const shown = end => edge => $("tests").checked || isTest(nodes.get(id)) || !isTest(nodes.get(edge[end]))
-  return { into: into.filter(shown("from")), out: out.filter(shown("to")) }
-}
-
-// MARK: Files
-
-/** Squarified treemap: rectangles with areas in proportion to `weight`. */
-function treemap(items, x, y, w, h) {
-  const total = items.reduce((sum, item) => sum + item.weight, 0)
-  let rest = items.map(item => ({ ...item, area: item.weight / total * w * h })).sort((a, b) => b.area - a.area)
-  const placed = []
-  while (rest.length && w > 0 && h > 0) {
-    const side = Math.min(w, h)
-    const worst = row => {
-      const sum = row.reduce((s, r) => s + r.area, 0)
-      return Math.max(side * side * row[0].area / (sum * sum), sum * sum / (side * side * row.at(-1).area))
+  return (node, tap) => {
+    const inside = line => tap.lines.start <= line && line <= tap.lines.end, seen = new Set([node.id])
+    const found = new Set((node.effects ?? []).filter(effect => inside(effect.line)).map(effect => effect.kind))
+    let level = (calls.get(node.id) ?? []).filter(call => !call.lines || call.lines.some(inside))
+    for (let depth = 1; depth <= 6 && level.length; depth++) {
+      const next = []
+      for (const { to } of level) {
+        if (seen.has(to)) continue
+        seen.add(to)
+        for (const effect of nodes.get(to).effects ?? []) found.add(effect.kind)
+        next.push(...calls.get(to) ?? [])
+      }
+      level = next
     }
-    let count = 1
-    while (count < rest.length && worst(rest.slice(0, count + 1)) <= worst(rest.slice(0, count))) count++
-    const row = rest.slice(0, count), depth = row.reduce((s, r) => s + r.area, 0) / side
+    return D.effectKinds.filter(kind => found.has(kind))
+  }
+}
+
+// MARK: Names
+
+// A control without a text in the code is named by its icon and by what it does.
+const TRIGGER = { onTapGesture: "Tap", onLongPressGesture: "Long press", onEnded: "Gesture", onSubmit: "Return key", refreshable: "Pull to refresh" }
+const trigger = tap => TRIGGER[tap.hint?.trigger] ?? tap.hint?.trigger ?? "Control"
+const labeled = tap => !!(tap.title ?? tap.hint?.action)
+const tapName = tap => tap.title
+  ?? (tap.hint?.action ? `${tap.hint.icon ? `${tap.hint.icon} icon` : trigger(tap)} · ${tap.hint.action}` : `${trigger(tap)}, line ${tap.line}`)
+/** Two with the same name in one screen also get their line. */
+const isTwin = tap => labeled(tap) && D.taps.some(other => other !== tap && other.owner === tap.owner && tapName(other) === tapName(tap))
+const listName = tap => isTwin(tap) ? `${tapName(tap)}, line ${tap.line}` : tapName(tap)
+
+const MARK = { added: "New", modified: "Changed", uses: "Uses a change", deleted: "Deleted" }
+const isNew = mark => mark === "added" || mark === "modified"
+const stepsOf = step => [step, ...step.steps.flatMap(stepsOf)]
+const effectsOf = step => stepsOf(step).flatMap(each => each.effects)
+const changedIn = step => new Set(stepsOf(step).filter(each => isNew(each.mark)).map(each => each.name)).size
+const andChanged = count => count ? `, ${count} changed` : ""
+
+const flows = new Map()
+/** What runs after a control or a function. Each is asked once. */
+function flowOf(id, tap) {
+  const address = `/flow.json?id=${encodeURIComponent(id)}${tap == null ? "" : `&tap=${tap}`}`
+  if (!flows.has(address)) flows.set(address, fetch(address).catch(() => { throw new Error(STOPPED) }).then(async answer => {
+    if (!answer.ok) throw new Error(await answer.text())
+    return answer.json()
+  }).catch(error => { flows.delete(address); throw error }))
+  return flows.get(address)
+}
+
+// MARK: Map
+
+/** Squarified treemap: rectangles with areas in proportion to `lines`, inside a rectangle. */
+function tiles(items, x, y, w, h) {
+  const placed = []
+  let rest = [...items].sort((a, b) => b.lines - a.lines), total = rest.reduce((sum, item) => sum + item.lines, 0)
+  while (rest.length && w > 0 && h > 0) {
+    const side = Math.min(w, h), scale = w * h / total, row = []
+    let sum = 0, worst = Infinity
+    for (const item of rest) {
+      const depth = (sum + item.lines) * scale / side, first = (row[0] ?? item).lines * scale / depth, last = item.lines * scale / depth
+      const ratio = Math.max(depth / last, last / depth, first / depth, depth / first)
+      if (ratio > worst) break
+      worst = ratio
+      row.push(item)
+      sum += item.lines
+    }
+    const depth = sum * scale / side
     let offset = 0
     for (const item of row) {
-      const length = item.area / depth
-      placed.push(w < h ? { ...item, x: x + offset, y, w: length, h: depth } : { ...item, x, y: y + offset, w: depth, h: length })
+      const length = item.lines / sum * side
+      placed.push(w >= h ? { item, x, y: y + offset, w: depth, h: length } : { item, x: x + offset, y, w: length, h: depth })
       offset += length
     }
-    if (w < h) { y += depth; h -= depth } else { x += depth; w -= depth }
-    rest = rest.slice(count)
+    if (w >= h) { x += depth; w -= depth } else { y += depth; h -= depth }
+    rest = rest.slice(row.length)
+    total -= sum
   }
   return placed
 }
 
-const place = (element, box, gap) => {
-  element.style.cssText = `left:${box.x}px;top:${box.y}px;width:${Math.max(box.w - gap, 1)}px;height:${Math.max(box.h - gap, 1)}px`
-  return element
+const ruler = document.createElement("canvas").getContext("2d")
+ruler.font = "12px -apple-system, system-ui"
+/** A file's name in the words that fit, on as many lines as the block has; null when it does not fit whole. */
+function blockName(name, w, h) {
+  const words = name.replace(/\.swift$/, "").split(/(?<=[a-z0-9])(?=[A-Z])|(?<=\+)/)
+  let lines = 1, used = 0
+  for (const word of words) {
+    const width = ruler.measureText(word).width * 1.04
+    if (width > w - 12) return null
+    if (used + width > w - 12) { lines++; used = 0 }
+    used += width
+  }
+  return lines * 16 + 6 <= h ? el("span", {}, words.flatMap((word, index) => index ? [el("wbr"), word] : [word])) : null
 }
 
-function drawMap() {
-  const main = $("main"), width = main.clientWidth - 24, height = Math.max(main.clientHeight - 24, 400)
-  const changes = view === "changes"
-  // The files of the current tour step; a step about whole modules dims nothing.
-  const stops = new Set(view === "tour" && !selected ? tour.steps[step]?.items.map(item => ancestor(nodes.get(item.id), "file")?.id).filter(Boolean) : [])
-  // Changed tests show up without asking; the other tests do not.
-  const changedModules = new Set(changes ? [...changesByFile.keys()].map(path => nodes.get(`file:${path}`)?.parent) : [])
-  const modules = graph.nodes.filter(n => n.kind === "module" && ($("tests").checked || !isTest(n) || changedModules.has(n.id)))
-    .map(module => {
-      const files = children.get(module.id) ?? []
-      return { module, files, weight: files.reduce((sum, file) => sum + lines(file), 0) }
-    })
-  // A one-file module still needs room for its name.
-  const least = modules.reduce((sum, m) => sum + m.weight, 0) * .03
-  for (const m of modules) m.weight = Math.max(m.weight, least)
+/** Opens the map on one module, or on all of them. */
+function zoom(module) {
+  ui.zoom = module
+  if (module?.test) ui.tests = true
+  location.hash === "#map" ? render() : go("map")
+}
 
-  // How far each file is from the closest change.
-  const distances = new Map()
-  if (changes) for (const { id, distance } of affected.values()) {
-    const file = ancestor(nodes.get(id), "file")?.id
-    distances.set(file, Math.min(distance, distances.get(file) ?? Infinity))
+function plan(height, { colored, selected, only }) {
+  const root = el("div", { className: "plan" + (selected ? " picked" : ""), style: `height:${height}px` }), gap = 12
+  const shown = only ? [only] : D.modules.filter(module => !module.test || ui.tests || module === selected?.module)
+  // A small module still needs room for its name.
+  const least = shown.reduce((sum, module) => sum + module.lines, 0) * .04
+  let drawn
+  const draw = () => {
+    const width = root.clientWidth
+    if (!width || width === drawn) return
+    drawn = width
+    root.replaceChildren(...tiles(shown.map(module => ({ module, lines: Math.max(module.lines, least) })), 0, 0, width + gap, height + gap).map(box => {
+      const { module } = box.item, w = box.w - gap, h = box.h - gap
+      return el("div", { className: "mod", style: `left:${box.x}px;top:${box.y}px;width:${w}px;height:${h}px` },
+        el("button", { className: "name", data: { "data-tip": only ? null : `Zoom in on ${module.name}` }, onclick: () => zoom(only ? null : module) },
+          module.name, el("small", { textContent: plural(module.files.length, "file") })),
+        tiles(module.files, 7, 32, w - 14, h - 39).map(({ item: file, x, y, w, h }) => {
+          const classes = ["tile"]
+          if (file === selected) classes.push("sel")
+          if (selected?.usedBy.has(file)) classes.push("in")
+          if (selected?.uses.has(file)) classes.push("out")
+          if (colored && D.changed.has(file.path)) classes.push("red")
+          else if (colored && D.near.has(file.path)) classes.push("near")
+          return el("button", { className: classes.join(" "), data: { "aria-label": file.name, "data-tip": `${file.name}, ${plural(file.lines, "line")}` },
+            style: `left:${x + 1}px;top:${y + 1}px;width:${Math.max(1, w - 2)}px;height:${Math.max(1, h - 2)}px`, onclick: () => go("map", file.path) },
+          blockName(file.name, w - 2, h - 2))
+        }))
+    }))
   }
+  queueMicrotask(draw)
+  new ResizeObserver(draw).observe(root)
+  return root
+}
 
-  const { into, out } = selected && !changes ? connections(selected) : { into: [], out: [] }
-  const fileOf = id => ancestor(nodes.get(id), "file")?.id
-  const inFiles = new Set(into.map(e => fileOf(e.from))), outFiles = new Set(out.map(e => fileOf(e.to)))
-  const own = selected && fileOf(selected)
+const key = entries => el("div", { className: "key" }, entries.map(([color, text]) => el("span", {}, el("i", { style: `--c:${color}` }), text)))
+const changeKey = () => key([["var(--orange)", "Changed"], ["color-mix(in srgb, var(--orange) 34%, var(--tile))", "Uses a change"], ["var(--tile)", "Not touched"]])
 
-  const map = el("div", { className: changes ? "impact" : selected || stops.size ? "map picked" : "map" })
-  for (const box of treemap(modules, 12, 12, width, height)) {
-    const part = place(el("div", { className: "module" + (selected === box.module.id ? " sel" : "") },
-      el("button", { className: "name", textContent: box.module.name, title: box.module.name, onclick: () => select(box.module.id) })), box, 8)
-    for (const tile of treemap(box.files.map(file => ({ file, weight: lines(file) })), 5, 25, box.w - 16, box.h - 36)) {
-      const { file } = tile, name = file.name.replace(/\.swift$/, "")
-      const classes = ["tile"]
-      if ((children.get(file.id) ?? []).some(n => n.kind === "screen")) classes.push("screen")
-      if (stale.has(file.path)) classes.push("stale")
-      if (file.id === own || stops.has(file.id)) classes.push("sel")
-      if (changes) {
-        if (changesByFile.has(file.path)) classes.push("changed")
-        else if (distances.has(file.id)) classes.push(distances.get(file.id) === 1 ? "near" : "far")
-      }
-      else if (file.id !== own) {
-        if (inFiles.has(file.id)) classes.push("in")
-        if (outFiles.has(file.id)) classes.push("out")
-      }
-      const roomy = tile.w > 40 && tile.h > 20
-      const button = el("button", { className: classes.join(" "), title: `${file.path}\n${plural(lines(file), "line")}`,
-        onclick: () => select(file.id) }, roomy ? el("span", { textContent: name }) : null)
-      button.setAttribute("aria-label", file.name)
-      part.append(place(button, tile, 2))
+// MARK: Diagrams
+
+const COLORS = { network: "#007aff", fileWrite: "#5856d6", fileRead: "#2a95a8", settings: "#8e8e93", keychain: "#af52de", process: "#48484a", system: "#ff2d55", state: "#28a745" }
+const square = (kind, title, big) => el("span", { className: "sq" + (big ? " big" : ""), style: `--c:${COLORS[kind] ?? "var(--blue)"}` }, icon(kind, title))
+const squares = kinds => el("span", { className: "icons" }, kinds.map(kind => square(kind, D.words[kind])))
+const dots = kinds => el("span", { className: "dots", data: { role: "img", "aria-label": kinds.map(kind => D.words[kind]).join(", ") } },
+  kinds.map(kind => el("i", { style: `--c:${COLORS[kind]}` })))
+const narrow = () => innerWidth < 760
+const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;${h ? `height:${h}px` : ""}`
+
+/** Boxes with lines behind them. Lines run left to right, or top to bottom with `down`. */
+function board(width, height, boxes, lines, down) {
+  const wires = svg("svg", { class: "wires", width, height, "aria-hidden": "true" })
+  for (const { x1, y1, x2, y2, label, weight, byName } of lines) {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
+    const line = svg("path", { class: byName ? "name" : null,
+      d: down ? `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2 - 2}` : `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2 - 2} ${y2}` })
+    if (weight) line.style.strokeWidth = weight
+    wires.append(line, svg("path", { d: down ? `M${x2 - 5} ${y2 - 8}L${x2} ${y2 - 2}l5 -6` : `M${x2 - 8} ${y2 - 5}L${x2 - 2} ${y2}l-6 5` }))
+    if (label) wires.append(svg("text", { x: mx, y: my + 4 }, label))
+  }
+  return el("div", { className: "scroll" }, el("div", { className: "board", style: `width:${width}px;height:${height}px` }, wires, boxes))
+}
+
+const isApp = module => D.graph.nodes.some(node => node.inheritedTypes?.includes("App") && moduleOf(node) === module)
+/** Modules in rows: each one above the ones it uses. Tests are only counted. */
+function architecture() {
+  const modules = D.modules.filter(module => !module.test), starts = startModules()
+  const uses = module => [...module.uses.keys()].filter(used => !used.test)
+  const ranks = new Map(), open = new Set()
+  // How many modules are above it. A circle, which only a wrong guess by name can make, is cut.
+  const rank = module => {
+    if (ranks.has(module)) return ranks.get(module)
+    if (open.has(module)) return -1
+    open.add(module)
+    const above = modules.filter(other => other !== module && uses(other).includes(module)).map(rank)
+    open.delete(module)
+    ranks.set(module, Math.max(-1, ...above) + 1)
+    return ranks.get(module)
+  }
+  modules.forEach(rank)
+
+  const small = narrow(), W = small ? 318 : 960, most = small ? 2 : 4, side = small ? 14 : 20, gap = small ? 76 : 88
+  const spots = new Map(), boxes = []
+  let y = 0, skipped = false
+  for (let level = 0; level <= Math.max(...ranks.values()); level++) {
+    const all = modules.filter(module => ranks.get(module) === level).sort((a, b) => uses(b).length - uses(a).length || b.lines - a.lines)
+    for (let first = 0; first < all.length; first += most) {
+      const row = all.slice(first, first + most), count = row.length
+      const w = count === 1 ? (small ? W : 560) : Math.min(440, (W - side * (count - 1)) / count)
+      const spread = count === 2 ? W - w : w + side, left = count === 2 ? 0 : (W - count * w - side * (count - 1)) / 2
+      const facts = row.map(module => {
+        const users = modules.filter(other => uses(other).includes(module)).length
+        const tests = D.modules.filter(other => other.test && other.uses.has(module)).reduce((sum, other) => sum + other.files.length, 0)
+        const kind = isApp(module) ? "App" : starts.has(module) ? "Program" : users ? "Shared module" : "Module"
+        const text = [plural(module.files.length, "file"), module.views && plural(module.views, "view"), module.controls && plural(module.controls, "control")].filter(Boolean).join(", ")
+          + (users ? `, used by ${plural(users, "module")}` : "") + "." + (tests ? ` Checked by ${plural(tests, "test file")}.` : "")
+        return { module, kind, text }
+      })
+      // Room for a second line of text or icons.
+      const h = small ? count === 1 ? 152 : 208 : 148 + (facts.some(({ text }) => text.length * 7.2 > w - 40) ? 20 : 0) + (row.some(module => module.effects.size * 28 > w - 36) ? 28 : 0)
+      facts.forEach(({ module, kind, text }, index) => {
+        const x = left + index * spread
+        spots.set(module, { x, y, w, h })
+        boxes.push(el("button", { className: "node module", style: at(x, y, w, h), onclick: () => zoom(module) },
+          el("span", { className: "title" }, square(kind === "App" ? "app" : kind === "Program" ? "process" : "map", null, !small),
+            el("span", {}, el("b", { textContent: module.name }), el("small", { textContent: kind }))),
+          el("p", { textContent: text }), module.effects.size ? squares(D.effectKinds.filter(effect => module.effects.has(effect))) : null))
+      })
+      y += h + (first + most < all.length ? side : gap)
     }
-    map.append(part)
   }
-  main.replaceChildren(map)
+
+  const lines = []
+  for (const module of modules) for (const used of uses(module)) {
+    if (ranks.get(used) <= ranks.get(module)) continue
+    // A line that another path already shows would run behind the modules between.
+    const reaches = (from, seen = new Set()) => from === used || !seen.has(from) && (seen.add(from), uses(from).some(next => reaches(next, seen)))
+    if (ranks.get(used) > ranks.get(module) + 1 && uses(module).some(other => other !== used && reaches(other, new Set([module])))) { skipped = true; continue }
+    lines.push({ module, used })
+  }
+  // Each line gets its own place on the edge of a module.
+  const port = (box, list, line) => box.x + box.w * (list.indexOf(line) + 1) / (list.length + 1)
+  const byX = end => (a, b) => spots.get(a[end]).x - spots.get(b[end]).x
+  const drawn = lines.map(line => {
+    const a = spots.get(line.module), b = spots.get(line.used), count = line.module.uses.get(line.used).size, all = line.module.files.length
+    return { x1: port(a, lines.filter(other => other.module === line.module).sort(byX("used")), line), y1: a.y + a.h,
+      x2: port(b, lines.filter(other => other.used === line.used).sort(byX("module")), line), y2: b.y,
+      label: lines.length > 4 ? null : small ? plural(count, "file") : `${count} of ${plural(all, "file")} ${count === 1 ? "uses" : "use"} it` }
+  })
+  const picture = board(W, y - gap, boxes, drawn, true)
+  return skipped ? el("div", { className: "block" }, picture, note("A module can also use the ones further down its line directly.")) : picture
+}
+const startModules = () => new Set(D.tour.find(step => step.kind === "start")?.items.map(item => moduleOf(nodes.get(item.id))))
+
+/** The route of a control or function: steps that lead to an effect, at most 4 per step and 3 deep. The Steps view has all of them. */
+function flowDiagram(flow, title, owner, showSteps, w = 224, gx = 48, limit = 16) {
+  const gy = 12, boxes = [], lines = [], drawn = {}, start = flow.start, silent = !effectsOf(start).length
+  let y = 0, left = limit, hiddenMore = 0
+  const useful = step => silent || effectsOf(step).length || changedIn(step)
+  const split = name => {
+    const dot = name.lastIndexOf(".", name.includes("(") ? name.indexOf("(") : name.length)
+    return dot > 0 ? [name.slice(dot + 1), name.slice(0, dot)] : [name, ""]
+  }
+  const place = (step, depth) => {
+    left--
+    const own = [...new Set(step.effects.map(effect => effect.kind))], h = own.length ? 92 : 60, top = y, spots = []
+    const kids = step.steps.filter(useful)
+    for (const kid of depth < 3 ? kids.slice(0, 4) : []) if (left > 0) spots.push([place(kid, depth + 1), kid])
+    const hidden = kids.length - spots.length, lost = kids.slice(spots.length).reduce((sum, kid) => sum + changedIn(kid), 0)
+    if (hidden && depth === 3) hiddenMore ||= hidden
+    for (const kind of own) drawn[kind] = (drawn[kind] ?? 0) + step.effects.filter(effect => effect.kind === kind).length
+    if (hidden && depth < 3) {
+      boxes.push(el("button", { className: "node quiet", style: at((depth + 1) * (w + gx), y, w, 36) + ";padding:7px 14px",
+        textContent: `${plural(hidden, "more step")}${andChanged(lost)} ›`, onclick: showSteps }))
+      spots.push([y + 18, null])
+      y += 36 + gy
+    }
+    if (!spots.length) y += h + gy
+    const mid = Math.max(spots[0]?.[0] ?? 0, top + h / 2), x = depth * (w + gx), [name, type] = split(step.name)
+    y = Math.max(y, mid + h / 2 + gy)
+    boxes.push(el("button", { className: "node" + (depth ? "" : " blue") + (isNew(step.mark) ? " now" : step.mark ? " uses" : ""), style: at(x, mid - h / 2, w, h),
+      data: { "data-tip": [depth ? step.name : title, MARK[step.mark]].filter(Boolean).join(", ") }, onclick: () => openInXcode(step.path, step.line) },
+    el("b", { textContent: depth ? name : title }),
+    el("small", {}, step.mark ? el("span", { className: "did", textContent: `${MARK[step.mark]} · ` }) : null,
+      (depth ? type || base(step.path) : owner) + (hidden && depth === 3 ? ` +${hidden}${andChanged(lost)}` : "")),
+    own.length ? squares(own) : null))
+    for (const [kidY, kid] of spots) lines.push({ x1: x + w, y1: mid, x2: x + w + gx, y2: kidY, byName: kid && !kid.confirmed, exact: kid?.confirmed })
+    return mid
+  }
+  place(start, 0)
+  const width = Math.max(...boxes.map(box => parseInt(box.style.left))) + w
+  return Object.assign(board(width, y, boxes, lines), { drawn, hiddenMore, guessed: lines.some(line => line.byName), exact: lines.some(line => line.exact) })
 }
 
-// MARK: Screens
-
-function drawScreens() {
-  const edges = graph.edges.filter(e => e.kind === "navigates")
-  if (!edges.length) {
-    $("main").replaceChildren(el("p", { id: "message", textContent: "No navigation between SwiftUI screens was found in this project." }))
-    return
+/** A file between the ones that use it and the ones it uses. */
+function neighbours(file) {
+  const side = links => [...links].map(([file, link]) => ({ file, ...link })).filter(link => !link.file.module.test || file.module.test).sort((a, b) => b.count - a.count)
+  const left = side(file.usedBy), right = side(file.uses), max = 8, w = 264, cw = 248, W = 960, boxes = [], lines = []
+  const H = Math.max(Math.min(left.length, max + 1), Math.min(right.length, max + 1), 2) * 48 + 28, cx = (W - cw) / 2, cy = 28 + (H - 28) / 2
+  const label = (text, x, y) => el("small", { textContent: text, style: `position:absolute;left:${x + 14}px;top:${y}px` })
+  boxes.push(label(`Used by ${plural(left.length, "file")}`, 0, 0), label(`Uses ${plural(right.length, "file")}`, W - w, 0))
+  for (const [list, x] of [[left, 0], [right, W - w]]) {
+    const shown = list.length > max + 1 ? list.slice(0, max) : list, rest = list.length - shown.length, top = 28 + (H - 28 - (shown.length + (rest ? 1 : 0)) * 48) / 2
+    shown.forEach(({ file, count, sure }, index) => {
+      const y = top + index * 48 + 4
+      boxes.push(el("button", { className: "node rowed", style: at(x, y, w, 40), data: { "data-tip": `${file.name}\n${sure ? "Exact link (from Xcode)" : "Best guess by name"}` },
+        onclick: () => go("map", file.path) }, el("b", { textContent: file.name }), el("small", { className: "num", textContent: count })))
+      const line = { weight: 1.5 + Math.min(4, Math.log2(count) * .7), byName: !sure }
+      lines.push(x ? { ...line, x1: cx + cw, y1: cy, x2: x, y2: y + 20 } : { ...line, x1: w, y1: y + 20, x2: cx, y2: cy })
+    })
+    if (rest) boxes.push(label(`${rest} more, shown on the map below`, x, top + shown.length * 48 + 12))
   }
-  const ids = [...new Set(edges.flatMap(e => [e.from, e.to]))]
-  const next = group(edges, e => e.from), targets = new Set(edges.map(e => e.to))
-  const starts = ids.filter(id => !targets.has(id))
-  // Depth first keeps a screen's destinations together; a screen is drawn once, loops come back to it.
-  const spots = new Map()
+  boxes.push(el("div", { className: "node blue", style: at(cx, cy - 34, cw, 68) + ";text-align:center;padding-top:13px" },
+    el("b", { textContent: file.name }), el("small", { textContent: `${file.module.name}, ${plural(file.lines, "line")}` })))
+  return Object.assign(board(W, H, boxes, lines), { guessed: lines.some(line => line.byName), exact: lines.some(line => !line.byName) })
+}
+
+const HOW = { WindowGroup: "window", MenuBarExtra: "menu bar", Window: "window", Settings: "settings", NavigationLink: "pushes", NSHostingView: "shows", UIHostingController: "shows" }
+const SCENES = ["WindowGroup", "Window", "MenuBarExtra", "Settings"]
+const ways = () => D.graph.edges.filter(edge => edge.kind === "navigates")
+/** Which screen opens which. Depth first keeps a screen's destinations together; loops come back to a drawn screen. */
+function screenMap(picked) {
+  const edges = ways(), apps = new Set(edges.filter(edge => SCENES.includes(edge.detail)).map(edge => edge.from)), targets = new Set(edges.map(edge => edge.to))
+  const all = [...new Set(edges.flatMap(edge => [edge.from, edge.to]))], spots = new Map(), w = 184, pitch = 286
   let row = 0
   const visit = (id, column) => {
     if (spots.has(id)) return
     spots.set(id, null)
     const first = row
-    for (const edge of next.get(id) ?? []) visit(edge.to, column + 1)
+    for (const edge of edges) if (edge.from === id) visit(edge.to, column + 1)
     if (row === first) row++
-    spots.set(id, { x: 24 + column * 300, y: 24 + (first + row - 1) / 2 * 64 })
+    spots.set(id, { x: column * pitch, y: (first + row - 1) / 2 * 72 })
   }
-  for (const id of [...starts, ...ids]) visit(id, 0)
-
-  const width = Math.max(...[...spots.values()].map(s => s.x)) + 230, height = row * 64 + 40
-  const picture = svg("svg", { width, height })
-  const board = el("div", {}, picture)
-  board.style.cssText = `position:relative;width:${width}px;height:${height}px`
-  const labels = []
-  for (const edge of edges) {
+  for (const id of [...all.filter(id => !targets.has(id)), ...all]) visit(id, 0)
+  const width = Math.max(...[...spots.values()].map(spot => spot.x)) + w
+  return board(width, row * 72 - 12, [...spots].map(([id, spot]) => el("button", { className: `node${apps.has(id) ? " blue" : ""}`,
+    style: at(spot.x, spot.y, w, 60) + (id === picked ? ";outline:3px solid var(--link);outline-offset:2px;overflow:visible" : ""),
+    data: { "aria-current": id === picked ? "true" : null }, onclick: () => go("screens", id) },
+  el("b", { textContent: nodes.get(id).name }), el("small", { textContent: apps.has(id) ? "Starts here" : moduleOf(nodes.get(id))?.name ?? "" }))),
+  edges.map(edge => {
     const a = spots.get(edge.from), b = spots.get(edge.to)
-    const x1 = a.x + 190, y1 = a.y + 22, x2 = b.x, y2 = b.y + 22
-    picture.append(svg("path", { d: `M${x1} ${y1}C${x1 + 55} ${y1} ${x2 - 55} ${y2} ${x2} ${y2}` }),
-      svg("path", { d: `M${x2 - 7} ${y2 - 5}L${x2} ${y2}L${x2 - 7} ${y2 + 5}` }))
-    labels.push(svg("text", { x: x1 + (x2 - x1) * .55, y: y1 + (y2 - y1) * .6 + 4 }, edge.detail ?? ""))
-  }
-  picture.append(...labels)
-  for (const [id, spot] of spots) {
-    const node = nodes.get(id)
-    const button = el("button", { className: "node" + (id === selected ? " sel" : ""), title: node.path, onclick: () => select(id) },
-      node.name, el("small", { textContent: ancestor(node, "module").name }))
-    button.style.left = spot.x + "px"
-    button.style.top = spot.y + "px"
-    board.append(button)
-  }
-  const others = graph.nodes.filter(n => n.kind === "screen" && !spots.has(n.id)).length
-  const note = el("p", { textContent: `${plural(others, "other view")} opened from no known place: most are parts of these screens. Search finds them.` })
-  note.style.cssText = "margin:0 24px 24px;color:var(--muted)"
-  $("main").replaceChildren(board, note)
+    return { x1: a.x + w, y1: a.y + 30, x2: b.x, y2: b.y + 30, label: HOW[edge.detail] ?? edge.detail }
+  }))
 }
 
-// MARK: Panel
+// MARK: What to check
 
-const link = (id, text) => el("button", { className: "link", textContent: text, onclick: () => select(id) })
-
-function row(id, title, detail, color, resolved) {
-  const mark = el("span", { className: `mark ${color} ${resolved ? "full" : ""}` })
-  return el("button", { className: "row", onclick: () => select(id) }, mark, el("span", {}, title, el("small", { textContent: detail })))
-}
-
-function section(title, rows, total = rows.length) {
-  if (!rows.length) return []
-  const limit = 40, list = el("div", {}, ...rows.slice(0, limit))
-  const more = rows.length > limit && el("button", { className: "link", textContent: `Show all ${rows.length}`,
-    onclick: () => { list.append(...rows.slice(limit)); more.remove() } })
-  return [el("h3", { textContent: `${title} (${total.toLocaleString("en")})` }), list, more || null]
-}
-
-const how = { references: "uses", conforms: "conforms to", inherits: "inherits from", navigates: "opens", ownsState: "keeps state in" }
-
-/** One row per symbol; files and modules are summed up at their own level. */
-function edgeRows(edges, end, color, level) {
-  const at = edge => `${edge.path.split("/").at(-1)}:${edge.line}`
-  if (level === "file" || level === "module") {
-    const groups = group(edges, e => (ancestor(nodes.get(e[end]), level) ?? ancestor(nodes.get(e[end]), "module")).id)
-    return [...groups].sort((a, b) => b[1].length - a[1].length).map(([id, list]) => {
-      const guessed = list.filter(e => e.source !== "index").length
-      return row(id, nodes.get(id).name, plural(list.length, "connection") + (guessed ? `, ${guessed} by name` : ""), color, !guessed)
-    })
-  }
-  return edges.map(e => {
-    const verb = e.kind === "calls" ? "calls" : e.detail === "override" ? "overrides" : how[e.kind]
-    // Which member of the selected type this is about.
-    const member = end === "from" && e.to !== selected ? ` ${nodes.get(e.to).name}` : end === "to" && e.from !== selected ? ` from ${nodes.get(e.from).name}` : ""
-    const what = (e.kind === "calls" && !member ? "" : verb + member + (e.kind === "navigates" ? ` (${e.detail})` : "") + ", ")
-    return row(e[end], fullName(nodes.get(e[end])), what + at(e) + (e.source === "index" ? "" : ", by name"), color, e.source === "index")
-  })
-}
-
-function drawPanel() {
-  const panel = $("panel")
-  panel.scrollTop = 0
-  const node = nodes.get(selected)
-  if (!node) return panel.replaceChildren(...(view === "changes" ? changesIntro() : view === "tour" ? tourStep() : intro()))
-
-  const trail = []
-  for (let up = nodes.get(node.parent); up; up = nodes.get(up.parent)) trail.unshift(...(trail.length ? [link(up.id, up.name), " › "] : [link(up.id, up.name)]))
-  const word = node.kind === "screen" ? `SwiftUI view (${node.declaration})` : node.declaration ?? node.kind
-  const where = node.kind === "module" ? node.path : `${node.path}${node.kind === "file" ? `, ${plural(lines(node), "line")}` : `:${node.lineRange.start}`}`
-  const back = view === "tour" && el("button", { className: "link", textContent: language === "tr" ? "Tura dön" : "Back to the tour", lang: language,
-    onclick: () => { location.hash = `tour/${step + 1}` } })
-  const parts = [back, el("p", {}, ...trail), el("h2", { textContent: node.name }), el("p", { textContent: `${word}, ${where}` })]
-  if (node.inheritedTypes) parts.push(el("p", { textContent: `Is a ${node.inheritedTypes.join(", ")}` }))
-  if (stale.has(node.path) && node.kind !== "module")
-    parts.push(el("p", { className: "notice", textContent: "This file was edited after its last build. What it calls is matched by name until you build again." }))
-  if (unbuilt.has(node.path) && node.kind !== "module")
-    parts.push(el("p", { className: "notice", textContent: "This file was never built. What it calls is matched by name." }))
-
-  parts.push(...changesIn(node))
-  if (node.kind === "function") parts.push(el("p", {}, el("button", { className: "link", textContent: "Follow what it calls", onclick: () => openFlow(node.id) })))
-  if (node.kind !== "module") {
-    const inside = family(node.id)
-    parts.push(...section("Buttons and taps", taps.filter(tap => inside.has(tap.node.id)).map(tapRow)))
-  }
-
-  if (node.state) parts.push(...section("State", node.state.map(s =>
-    el("p", { textContent: `@${s.wrapper} ${s.name}${s.type ? `: ${s.type}` : ""}` }))))
-
-  const { into, out } = connections(node.id)
-  if (node.kind === "file" || node.kind === "module") {
-    parts.push(...section("Used by", edgeRows(into, "from", "c-in", node.kind)), ...section("Uses", edgeRows(out, "to", "c-out", node.kind)))
-  } else {
-    const calls = e => e.kind === "calls", other = e => e.kind !== "calls"
-    parts.push(...section("Called by", edgeRows(into.filter(calls), "from", "c-in")), ...section("Calls", edgeRows(out.filter(calls), "to", "c-out")),
-      ...section("Also used by", edgeRows(into.filter(other), "from", "c-in")), ...section("Also uses", edgeRows(out.filter(other), "to", "c-out")))
-  }
-  if (!into.length && !out.length) parts.push(el("p", { textContent: "No connections found." }))
-
-  const inside = [node.id, ...(node.kind === "file" || node.kind === "module" ? [] : (extensions.get(node.id) ?? []).map(e => e.from))]
-    .flatMap(id => children.get(id) ?? [])
-  parts.push(...section("Contains", inside.map(child =>
-    row(child.id, child.name, child.kind === "file" ? plural(lines(child), "line") : `${child.declaration}, line ${child.lineRange.start}`, "", true))))
-  panel.replaceChildren(...parts.filter(Boolean))
-}
-
-function languageButton() {
-  const other = language === "en" ? "tr" : "en"
-  return el("button", { className: "link", textContent: { en: "English", tr: "Türkçe" }[other], lang: other, onclick: () => {
-    language = other
-    view === "flows" ? draw() : drawPanel()
-  } })
-}
-
-// MARK: Flows
-
-const say = (en, tr) => language === "tr" ? tr : en
-const tapName = tap => tap.title ? `“${tap.title}”` : say(`Tap on line ${tap.lines.start}`, `${tap.lines.start}. satırdaki dokunuş`)
-const openFlow = (id, tap) => { closeSearch(); location.hash = `flows/${encodeURIComponent(id)}${tap == null ? "" : `/${tap}`}` }
-const tapRow = tap => {
-  const button = row(tap.node.id, tapName(tap), `${label(tap.node)}, ${tap.node.path.split("/").at(-1)}:${tap.lines.start}`, "", true)
-  button.onclick = () => openFlow(tap.node.id, tap.index)
-  return button
-}
-
-/** Buttons to start from; inside the selection, if there is one. */
-function drawTaps() {
-  const inside = selected && family(selected)
-  const shown = taps.filter(tap => (!inside || inside.has(tap.node.id)) && ($("tests").checked || !isTest(tap.node)))
-  const type = node => { while (nodes.get(node.parent) && !["type", "screen"].includes(node.kind)) node = nodes.get(node.parent); return node }
-  const groups = [...group(shown, tap => `${ancestor(tap.node, "module").name}, ${type(tap.node).name}`)].sort((a, b) => a[0].localeCompare(b[0]))
-  $("main").replaceChildren(shown.length
-    ? el("div", { className: "taps" }, ...groups.map(([name, list]) => el("section", {}, el("h3", { textContent: name }), ...list.map(tapRow))))
-    : el("p", { id: "message", textContent: say("There is no button here. Find a function with the search to follow it.", "Burada düğme yok. Aramadan bir fonksiyon bulup izleyebilirsin.") }))
-  $("panel").replaceChildren(...[
-    el("h2", { textContent: say("Flows", "Akışlar") }),
-    el("p", { className: "summary", textContent: say("Pick a button to see what runs after it, step by step, and where it reaches the network, files, other apps or the screen's state. Any function works too: find it with the search.",
-      "Bir düğme seç: ardından kodda adım adım ne çalıştığını, nerede ağa, dosyaya, başka uygulamalara veya ekranın state'ine ulaştığını gör. Aramadan bulduğun her fonksiyon da olur.") }),
-    selected && link(selected, fullName(nodes.get(selected))),
-    selected && el("p", {}, el("button", { className: "link", textContent: say("All buttons", "Bütün düğmeler"), onclick: () => { location.hash = "flows/" } })),
-    languageButton(),
-  ].filter(Boolean))
-}
-
-const effectRow = (effect, where, title = `${effectWords[effect.kind][language]}: ${effect.what}`) => el("div", { className: `effect ${effect.kind}` },
-  el("span", { className: `mark ${effect.source === "index" ? "full" : ""}` }),
-  el("span", {}, title, el("small", { textContent: where + (effect.source === "index" ? "" : say(", matched by name", ", isimle eşleşti")) })))
-
-function flowStep(step, level, openAll) {
-  const notes = [`${step.module}, ${step.path.split("/").at(-1)}${step.line ? `:${step.line}` : ""}`,
-    step.implementation && say("one of the implementations", "uygulamalardan biri"),
-    step.passed && say("passed on, runs later", "değer olarak verilir, sonra çalışır"),
-    step.via.length && say("through ", "aradan geçtiği: ") + step.via.join(", "),
-    !step.confirmed && say("matched by name", "isimle eşleşti"),
-    step.repeated && say("shown elsewhere in this flow", "bu akışta başka yerde açık"),
-    step.cut && say(`${step.cut} more calls not followed`, `${step.cut} çağrı daha izlenmedi`)].filter(Boolean)
-  const more = step.steps.length && el("details", { open: openAll || level < 2 },
-    el("summary", { textContent: say(plural(step.steps.length, "next step"), `${step.steps.length} sonraki adım`) }),
-    el("ul", {}, ...step.steps.map(next => flowStep(next, level + 1, openAll))))
-  return el("li", {},
-    el("button", { className: "name", textContent: step.name, title: say("Start from here", "Buradan başlat"), onclick: () => openFlow(step.id) }),
-    el("small", { textContent: notes.join(", ") }), step.doc ? el("small", { textContent: step.doc }) : null,
-    ...step.effects.map(effect => effectRow(effect, say(`line ${effect.line}`, `satır ${effect.line}`))),
-    step.helpers.length ? el("details", {}, el("summary", { textContent: say(`${plural(step.helpers.length, "call")} with no effect found`, `etki bulunmayan ${step.helpers.length} çağrı`) }),
-      el("small", { textContent: step.helpers.map(helper => helper.name).join(", ") })) : null,
-    more || null)
-}
-
-let flowOnScreen
-async function drawFlow() {
-  const node = nodes.get(selected), tap = tapIndex == null ? null : node.taps?.[tapIndex]
-  const key = `${selected}/${tapIndex}`
-  if (flowOnScreen?.key !== key) {
-    $("main").replaceChildren(el("p", { id: "message", textContent: say("Following the calls…", "Çağrılar izleniyor…") }))
-    const response = await fetch(`/flow.json?id=${encodeURIComponent(selected)}${tapIndex == null ? "" : `&tap=${tapIndex}`}`).catch(() => null)
-    const data = response?.ok ? await response.json() : null
-    // Another page was opened meanwhile.
-    if (view !== "flows" || key !== `${selected}/${tapIndex}`) return
-    if (!data) {
-      $("main").replaceChildren(el("p", { id: "message", textContent: response ? await response.text() : "ArchLens does not answer. Is it still running?" }))
-      return
-    }
-    flowOnScreen = { key, ...data }
-  }
-  const { flow, effects } = flowOnScreen
-  const count = step => 1 + step.steps.reduce((sum, next) => sum + count(next), 0)
-  const tree = el("div", { className: "flow", lang: language }, el("ul", {}, flowStep(flow.start, 0, count(flow.start) <= 25)))
-  const scroll = $("main").scrollTop
-  $("main").replaceChildren(tree)
-  $("main").scrollTop = scroll
-
-  const reached = effectKinds.map(kind => [kind, effects.filter(hit => hit.effect.kind === kind)]).filter(([, hits]) => hits.length)
-  const place = hit => `${hit.name}, ${hit.path.split("/").at(-1)}:${hit.effect.line}`
-  $("panel").replaceChildren(...[
-    el("h2", { textContent: tap ? tapName(tap) : fullName(node) }),
-    el("p", { textContent: `${tap ? `${label(node)}, ` : ""}${node.path}:${tap?.lines.start ?? node.lineRange.start}` }),
-    flow.unbuilt.length && el("p", { className: "notice", textContent: say("Some calls can be missing: files on the way were edited after their last build, or never built: ",
-      "Bazı çağrılar eksik olabilir. Yoldaki şu dosyalar son derlemeden sonra değişti ya da hiç derlenmedi: ") + flow.unbuilt.map(path => path.split("/").at(-1)).join(", ") }),
-    el("p", { className: "summary", textContent: reached.length
-      ? say("Everything this can reach, the closest first. Which of it runs depends on the conditions in the code.", "Ulaşabileceği her yer, en yakını önce. Hangisinin çalışacağı koddaki koşullara bağlı.")
-      : say("No network, file, system or state change was found.", "Ağ, dosya, sistem veya state değişikliği bulunmadı.") }),
-    ...reached.flatMap(([kind, hits]) => section(effectWords[kind][language], hits.map(hit => effectRow(hit.effect, place(hit), hit.effect.what)))),
-    el("h3", { textContent: say("More", "Diğer") }),
-    el("p", {}, el("button", { className: "link", textContent: say("All buttons", "Bütün düğmeler"), onclick: () => { location.hash = "flows/" } })),
-    el("p", {}, el("button", { className: "link", textContent: say("Show in Files", "Files'ta göster"), onclick: () => { location.hash = `map/${encodeURIComponent(selected)}` } })),
-    languageButton(),
-  ].filter(Boolean))
-  $("panel").scrollTop = 0
-}
-
-// MARK: Tour
-
-function tourStep() {
-  const current = tour.steps[step]
-  if (!current) return [el("h2", { textContent: "Tour" }), el("p", { textContent: "There is too little code here for a tour." })]
-  const words = { en: { back: "Back", next: "Next", done: "Explore the map" }, tr: { back: "Geri", next: "Sonraki", done: "Haritayı gez" } }[language]
-  const go = (text, hash, className = "") => el("button", { className, textContent: text, onclick: () => { location.hash = hash } })
-  const last = step === tour.steps.length - 1
-  const parts = [
-    el("p", { textContent: language === "tr" ? `Tur, ${step + 1} / ${tour.steps.length}` : `Tour, ${step + 1} of ${tour.steps.length}` }),
-    el("h2", { textContent: current.title[language] }),
-    el("p", { className: "summary", textContent: current.text[language] }),
-    ...current.items.map((item, index) => el("button", { className: "stop", onclick: () => select(item.id) },
-      el("b", { textContent: current.kind === "flow" ? index + 1 : "•" }),
-      el("span", {}, item.name, ...[item.note[language], item.doc, item.line ? `${item.path}:${item.line}` : item.path]
-        .filter(Boolean).map(text => el("small", { textContent: text }))))),
-    el("div", { className: "steps" }, step > 0 ? go(words.back, `tour/${step}`) : null,
-      last ? go(words.done, "map/", "next") : go(words.next, `tour/${step + 2}`, "next")),
-  ]
-  for (const part of parts) part.lang = language
-  return [...parts, languageButton()]
-}
-
-// MARK: Changes
-
-const label = node => (node.declaration === "extension" ? "extension " : "") + fullName(node)
-const why = hit => `uses ${hit.path.slice(0, -1).reverse().map(id => label(nodes.get(id))).join(", which uses ")}${hit.confirmed ? "" : ", by name"}`
-
-function changeRow({ status, id, name, declaration, path, line }) {
-  const text = el("span", {}, (declaration === "extension" ? "extension " : "") + name, el("small", { textContent: `${path}:${line}` }))
-  const word = el("b", { textContent: { added: "new", modified: "changed", deleted: "deleted" }[status] })
-  return id ? el("button", { className: "row change", onclick: () => select(id) }, word, text) : el("div", { className: "row change" }, word, text)
-}
-
-/** What the changes mean for the selected node. */
-function changesIn(node) {
-  if (!impact || node.kind === "module") return []
-  if (node.kind === "file") return section("Changes", (changesByFile.get(node.path) ?? []).map(changeRow))
-  const inside = family(node.id)
-  const rows = impact.changeSet.changes.filter(change => inside.has(change.id)).map(changeRow)
-  const hit = affected.get(node.id)
-  return [...section("Changes", rows), ...(hit ? [el("h3", { textContent: "Can be affected by a change" }), el("p", { textContent: why(hit) })] : [])]
-}
-
-/** Claude explains the changes, only after a press and with a look at what is sent. */
-function claudeParts() {
-  if (!request) return []
-  const full = `${request.instructions[language]}\n\n${request.text}`
-  const button = el("button", { className: "ask", disabled: asking, onclick: ask,
-    textContent: asking ? "Claude is writing…" : written[language] ? "Write it again" : "Explain with Claude" })
-  return [
-    el("h3", { textContent: "Claude's explanation" }),
-    written[language] && el("p", { className: "written", textContent: written[language], lang: language }),
-    written[language] && el("p", { textContent: "Written by a model: it can be wrong." }),
-    askError && el("p", { className: "notice", textContent: askError }),
-    el("p", { textContent: `Sends ${Math.ceil(new Blob([full]).size / 1024)} KB to Anthropic with the claude command on this Mac and uses your Claude plan: `
-      + `the changed lines of ${plural(request.files.length, "file")} and the names of code that can be affected.`
-      + (request.leftOut.length ? ` Too large to send: ${request.leftOut.join(", ")}.` : "") }),
-    el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { textContent: full, tabIndex: 0 })),
-    button,
+const FIRST = 3
+/** Files, then screens: what changed, what uses it, where it shows. */
+function impactPicture(indirect) {
+  const part = (count, title, text, names, now) => el("div", { className: now ? "now" : "" }, el("strong", { className: "num", textContent: count.toLocaleString("en") }),
+    el("h3", { textContent: title }), el("small", { textContent: text }), el("ul", {}, names.slice(0, 4).map(name => el("li", { textContent: name }))))
+  const files = (count, word) => `${count === 1 ? "file" : "files"} ${word}`
+  const all = [
+    part(D.codeFiles.length, files(D.codeFiles.length, "changed"), parts(D.codeChanges.length), D.codeFiles.map(base), true),
+    part(D.direct.length, `${D.direct.length === 1 ? "file uses" : "files use"} them`, "directly", D.direct.map(base)),
+    indirect ? part(D.far.length, `more ${D.far.length === 1 ? "file" : "files"}`, "only through other code", D.far.map(base)) : null,
+    part(D.screens.length, `${D.screens.length === 1 ? "screen" : "screens"} can be affected`, "in the order to check", D.screens.map(screen => screen.node.name)),
   ].filter(Boolean)
+  return el("div", { className: "impact" }, all.flatMap((each, index) => index ? [icon("arrow"), each] : [each]))
+}
+const CAN = { network: "use the network", fileWrite: "write files", fileRead: "read files", settings: "save settings", keychain: "use the keychain",
+  process: "run programs", system: "control the system or other apps" }
+const reasons = screen => [
+  screen.isNew ? "It is new." : screen.changes ? "Its own code changed." : null,
+  screen.uses ? `It uses ${plural(screen.uses, `${screen.changes ? "other " : ""}changed part`)}.` : null,
+  screen.effects.length ? `The code involved can ${listed(screen.effects.map(kind => CAN[kind]))}.` : null,
+].filter(Boolean)
+
+/** Opens Flows with only the controls of this one's screen. */
+function openTap(tap) {
+  ui.screen = tap.owner
+  ui.filter = ""
+  go("flows", tap.node.id, tap.index)
+}
+/** The control that runs changed code, else the screen's controls, else its file. */
+function screenLink({ tap, node }) {
+  if (tap) return more(`Follow “${tap.title ?? tap.hint?.action ?? tapName(tap)}”`, () => openTap(tap))
+  const own = D.taps.filter(tap => tap.owner === node)
+  if (own.length) return more(own.length === 1 ? "Follow its button" : `See its ${own.length} buttons`, () => openTap(own[0]))
+  return more("See its file", () => go("map", node.path))
 }
 
-async function ask() {
-  const wanted = language, refresh = () => { if (view === "changes" && !selected) drawPanel() }
-  asking = true
-  askError = null
+/** What Claude wrote, by language; `asking` while it writes. */
+const claude = { language: "en", written: {}, asking: false, error: null }
+async function ask(refresh) {
+  const { language } = claude
+  Object.assign(claude, { asking: true, error: null })
   refresh()
   try {
-    const response = await fetch(`/summary/${requestID}/${wanted}`, { method: "POST" }), text = await response.text()
-    if (!response.ok) throw new Error(text)
-    written[wanted] = text
+    const answer = await fetch(`/summary/${D.requestID}/${language}`, { method: "POST" }), text = await answer.text()
+    if (!answer.ok) throw new Error(text)
+    claude.written[language] = text
   } catch (error) {
-    askError = error instanceof TypeError ? "ArchLens does not answer. Is it still running?" : error.message
+    claude.error = error instanceof TypeError ? STOPPED : error.message
   }
-  asking = false
+  claude.asking = false
   refresh()
 }
-
-function changesIntro() {
-  if (!impact) return [el("h2", { textContent: "Changes" }), el("p", { className: "notice", textContent: `Changes cannot be shown: ${impactError}` })]
-  const { commits, changes, files } = impact.changeSet
-  const summary = el("p", { className: "summary", textContent: impact.summary[language], lang: language })
-  const code = impact.affected.filter(a => !a.isTest), tests = group(impact.affected.filter(a => a.isTest), a => ancestor(nodes.get(a.id), "file").id)
-  const away = distance => distance ? `${plural(distance, "step")} away from a change` : "its own code changed"
-  const key = (name, text) => el("div", { className: "key" }, el("span", { className: `tile ${name}` }), text)
-  return [
-    el("h2", { textContent: "Changes" }), summary, languageButton(),
-    el("p", { textContent: (commits.length ? `${plural(commits.length, "commit")} and uncommitted changes` : "Uncommitted changes")
-      + `, ${plural(files.length, "Swift file")}. Comments and formatting do not count.` }),
-    key("changed", "changed"), key("near", "uses a change directly"), key("far", "uses it through other code"),
-    ...claudeParts(),
-    ...section("Commits", commits.map(c => el("p", { textContent: `${c.subject} (${c.author}${c.coAuthors.length ? ` with ${c.coAuthors.join(", ")}` : ""}, ${c.id})` }))),
-    ...section("Changed", changes.map(changeRow)),
-    ...section("Screens that can be affected", impact.screens.map(s => row(s.id, nodes.get(s.id).name, away(s.distance), "c-changed", !s.distance))),
-    ...section("Other code that can be affected, most likely first", code.map(a => row(a.id, label(nodes.get(a.id)), why(a), "c-changed", a.confirmed))),
-    ...section("Test files that use the changes", [...tests].sort((a, b) => b[1].length - a[1].length)
-      .map(([id, hits]) => row(id, nodes.get(id).name, plural(hits.length, "connection"), "c-changed", hits.every(a => a.confirmed)))),
-  ].filter(Boolean)
-}
-
-function intro() {
-  const key = (sample, text) => el("div", { className: "key" }, sample, text)
-  const starts = graph.nodes.filter(n => n.inheritedTypes?.includes("App"))
-  const modules = graph.nodes.filter(n => n.kind === "module")
-  return [
-    el("h2", { textContent: "Start here" }),
-    el("p", { textContent: "Each box is a file, as large as its code. Pick one to see what uses it and what it uses." }),
-    el("button", { className: "ask", textContent: "Take the tour", onclick: () => { location.hash = "tour/1" } }),
-    ...section("Where the app starts", starts.map(n => row(n.id, n.name, n.path, "", true))),
-    ...section("Modules", modules.map(m => {
-      const uses = [...group(connections(m.id).out, e => ancestor(nodes.get(e.to), "module").name).keys()]
-      return row(m.id, m.name, plural((children.get(m.id) ?? []).length, "file") + (uses.length ? `, uses ${uses.join(", ")}` : ""), "", true)
-    })),
-    el("h3", { textContent: "Colors" }),
-    key(el("span", { className: "tile screen" }), "has SwiftUI views"),
-    key(el("span", { className: "tile in" }), "uses the selection"),
-    key(el("span", { className: "tile out" }), "used by the selection"),
-    key(el("span", { className: "tile stale" }), "edited after its last build"),
-    key(el("span", { className: "mark full" }), "connection confirmed by the compiler"),
-    key(el("span", { className: "mark" }), "connection matched by name, can be wrong"),
-  ].filter(Boolean)
-}
-
-function drawIndex() {
-  const button = $("index"), index = graph.metadata.index
-  button.className = !index || stale.size || unbuilt.size ? "warn" : ""
-  button.textContent = !index ? "Never built: connections matched by name"
-    : `${index.indexedFiles} of ${graph.nodes.filter(n => n.kind === "file").length} files match the last build`
-  button.onclick = () => {
-    selected = null
-    draw()
-    const list = (title, paths) => section(title, [...paths].map(path => row(`file:${path}`, path.split("/").at(-1), path, "", false)))
-    $("panel").replaceChildren(...[
-      el("h2", { textContent: "Last build" }),
-      el("p", { textContent: index ? "Connections in files that match the last build are confirmed by the compiler. Build the project and reload this page to update the rest."
-        : "Build the project once with Xcode or swift build, then reload this page: the compiler then confirms the connections." }),
-      index?.newestIndex && el("p", { textContent: `Built ${new Date(index.newestIndex).toLocaleString()}` }),
-      ...list("Edited since", stale), ...list("Never built", unbuilt),
+/** Claude explains the changes, only after a press and with a look at what is sent. */
+function explain() {
+  const { request } = D, box = el("div", { className: "explain", data: { "aria-live": "polite" } })
+  const draw = () => {
+    const { language, written, asking, error } = claude, full = `${request.instructions[language]}\n\n${request.text}`
+    const choose = el("select", { className: "btn", disabled: asking, data: { "aria-label": "Explanation language" }, onchange: event => { claude.language = event.target.value; draw() } },
+      [["en", "In English"], ["tr", "In Turkish"]].map(([value, textContent]) => el("option", { value, textContent, selected: value === language })))
+    const button = btn(asking ? "Claude is writing…" : written[language] ? "Explain again" : "Explain with Claude", () => ask(draw))
+    button.disabled = asking
+    box.replaceChildren(...[
+      written[language] ? el("div", { className: "answer" }, el("h3", { textContent: "Explained by Claude" }), el("p", { textContent: written[language], lang: language }),
+        el("small", { textContent: "Written by a model: it can be wrong." })) : null,
+      error ? notice(error) : null,
+      el("div", { className: "bar", style: "gap:12px" }, button, choose),
+      el("small", { textContent: `Sends the changed lines of ${plural(request.files.length, "file")} and the names of code that can be affected to Anthropic, `
+        + `${Math.ceil(new Blob([full]).size / 1024)} KB, and counts toward your Claude plan. Nothing is sent until you press the button.`
+        + (request.leftOut.length ? ` Too large to send: ${request.leftOut.map(base).join(", ")}.` : "") }),
+      el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { textContent: full, tabIndex: 0 })),
     ].filter(Boolean))
   }
+  draw()
+  return box
+}
+
+const short = (text, limit = 30) => text.length > limit ? `${text.slice(0, limit)}…` : text
+/** What to compare with. Reloads the page, so the address keeps it. */
+function rangeMenu() {
+  const { recent } = D, now = D.impact?.changeSet.base ?? ""
+  const options = recent.map(({ id }, index) => ({ id, text: index === 0 ? "My uncommitted work"
+    : index === 1 ? `Last commit: ${short(recent[0].subject)}` : `Last ${index} commits, from: ${short(recent[index - 1].subject)}` }))
+  if (!options.some(option => now.startsWith(option.id))) options.unshift({ id: "", text: !now ? "Choose what to compare" : recent.length === 1 ? "Everything so far" : `Since ${now.slice(0, 7)}` })
+  return recent.length ? el("select", { className: "btn range", data: { "aria-label": "Compare with" }, onchange: event => {
+    const query = new URLSearchParams(location.search)
+    event.target.value ? query.set("since", event.target.value) : query.delete("since")
+    location.search = query
+  } }, options.map(({ id, text }) => el("option", { value: id, textContent: text, selected: id ? now.startsWith(id) : !options.some(option => option.id && now.startsWith(option.id)) }))) : null
+}
+
+// MARK: Pages
+
+const state = (title, text, ...kids) => el("div", { className: "state" }, el("h1", { textContent: title }), el("p", { textContent: text }), ...kids)
+const commitRow = commit => el("li", {}, el("small", { className: "code", textContent: commit.id }), el("span", { textContent: commit.subject }))
+const tapRow = (tap, text, where) => el("li", {}, el("button", { className: "row", onclick: () => openTap(tap) },
+  el("span", {}, text, where ? [el("br"), el("small", { textContent: where })] : null), squares(tap.kinds)))
+/** Fills `box` with a flow when it arrives. */
+function fill(box, id, tap, draw) {
+  box.replaceChildren(note("Following the calls…"))
+  flowOf(id, tap).then(flow => box.replaceChildren(...[draw(flow)].flat().filter(Boolean)), error => box.replaceChildren(notice(error.message)))
+  return box
+}
+
+const pages = {
+  home() {
+    const code = D.modules.filter(module => !module.test), starts = startModules(), apps = code.filter(isApp), programs = code.filter(module => starts.has(module) && !apps.includes(module))
+    const shared = code.filter(module => !starts.has(module) && code.some(other => other.uses.has(module))), others = code.length - apps.length - programs.length - shared.length
+    const kinds = [[apps, "app"], [programs, "program"]].filter(([list]) => list.length).map(([list, word]) => spelled(list.length, word))
+    const what = sentence(kinds.length ? listed(kinds) + (shared.length ? ` built on ${spelled(shared.length, "shared module")}` : "") + (others ? `, and ${spelled(others, "other module")}` : "")
+      : spelled(code.length, "module"))
+    const effects = D.effectKinds.filter(kind => code.some(module => module.effects.has(kind)))
+    const tap = D.example, seen = new Set([tap?.owner, tap && tapName(tap)]), picks = []
+    for (const other of D.taps.filter(labeled).sort((a, b) => !!b.title - !!a.title || b.kinds.length - a.kinds.length)) {
+      if (picks.length === 4 || !other.kinds.length || seen.has(other.owner) || seen.has(tapName(other))) continue
+      picks.push(other)
+      seen.add(other.owner).add(tapName(other))
+    }
+    return el("div", { className: "page" },
+      el("div", { className: "head" }, el("h1", { textContent: `${D.name} at a glance.` }),
+        el("p", { textContent: `${what}. ${code.length > 1 ? "See how they fit together, then follow" : "Follow"} ${tap ? "any button" : "any function"} through the code.` }),
+        el("button", { className: "find bigfind", onclick: openSearch }, icon("search"), "Find a file, type, function or button", el("kbd", { textContent: "⌘K" }))),
+      card(cardHead("How it fits together.", null, more("Open the map", () => zoom(null))), architecture(),
+        effects.length ? [note("What the code can do:"), el("div", { className: "key" }, effects.map(kind => el("span", {}, square(kind), D.words[kind])))] : []),
+      el("div", { className: "pair" },
+        el("section", { className: "card stack" }, el("h2", { textContent: "New here? Take the tour." }),
+          note(`${sentence(spelled(D.tour.length, "stop"))}: ${listed(D.tour.map(step => STOPS[step.kind]))}.`), btn("Start the tour", () => go("tour", 1), true)),
+        el("section", { className: "card stack" }, el("h2", { textContent: "What changed." }),
+          D.commits.length ? el("ul", { className: "rows", style: "width:100%" }, D.commits.slice(0, 4).map(commit => el("li", { style: "padding:8px 0" }, commit.subject)))
+            : note(!D.impact ? "Changes need a Git repository with at least one commit." : D.uncommitted ? "Your uncommitted work." : "Nothing since the compared commit."),
+          more(D.screens.length ? `${plural(Math.min(FIRST, D.screens.length), "screen")} to check first` : "See the changes", () => go("changes")))),
+      tap ? card(cardHead("One tap, followed.", `What happens after ${tapName(tap)} in ${tap.owner.name}`, more("Open this flow", () => go("flows", tap.node.id, tap.index))),
+        fill(el("div"), tap.node.id, tap.index, flow => flowDiagram(flow, tapName(tap), tap.owner.name, () => go("flows", tap.node.id, tap.index))),
+        picks.length ? el("ul", { className: "rows" }, picks.map(tap => tapRow(tap, tapName(tap), tap.owner.name))) : null,
+        more(D.taps.length === 1 ? "The only control" : `All ${D.taps.length} buttons and controls`, () => go("flows"))) : null)
+  },
+
+  map(path) {
+    const file = D.fileAt.get(path), tests = ui.tests || !!file?.module.test, only = file || ui.zoom?.test && !tests ? null : ui.zoom, hot = !file && ui.hot
+    const check = (text, name, checked) => el("label", { className: "check" }, el("input", { type: "checkbox", checked, onchange: event => { ui[name] = event.target.checked; render() } }), text)
+    const legend = file ? key([["var(--text)", file.name], ["var(--blue)", "Uses it"], ["#5856d6", "Used by it"]]) : hot ? changeKey()
+      : note(only || D.modules.length === 1 ? "Larger blocks have more code." : "Larger blocks have more code. Pick a module’s name to zoom in.")
+    const whole = card(el("div", { className: "bar spread" }, el("div", { className: "bar" }, only ? btn("‹ All modules", () => zoom(null)) : null, legend),
+      el("div", { className: "bar" }, file || !D.changes.length ? null : check("Highlight changes", "hot", hot), D.modules.some(module => module.test) ? check("Show tests", "tests", tests) : null)),
+    plan(tests && !only ? 820 : 600, { colored: hot, only, selected: file }))
+    if (!file) {
+      const top = (title, files, text) => el("section", { className: "card stack" }, el("h2", { textContent: title }), el("ul", { className: "rows", style: "width:100%" }, files.slice(0, 6).map(file =>
+        el("li", {}, el("button", { className: "row", onclick: () => go("map", file.path) }, el("span", { textContent: file.name }), el("small", { className: "num", textContent: text(file) }))))))
+      const code = D.files.filter(file => !file.module.test), users = file => [...file.usedBy.keys()].filter(user => !user.module.test).length
+      return el("div", { className: "page" }, head("Every file. One map.", "Each block is a file, as large as its code. Pick one to see what it connects to."), whole,
+        el("div", { className: "pair" }, top("Most used.", [...code].sort((a, b) => users(b) - users(a)), file => plural(users(file), "file")),
+          top("Largest.", [...code].sort((a, b) => b.lines - a.lines), file => plural(file.lines, "line"))))
+    }
+    const links = neighbours(file), own = D.symbols.filter(symbol => symbol.file === file)
+    return el("div", { className: "page" },
+      el("div", { className: "head" }, el("button", { className: "link", textContent: "‹ All files", onclick: () => go("map") }), el("h1", { className: file.name.length > 28 ? "hinted" : "", textContent: file.name }),
+        el("div", { className: "bar" }, btn("Open in Xcode", () => openInXcode(file.path), true), el("small", { className: "code", textContent: file.path })),
+        file.stale ? notice("Edited after its last build. Some links are best guesses by name.") : file.unbuilt || !D.index ? notice("Never built. Its links are best guesses by name.") : null),
+      card(cardHead("What it connects to.", `Thicker lines mean more uses.${!links.guessed ? "" : links.exact ? " Dotted lines are best guesses by name. Others are exact links (from Xcode)." : " Dotted lines are best guesses by name."}`), links), whole,
+      card(cardHead("In this file.", own.length ? parts(own.length) : "No types or functions outside tests"), el("ul", { className: "rows cols" }, own.map(({ node, name }) =>
+        el("li", { className: "row" }, el("button", { className: "code", textContent: name, title: "Open in Xcode", onclick: () => openInXcode(file.path, node.lineRange.start) }),
+          node.kind === "function" ? more("Follow", () => go("flows", node.id)) : el("small", { textContent: node.kind === "screen" ? "view" : node.declaration }))))))
+  },
+
+  screens(id) {
+    const edges = ways(), node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node), drawn = new Set(edges.flatMap(edge => [edge.from, edge.to]))
+    if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI views and how they open each other. This project has none, so start from its files.",
+      el("div", { className: "bar" }, btn("Open the map", () => zoom(null), true), btn("Take the tour", () => go("tour", 1))))
+    const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test)
+      .map(node => ({ node, count: D.taps.filter(tap => tap.owner === node).length })).sort((a, b) => b.count - a.count || a.node.name.localeCompare(b.node.name))
+    return el("div", { className: "page" }, head("Every screen, and the way in.", "Pick a screen to see its buttons."),
+      edges.length ? el("section", { className: "card" }, screenMap(id)) : note("ArchLens could not see how the screens of this project open each other."),
+      node ? el("section", { className: "card block", id: "picked" }, cardHead(`${node.name}.`, null, xcode(node.path, node.lineRange.start)), node.doc ? el("p", { className: "second" }, prose(node.doc)) : null,
+        taps.length ? el("ul", { className: "rows" }, taps.map(tap => tapRow(tap, listName(tap)))) : note("No buttons in this screen itself. Its parts can have some.")) : null,
+      others.length ? card(cardHead("Other views.", "Most are parts of the screens above. For the rest, ArchLens could not see how they open."), ...rows(others, 6, ({ node, count }) =>
+        el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, el("span", { textContent: node.name }),
+          el("small", { className: "num", textContent: count ? plural(count, "button") : "" }))))) : null)
+  },
+
+  flows(id, index) {
+    const node = nodes.get(id), tap = D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : D.example)
+    const bar = el("div", { className: "only" }), list = el("ul", {}), says = (tap, text) => `${tapName(tap)} ${tap.owner.name}`.toLowerCase().includes(text)
+    if (!tap && !node) return state("No buttons here.", "ArchLens found no button or control in this project. Any function can be followed too: find it with the search.", btn("Search", openSearch, true))
+    if (ui.screen !== tap?.owner) ui.screen = null
+    if (tap && !says(tap, ui.filter.trim().toLowerCase())) ui.filter = ""
+    const filter = el("input", { type: "search", placeholder: "Filter buttons", value: ui.filter, data: { "aria-label": "Filter buttons" } })
+    const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null,
+      "data-tip": [listName(each), each.kinds.length ? `Reaches: ${each.kinds.map(kind => D.words[kind]).join(", ")}` : ""].filter(Boolean).join("\n") } },
+    el("span", { textContent: where ? `${each.owner.name}, ${tapName(each)}` : tapName(each) }),
+    !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : null, dots(each.kinds))
+    const reveal = () => setTimeout(() => { const current = list.querySelector("[aria-current]"); if (current) list.scrollTop = current.offsetTop - list.offsetTop - 160 })
+    const fillList = () => {
+      ui.filter = filter.value
+      const found = D.taps.filter(each => (!ui.screen || each.owner === ui.screen) && says(each, filter.value.trim().toLowerCase())), bare = found.filter(each => !labeled(each))
+      const groups = [...group(found.filter(labeled), each => `${each.owner.name}, ${each.module.name}`)].sort((a, b) => a[0].localeCompare(b[0]))
+      bar.hidden = !ui.screen
+      bar.replaceChildren(el("span", { textContent: `Only ${ui.screen?.name}` }), el("button", { className: "link", textContent: "Show all", onclick: () => { ui.screen = null; fillList(); reveal() } }))
+      list.replaceChildren(...groups.map(([name, taps]) => el("li", {}, el("h3", { textContent: name }), taps.map(each => entry(each)))))
+      if (!found.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: D.taps.length ? "No button with that text" : "No buttons in this project" }))
+      if (bare.length) list.append(el("li", { style: "padding-top:16px" }, el("details", { open: bare.includes(tap) }, el("summary", { textContent: `${bare.length} unlabeled` }), bare.map(each => entry(each, true)))))
+    }
+    filter.oninput = fillList
+    fillList()
+    reveal()
+
+    const name = tap ? tapName(tap) : fullName(node), owner = tap ? tap.owner.name : base(node.path)
+    const title = head(name, tap ? `Everything this control in ${owner} can reach. Conditions in the code decide what really runs.`
+      + (tap.title ? "" : labeled(tap) ? " It has no text in the code, so its name here is what it does." : " It has no text in the code.")
+      : "Everything this function can reach. Conditions in the code decide what really runs.")
+    if (!tap?.title) title.firstChild.classList.add("hinted")
+    if (!tap) title.append(el("div", { className: "bar" }, xcode(node.path, node.lineRange.start), more("See its file", () => go("map", node.path))))
+    return el("div", { className: "split" },
+      el("div", { className: "listing" }, el("div", {}, filter, bar), list, el("div", { className: "key" }, D.effectKinds.map(kind => el("span", {}, el("i", { style: `--c:${COLORS[kind]}` }), BRIEF[kind] ?? D.words[kind])))),
+      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), (tap?.node ?? node).id, tap?.index, flow => tap ? route(flow, name, owner) : route(flow, node.name, ancestor(nodes.get(node.parent), "type", "screen")?.name ?? owner)), tap ? null : callers(node))))
+  },
+
+  changes() {
+    if (!D.impact) return el("div", { className: "page" }, el("div", { className: "bar spread", style: "align-items:end" }, head("What to check."), rangeMenu()),
+      card(cardHead("Changes cannot be shown."), notice(D.impactError ?? "They need a Git repository with at least one commit.")))
+    const away = screen => screen.changes ? screen.isNew ? "New" : "Changed" : screen.distance === 1 ? "Uses a change" : `${screen.distance} steps away`
+    const reach = el("div", {}, impactPicture(false)), first = D.screens.slice(0, FIRST), commits = D.commits
+    const groups = group([...D.codeChanges, ...D.changes.filter(change => !D.codeChanges.includes(change))], change => change.path)
+    const row = screen => el("li", {}, el("div", { className: "row" }, el("span", {}, screen.node.name, el("br"), el("small", { textContent: `${away(screen)} · ${screen.module?.name ?? ""}` })), screenLink(screen)))
+    const files = [...groups].map(([path, changes]) => el("div", { className: "file" },
+      el("div", { className: "bar spread" }, D.fileAt.has(path) ? el("button", { className: "link", textContent: base(path), onclick: () => go("map", path) }) : el("span", { textContent: base(path) }),
+        el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" })),
+      changes.map(change => el("div", { className: "chg" }, el("small", { textContent: MARK[change.status] }),
+        change.id ? el("button", { className: "code", textContent: change.name, title: "Open in Xcode", onclick: () => openInXcode(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
+    return el("div", { className: "page" },
+      el("div", { className: "block" }, el("div", { className: "bar spread", style: "align-items:end" }, head("What to check."), rangeMenu()),
+        commits.length ? el("div", {}, el("ul", { className: "commits" }, commits.slice(0, 5).map(commitRow)),
+          commits.length > 5 ? el("details", { style: "margin-top:8px" }, el("summary", { textContent: `Show ${commits.length - 5} more` }), el("ul", { className: "commits" }, commits.slice(5).map(commitRow))) : null) : null,
+        commits.length && D.uncommitted ? el("small", { textContent: "Your uncommitted work is included." }) : null),
+      !D.changes.length ? card(cardHead("No code changed.", "Nothing in the Swift code is different, apart from comments and formatting. Compare with an older commit to see more."))
+        : el("section", { className: "card block first-card" }, first.length
+          ? [cardHead("Check these first.", `${sentence(D.range)} changed ${plural(D.codeFiles.length, "file")}. Try ${first.length === 1 ? "this screen" : `these ${first.length} screens`} by hand.`),
+            el("ol", { className: "checks" }, first.map((screen, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 1 }), el("h3", { textContent: screen.node.name }),
+              el("small", { textContent: screen.module?.name ?? "" }), el("ul", { className: "why" }, reasons(screen).map(text => el("li", { textContent: text }))), screenLink(screen))))]
+          : cardHead("No screen to check.", `${sentence(D.range)} changed ${plural(D.codeFiles.length, "file")}. No screen was found that uses them.`), D.request ? explain() : null),
+      D.changes.length ? card(cardHead(D.screens.length ? "Screens to check." : "How far it reaches.", D.screens.length ? "Changed screens first, then the ones that use the most changes." : null,
+        D.far.length ? el("label", { className: "check" }, el("input", { type: "checkbox", onchange: event => reach.replaceChildren(impactPicture(event.target.checked)) }), "Show indirect effects") : null), reach,
+      ...rows(D.screens, 8, row), note(`“Can be affected” means the code leads there, not that something broke. ${D.usedByTests ? `${plural(D.usedByTests, "test file")} ${D.usedByTests === 1 ? "uses" : "use"} this code.` : "No unchanged test uses this code."}`)) : null,
+      D.changes.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
+        files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null,
+      D.changes.length ? card(cardHead("Where it landed.", null, changeKey()), plan(440, { colored: true })) : null)
+  },
+
+  tour(number) {
+    if (!D.tour.length) return state("Too little code for a tour.", "Start from the files instead.", btn("Open the map", () => zoom(null), true))
+    const index = Math.max(0, Math.min(D.tour.length - 1, (Number(number) || 1) - 1)), step = D.tour[index], last = index === D.tour.length - 1, ALSO = "Also starts here: "
+    const items = step.items.map(item => ({ ...item, note: item.note.en })), also = items.filter(item => item.note.startsWith(ALSO)), main = items.filter(item => !also.includes(item))
+    const line = item => el("div", { className: "step" }, el("span", { className: "name", textContent: item.name }),
+      item.path.endsWith(".swift") ? xcode(item.path, item.line) : el("small", { className: "code", textContent: item.path }),
+      item.note ? el("p", {}, prose(item.note)) : null, item.doc ? el("p", { className: "doc" }, prose(item.doc)) : null)
+    const uses = item => Number(item.note.match(/Used in (\d+)/)?.[1] ?? 0)
+    const picture = { modules: architecture, screens: () => ways().length ? screenMap() : null, types: () => el("ul", { className: "bars" }, items.map(item =>
+      el("li", {}, el("span", { textContent: item.name }), el("i", { style: `width:${uses(item) / uses(items[0]) * 100}%` }), el("small", { className: "num", textContent: plural(uses(item), "file") })))) }[step.kind]?.()
+    return el("div", { className: "page", style: "max-width:1104px" },
+      el("div", { className: "block" }, el("div", { className: "stops", data: { role: "group", "aria-label": "Tour stops" } }, D.tour.map((stop, at) =>
+        el("button", { title: stop.title.en, data: { "aria-label": stop.title.en, "aria-current": at === index ? "step" : null }, onclick: () => go("tour", at + 1) }))), head(`${step.title.en}.`, step.text.en)),
+      picture ? el("section", { className: "card" }, picture) : null,
+      el("section", { className: "card" }, step.kind === "flow" ? el("ol", { className: "route" }, items.map(item => el("li", { className: "on" }, line(item)))) : main.map(item => el("div", { className: "place" }, line(item)))),
+      also.length ? el("section", { className: "card" }, el("h3", { textContent: "Also starts here: helper process" }), also.map(item => el("div", { className: "place" }, line({ ...item, note: sentence(item.note.slice(ALSO.length)) })))) : null,
+      el("div", { className: "bar", style: "gap:12px" }, index ? btn("Back", () => go("tour", index)) : null, btn(last ? "Explore the map" : "Continue", () => last ? zoom(null) : go("tour", index + 2), true),
+        last ? null : el("small", { textContent: `Next: ${D.tour[index + 1].title.en}` })))
+  },
+
+  build() {
+    const list = (title, text, test) => {
+      const files = D.graph.nodes.filter(node => node.kind === "file" && test.has(node.path))
+      return files.length ? card(cardHead(title, text), ...rows(files, 20, file => el("li", {}, D.fileAt.has(file.path)
+        ? el("button", { className: "row", onclick: () => go("map", file.path) }, el("span", { textContent: file.name }), el("small", { textContent: file.path })) : el("span", { className: "row", textContent: file.path })))) : null
+    }
+    const built = D.index?.newestIndex
+    return el("div", { className: "page" }, head(D.index ? `Up to date for ${D.index.indexedFiles} of ${plural(D.allFiles, "file")}.` : "Never built.",
+      D.index ? "When Xcode builds a project, it notes what every name means. In files built since their last edit, links are exact. In the others they are best guesses by name, and some can be wrong."
+        : "Links are best guesses by name, and some can be wrong. Build the project once in Xcode, then reload this page for exact links."),
+    built ? note(`Last build: ${new Date(built).toLocaleString("en")}. Build in Xcode and reload this page to update.`) : null,
+    list("Edited after their last build.", null, new Set(D.index?.staleFiles)), list("Never built.", "Files of a target that was not built on this Mac", new Set(D.index?.missingFiles)))
+  },
+}
+const STOPS = { start: "where it starts", modules: "its modules", screens: "its main screens", types: "its most used types", flow: "one tap followed to the end" }
+const BRIEF = { process: "Runs a program", system: "Controls system" }
+
+/** A flow as a picture or step by step, with what it reaches on top. */
+function route(flow, name, owner) {
+  const effects = effectsOf(flow.start), kinds = D.effectKinds.filter(kind => effects.some(effect => effect.kind === kind)), count = kind => effects.filter(effect => effect.kind === kind).length
+  const all = stepsOf(flow.start), distinct = test => new Set(all.filter(test).map(step => step.name)).size, sure = distinct(step => isNew(step.mark)), near = distinct(step => step.mark === "uses")
+  let only = null
+  const body = card(), tabs = ["Diagram", "Steps"].map(view => el("button", { textContent: view, onclick: () => show(view) }))
+  const chips = kinds.map(kind => el("button", { className: "chip", data: { "aria-pressed": "false" }, onclick: event => {
+    only = only === kind ? null : kind
+    for (const chip of chips) chip.setAttribute("aria-pressed", String(chip === event.currentTarget && only === kind))
+    dim()
+  } }, square(kind), D.words[kind], el("span", { className: "second num" })))
+  const dim = () => {
+    for (const effect of body.querySelectorAll(".fx")) effect.classList.toggle("dim", !!only && effect.dataset.kind !== only)
+    for (const box of body.querySelectorAll(".board .sq")) box.classList.toggle("dim", !!only && box.style.getPropertyValue("--c") !== COLORS[only])
+    if (only) for (const details of body.querySelectorAll("details.sub")) if (details.querySelector(`[data-kind=${only}]`)) details.open = true
+  }
+  const mark = kind => kind ? el("span", { className: "mark" + (isNew(kind) ? " now" : ""), textContent: MARK[kind] }) : null
+  const item = (step, depth) => el("li", { className: step.effects.length ? "on" : "" },
+    el("div", { className: "step" }, el("span", { className: "bar", style: "gap:4px 8px" }, el("span", { className: "name", textContent: depth ? step.name : name }), mark(step.mark)),
+      el("div", { className: "bar", style: "gap:0 12px" }, xcode(step.path, step.line), el("small", { textContent: [step.module, step.implementation && "one of the implementations", step.passed && "passed on, runs later",
+        step.via.length && `through ${step.via.join(", ")}`, !step.confirmed && "best guess by name", step.repeated && "shown elsewhere on this route", step.cut && `${plural(step.cut, "more call")} not followed`].filter(Boolean).join(", ") })),
+      step.doc && depth ? el("p", { className: "doc" }, prose(step.doc)) : null,
+      step.effects.length ? el("div", { className: "fxs" }, step.effects.map(effect => el("div", { className: "fx", data: { "data-kind": effect.kind } }, square(effect.kind),
+        el("span", {}, D.words[effect.kind], el("br"), el("small", { textContent: effect.what + (effect.source === "index" ? "" : " (best guess by name)") })), el("small", { className: "num", textContent: `line ${effect.line}` })))) : null,
+      step.helpers.length ? el("details", {}, el("summary", { textContent: `${plural(step.helpers.length, "call")} with no effect found` }),
+        el("small", { className: "code", textContent: step.helpers.map(({ name, mark }) => name + (mark ? ` (${MARK[mark].toLowerCase()})` : "")).join(", ") })) : null),
+    !step.steps.length ? null : depth < 3 ? el("ol", { className: "route sub" }, step.steps.map(next => item(next, depth + 1)))
+      : el("details", { className: "sub" }, el("summary", { textContent: `Show ${plural(step.steps.length, "next step")}${andChanged(step.steps.reduce((sum, next) => sum + changedIn(next), 0))}` }),
+        el("ol", { className: "route" }, step.steps.map(next => item(next, depth + 1)))))
+  const show = view => {
+    ui.view = view
+    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.textContent === view))
+    const picture = view === "Steps" ? null : flowDiagram(flow, name, owner, () => show("Steps"), 176, 29)
+    // Says only what is in the picture.
+    const notes = picture ? [picture.guessed && (picture.exact ? "Solid lines are exact links (from Xcode). Dotted lines are best guesses by name." : "Dotted lines are best guesses by name."),
+      picture.hiddenMore && `+${picture.hiddenMore} means ${plural(picture.hiddenMore, "more step")} after it.`, all.some(step => step.helpers.length) && "Steps also lists the calls with no effect."].filter(Boolean) : []
+    body.replaceChildren(picture ?? el("ol", { className: "route" }, item(flow.start, 0)), notes.length ? el("small", { className: "notes", textContent: notes.join(" ") }) : "")
+    chips.forEach((chip, index) => {
+      const kind = kinds[index]
+      chip.lastChild.textContent = picture && (picture.drawn[kind] ?? 0) !== count(kind) ? `${count(kind)} in Steps` : count(kind)
+    })
+    dim()
+  }
+  show(ui.view)
+  return [
+    chips.length ? el("div", { className: "chips" }, chips) : note("No network, file, system or state change was found on this route."),
+    !D.changes.length ? null : sure + near ? el("div", { className: "marks" }, sure ? [mark("modified"), `${plural(sure, "step")} new or changed in ${D.range}`] : null,
+      near ? [mark("uses"), `${plural(near, "step")} directly ${near === 1 ? "uses" : "use"} changed code`] : null) : note(`Nothing on this route changed in ${D.range}.`),
+    flow.unbuilt.length ? notice(`Some calls can be missing. Edited after the last build, or never built: ${flow.unbuilt.map(base).join(", ")}`) : null,
+    el("div", { className: "seg", style: "justify-self:start", data: { role: "group", "aria-label": "View" } }, tabs), body,
+  ]
+}
+
+/** Who uses a function. */
+function callers(node) {
+  const test = moduleOf(node)?.test, users = [...group((D.incoming.get(node.id) ?? []).filter(edge => test || !moduleOf(nodes.get(edge.from))?.test), edge => edge.from)]
+  return card(cardHead("Used by.", users.length ? null : "No use was found. The system, a test or a button’s action can still call it."), ...rows(users, 12, ([id, edges]) => {
+    const from = nodes.get(id), [{ path, line, source }] = edges
+    return el("li", { className: "row" }, el("button", { className: "code", textContent: fullName(from), onclick: () => from.kind === "function" ? go("flows", id) : go("map", from.path) }),
+      el("span", { className: "bar", style: "gap:0 12px" }, source === "index" ? null : el("small", { textContent: "best guess by name" }), path ? xcode(path, line) : null))
+  }))
+}
+
+// MARK: Shell
+
+const NAMES = { home: "Home", map: "Map", screens: "Screens", flows: "Flows", changes: "Changes", tour: "Tour" }
+const go = (...parts) => {
+  const hash = `#${parts.map(encodeURIComponent).join("/")}`
+  location.hash === hash ? render() : location.hash = hash
+}
+/** The address holds the page and what is picked, so Back works and a reload keeps its place. */
+function render() {
+  let [page, ...picked] = location.hash.slice(1).split("/")
+  try { picked = picked.map(decodeURIComponent) } catch { picked = [] }
+  if (!Object.hasOwn(pages, page)) page = "home"
+  document.querySelector("nav").replaceChildren(...Object.entries(NAMES).map(([id, name]) =>
+    el("button", { data: { "aria-current": id === page ? "page" : null }, onclick: () => { ui.zoom = null; go(id) } }, icon(id), name)))
+  if (!D) return
+  const body = pages[page](...picked)
+  if (!D.index && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are best guesses by name and some can be wrong. Build it once in Xcode and reload."))
+  $("main").replaceChildren(body)
+  $("main").scrollTop = 0
+  if (page === "screens" && picked.length) $("picked")?.scrollIntoView({ block: "nearest" })
+  document.querySelector("nav [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" })
+  document.title = `${NAMES[page] ?? "Last build"}, ${D.name}`
 }
 
 // MARK: Search
 
-function search() {
+function openSearch() {
+  if (!D) return
+  $("query").value = ""
+  find()
+  $("search").showModal()
+  $("query").focus()
+}
+function find() {
   const query = $("query").value.trim().toLowerCase()
-  if (!query) return $("results").replaceChildren()
-  const rank = node => {
-    const name = node.name.toLowerCase()
-    return name.startsWith(query) ? 0 : name.includes(query) ? 1 : fullName(node).toLowerCase().includes(query) ? 2 : 9
-  }
-  const found = graph.nodes.filter(n => n.declaration !== "extension" && ($("tests").checked || !isTest(n)))
-    .map(node => ({ node, rank: rank(node) })).filter(r => r.rank < 9)
-    .sort((a, b) => a.rank - b.rank || a.node.name.length - b.node.name.length).slice(0, 30)
-  const buttons = taps.filter(tap => tap.title?.toLowerCase().includes(query)).slice(0, 8)
-  $("results").replaceChildren(...buttons.map(tapRow), ...found.length || buttons.length
-    ? found.map(({ node }) => row(node.id, fullName(node), `${node.declaration ?? node.kind}, ${node.path}`, "", true))
-    : [el("p", { textContent: "Nothing with that name." })])
+  const hit = (kind, title, where, open) => el("button", { onclick: () => { $("search").close(); open() } }, el("small", { textContent: kind }),
+    el("span", {}, el("span", { className: "code", textContent: title }), el("br"), el("small", { textContent: where })))
+  const best = (items, name, limit) => items.map(item => {
+    const text = name(item).toLowerCase()
+    return { item, length: text.length, rank: text.startsWith(query) || text.includes(`.${query}`) ? 0 : text.includes(query) ? 1 : 9 }
+  }).filter(each => each.rank < 9).sort((a, b) => a.rank - b.rank || a.length - b.length).slice(0, limit).map(each => each.item)
+  if (!query) return $("hits").replaceChildren(el("p", { textContent: "Type a name, or the text on a button" }))
+  const hits = [
+    ...best(D.taps.filter(labeled), tapName, 5).map(tap => hit("Button", tapName(tap), `${tap.owner.name}, ${tap.module.name}`, () => go("flows", tap.node.id, tap.index))),
+    ...best(D.files.filter(file => ui.tests || !file.module.test), file => file.name, 5).map(file => hit("File", file.name, file.module.name, () => go("map", file.path))),
+    ...best(D.symbols, symbol => symbol.name, 12).map(({ node, name, file }) => hit(node.kind === "function" ? "Function" : "Type", name, `${file.name}:${node.lineRange.start}`,
+      () => node.kind === "function" ? go("flows", node.id) : go("map", file.path))),
+  ]
+  $("hits").replaceChildren(...hits.length ? hits : [el("p", { textContent: "Nothing with that name" })])
 }
-
-const closeSearch = () => { $("results").replaceChildren() }
-
-// MARK: Navigation
-
-/** The address holds the view and the selection, so Back works and a reload keeps its place. */
-function select(id) {
-  closeSearch()
-  location.hash = `${view}/${encodeURIComponent(id)}`
+$("find").append(icon("search"), "Search", el("kbd", { textContent: "⌘K" }))
+$("find").onclick = openSearch
+$("query").oninput = find
+$("search").onclick = event => { if (event.target === $("search")) $("search").close() }
+$("search").onkeydown = event => {
+  const buttons = [...$("hits").querySelectorAll("button")], at = buttons.indexOf(document.activeElement)
+  const act = { Escape: () => $("search").close(), ArrowDown: () => buttons[at + 1]?.focus(), ArrowUp: () => (buttons[at - 1] ?? $("query")).focus(), Enter: at < 0 ? () => buttons[0]?.click() : null }[event.key]
+  if (act) { event.preventDefault(); act() }
 }
+addEventListener("keydown", event => {
+  if (!(event.metaKey || event.ctrlKey) || event.key !== "k") return
+  event.preventDefault()
+  if (!$("search").open) openSearch()
+})
 
-function draw() {
-  for (const button of document.querySelectorAll("nav button")) button.setAttribute("aria-pressed", button.dataset.view === view)
-  if (view === "flows") return tapIndex != null || nodes.get(selected)?.kind === "function" ? drawFlow() : drawTaps()
-  view === "screens" ? drawScreens() : drawMap()
-  drawPanel()
+// MARK: Theme and tooltips
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  $("theme").replaceChildren(icon("sun"), theme === "dark" ? "Light theme" : "Dark theme")
 }
+setTheme(localStorage.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"))
+$("theme").onclick = () => setTheme(localStorage.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark")
 
-function route() {
-  const [, name, id, tap] = /^#(\w+)\/?([^/]*)\/?(\d*)$/.exec(location.hash) ?? []
-  view = ["screens", "flows", "changes", "tour"].includes(name) ? name : "map"
-  if (view === "tour" && /^\d+$/.test(id)) step = Math.max(0, Math.min(tour.steps.length, Number(id)) - 1)
-  selected = nodes.has(decodeURIComponent(id ?? "")) ? decodeURIComponent(id) : null
-  tapIndex = view === "flows" && tap && nodes.get(selected)?.taps?.[tap] ? Number(tap) : null
-  draw()
+const tip = $("tip"), hideTip = () => tip.classList.remove("on")
+/** The full text of anything cut short, and of parts with a `data-tip`, at once and also for the keyboard. */
+function showTip(event) {
+  const own = event.target.closest?.("[data-tip]")
+  const cut = own ? [] : [event.target, ...event.target.closest?.("button")?.querySelectorAll("b, small, span") ?? []]
+    .filter(node => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).textOverflow === "ellipsis")
+  const host = own ?? cut[0]
+  if (!host || event.type === "focusin" && !event.target.matches(":focus-visible")) return hideTip()
+  tip.textContent = own ? own.dataset.tip : [...new Set(cut.map(node => node.textContent))].join("\n")
+  const a = host.getBoundingClientRect(), b = tip.getBoundingClientRect(), below = a.bottom + 6
+  tip.style.left = `${Math.max(8, Math.min(a.left, innerWidth - b.width - 8))}px`
+  tip.style.top = `${below + b.height < innerHeight - 8 ? below : Math.max(8, a.top - b.height - 6)}px`
+  tip.classList.add("on")
 }
+addEventListener("pointerover", showTip)
+addEventListener("focusin", showTip)
+for (const name of ["scroll", "pointerdown", "keydown", "hashchange"]) addEventListener(name, hideTip, true)
+document.documentElement.addEventListener("pointerleave", hideTip)
 
-fetch("/map.json").then(async response => {
-  if (!response.ok) throw new Error(await response.text())
-  load(await response.json())
-  const name = graph.metadata.root.split("/").at(-1)
-  $("title").textContent = name
-  document.title = `${name}, ArchLens`
-  drawIndex()
-  route()
-  addEventListener("hashchange", route)
-  addEventListener("resize", () => !["screens", "flows"].includes(view) && drawMap())
-  $("tests").onchange = draw
-  for (const button of document.querySelectorAll("nav button"))
-    button.onclick = () => {
-      const to = button.dataset.view
-      location.hash = to === "tour" ? `tour/${step + 1}` : `${to}/${selected ? encodeURIComponent(selected) : ""}`
-    }
-  $("query").oninput = search
-  $("query").onkeydown = event => { if (event.key === "Enter") $("results").querySelector("button")?.click() }
-  $("search").onkeydown = event => {
-    if (event.key === "Escape") closeSearch()
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (!step) return
-    event.preventDefault()
-    const stops = [$("query"), ...$("results").querySelectorAll("button")]
-    stops[Math.max(0, Math.min(stops.length - 1, stops.indexOf(document.activeElement) + step))].focus()
-  }
-  document.addEventListener("click", event => { if (!$("search").contains(event.target)) closeSearch() })
-}).catch(error => { $("main").replaceChildren(el("p", { id: "message", textContent: `The scan failed: ${error.message}` })) })
+// MARK: Start
+
+async function start() {
+  $("main").replaceChildren(state("Reading the project.", "Finding files, screens and connections.", el("div", { className: "meter busy" }, el("i"))))
+  const answer = await fetch(`/map.json${location.search}`).catch(() => null), retry = btn("Try again", start, true)
+  if (!answer) return $("main").replaceChildren(state("ArchLens isn’t running.", "Start it again in Terminal with archlens serve and your project’s folder, then try again. Your place is kept.", retry))
+  if (!answer.ok) return $("main").replaceChildren(state("The project could not be read.", await answer.text(), retry))
+  load(await answer.json())
+  $("project").textContent = D.name
+  $("root").textContent = D.root.replace(/^\/Users\/[^/]+/, "~")
+  const [text, meter, link] = $("build").children
+  text.textContent = D.index ? `Up to date for ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
+  meter.firstChild.style.width = `${(D.index?.indexedFiles ?? 0) / D.allFiles * 100}%`
+  link.onclick = () => go("build")
+  $("build").hidden = false
+  render()
+}
+addEventListener("hashchange", render)
+render()
+start()
 </script>
 </body>
 </html>

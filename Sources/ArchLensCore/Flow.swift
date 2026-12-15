@@ -200,7 +200,7 @@ extension Flow {
     public func markdown(language: String) -> String {
         func say(_ en: String, _ tr: String) -> String { language == "tr" ? tr : en }
         func kind(_ effect: Effect) -> String { effect.kind.words[language] ?? effect.kind.rawValue }
-        func guess(_ source: Edge.Source) -> String { source == .index ? "" : say(" (matched by name)", " (isimle eşleşti)") }
+        func guess(_ source: Edge.Source) -> String { source == .index ? "" : say(" (best guess by name)", " (isimle eşleşti)") }
 
         let heading = title.map { "“\($0)” (\(start.name))" } ?? start.name
         var lines = ["# \(heading)", "", "`\(start.path)\(start.line.map { ":\($0)" } ?? "")`", "", "## \(say("What it reaches", "Nereye ulaşıyor"))", ""]
@@ -227,7 +227,7 @@ extension Flow {
             if step.implementation { notes.append(say("one of the implementations", "uygulamalardan biri")) }
             if step.passed { notes.append(say("passed on, runs later", "değer olarak verilir, sonra çalışır")) }
             if !step.via.isEmpty { notes.append(say("through ", "aradan geçtiği: ") + step.via.map { "`\($0)`" }.joined(separator: ", ")) }
-            if !step.confirmed { notes.append(say("matched by name", "isimle eşleşti")) }
+            if !step.confirmed { notes.append(say("best guess by name", "isimle eşleşti")) }
             if step.repeated { notes.append(say("shown elsewhere in this flow", "bu akışta başka yerde açık")) }
             if step.cut > 0 { notes.append(say("\(step.cut) more calls not followed, see --depth", "\(step.cut) çağrı daha izlenmedi, bkz. --depth")) }
             lines.append("\(indent)- **`\(step.name)`** \(step.module), `\(step.path)\(step.line.map { ":\($0)" } ?? "")`"

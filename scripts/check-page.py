@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Opens every page of the map in Chrome and reports errors, bad text, overlaps and overflow.
+
+    archlens serve ~/MyApp --port 4190 --no-open
+    scripts/check-page.py 4190 [width height]
+
+Tests Sources/archlens/Web/index.html as it is on disk. Button presses that would
+send something (to Claude, to Xcode) stop here and never reach ArchLens.
+"""
+import http.server, json, pathlib, subprocess, sys, tempfile, threading, urllib.error, urllib.request
+
+PORT = sys.argv[1]
+SIZE = ",".join(sys.argv[2:4]) or "1440,1000"
+PAGE = pathlib.Path(__file__).parent.parent / "Sources/archlens/Web/index.html"
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:"
+
+# Chrome ignores address changes after about 200 of them, so the test keeps the address in a variable.
+ADDRESS = "const address = { now: '', get hash() { return this.now }, set hash(to) { this.now = to[0] === '#' ? to : `#${to}`; queueMicrotask(render) } }"
+TEST = r"""<script>const send = window.fetch; (async () => {
+const bad = new Set(), seen = new Set(), posts = [], report = {}
+try {
+addEventListener("error", event => bad.add(`${address.hash} error ${event.message}`))
+addEventListener("unhandledrejection", event => bad.add(`${address.hash} error ${event.reason}`))
+window.fetch = (address, options) => {
+  if (options?.method !== "POST") return send(address, options)
+  posts.push(address)
+  return Promise.resolve(new Response(address.startsWith("/summary/") ? "The answer" : ""))
+}
+const wait = ms => new Promise(done => setTimeout(done, ms))
+const until = async test => { for (let i = 0; i < 600 && !test(); i++) await wait(5); return test() }
+const text = () => $("main").innerText
+// Comments of the project may say anything.
+const own = () => [...document.querySelectorAll(".doc, .step p, #picked p")].reduce((rest, doc) => rest.replace(doc.innerText, ""), text())
+let opened = 0
+const look = async name => {
+  if (!await until(() => !/Following the calls/.test(text()))) bad.add(`${name} never ready`)
+  await wait(0)
+  opened++
+  seen.add(text())
+  if (/undefined|NaN|\[object|\bnull\b|Infinity/.test(own())) bad.add(`${name} text ${own().match(/.{0,30}(undefined|NaN|\[object|\bnull\b|Infinity).{0,30}/)?.[0]}`)
+  if (document.documentElement.scrollWidth > innerWidth) bad.add(`${name} too wide`)
+  const boxes = [...document.querySelectorAll(".board .node")].map(box => box.getBoundingClientRect())
+  if (boxes.some((a, i) => boxes.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) bad.add(`${name} boxes overlap`)
+  for (const box of document.querySelectorAll(".module")) if (box.scrollHeight > box.clientHeight + 1) bad.add(`${name} module cut`)
+}
+const slow = []
+const open = async (...parts) => {
+  const start = performance.now()
+  go(...parts)
+  await wait(0)
+  slow.push([Math.round(performance.now() - start), parts.join("/")])
+  await look(parts.join("/"))
+}
+for (let i = 0; i < 600 && !D; i++) await wait(100)
+await wait(50)
+for (const page of ["home", "map", "screens", "flows", "changes", "build"]) await open(page)
+for (let i = 0; i < Math.max(1, D.tour.length); i++) await open("tour", i + 1)
+for (const file of D.files) await open("map", file.path)
+for (const node of D.graph.nodes) if (node.kind === "screen") await open("screens", node.id)
+for (const view of ["Diagram", "Steps"]) {
+  ui.view = view
+  for (const tap of D.taps) {
+    await open("flows", tap.node.id, tap.index)
+    if (!document.querySelector(".tap[aria-current]")) bad.add(`${tapName(tap)} not in the list`)
+    const flow = await flowOf(tap.node.id, tap.index), kinds = D.effectKinds.filter(kind => effectsOf(flow.start).some(effect => effect.kind === kind))
+    if (kinds.join() !== tap.kinds.join()) bad.add(`${tap.node.id}/${tap.index} dots ${tap.kinds} but flow ${kinds}`)
+  }
+  for (const node of D.symbols.map(symbol => symbol.node).filter(node => node.kind === "function").filter((_, i, all) => i % Math.ceil(all.length / 80) === 0)) await open("flows", node.id)
+}
+ui.view = "Diagram"
+ui.tests = ui.hot = true
+await open("map")
+for (const module of D.modules) { zoom(module); await wait(30); await look(`zoom ${module.name}`) }
+ui.tests = ui.hot = false
+await open("changes")
+const press = name => { const button = [...document.querySelectorAll("button")].find(button => button.textContent === name && button.getClientRects().length); button?.click(); return !!button }
+let claude = "no request"
+if (press("Explain with Claude")) { await wait(20); claude = /The answer/.test(text()) && posts.length === 1 && posts[0] === `/summary/${D.requestID}/en` }
+await open("map", D.files[0].path)
+press("Open in Xcode")
+for (const link of document.querySelectorAll(".cols .code")) { link.click(); break }
+openSearch()
+$("query").value = D.files[0].name.slice(0, 4)
+find()
+const hits = $("hits").querySelectorAll("button").length
+$("query").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
+Object.assign(report, { claude, xcode: posts.filter(post => post.startsWith("/open")).slice(0, 2), hits, closed: !$("search").open, opened, different: seen.size, slowest: slow.sort((a, b) => b[0] - a[0]).slice(0, 3) })
+} catch (error) { bad.add(`${address.hash} check stopped: ${error.stack}`) }
+await send("/done", { method: "POST", body: JSON.stringify({ project: D?.name, width: innerWidth, ...report, bad: [...bad] }) })
+})()</script>"""
+
+result, done = {}, threading.Event()
+
+class Proxy(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_): pass
+
+    def answer(self, status, kind, body):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", POLICY)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.split("?")[0] == "/":
+            page = PAGE.read_text().replace('"use strict"', '"use strict"\n' + ADDRESS, 1).replace("location.hash", "address.hash")
+            return self.answer(200, "text/html; charset=utf-8", page.replace("</body>", TEST + "</body>").encode())
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}{self.path}") as reply: self.answer(200, reply.headers["Content-Type"], reply.read())
+        except urllib.error.HTTPError as error: self.answer(error.code, "text/plain", error.read())
+
+    def do_POST(self):
+        if self.path != "/done": return self.answer(403, "text/plain", b"")
+        result.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.answer(200, "text/plain", b"")
+        done.set()
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+    chrome = subprocess.Popen([CHROME, "--headless=new", "--no-first-run", f"--user-data-dir={profile}", f"--window-size={SIZE}", "--remote-debugging-port=0",
+                               f"http://127.0.0.1:{server.server_port}/"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finished = done.wait(300)
+    chrome.terminate()
+    chrome.wait()
+if not finished: sys.exit("The page did not finish in 300 seconds.")
+bad = result.pop("bad")
+print(json.dumps(result, ensure_ascii=False))
+for line in bad[:20]: print("  BAD", line)
+print(f"{len(bad)} problems")
+sys.exit(bool(bad))
