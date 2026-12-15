@@ -69,12 +69,12 @@ Benzer yaklaşım: grapha (Index Store → SwiftSyntax → tree-sitter sırası)
 | 5. Giriş turu | Tamam | Tour ve `archlens tour --out`, Türkçe ve İngilizce | Belge yorumları çevrilmiyor, kaynakta yazdığı dilde kalıyor |
 
 ### İlk plandan değişenler
-- **SQLite yok:** deckOS yaklaşık 1-2 saniyede baştan taranıyor, saklamaya gerek olmadı.
+- **SQLite yok:** dosyalar aynı anda okunuyor ve değişmeyenler program açıkken bellekte tutuluyor; diske saklamaya gerek olmadı.
 - **React yok:** web arayüzü programın içine gömülü tek bir HTML dosyası.
 - **AI, API anahtarıyla değil** Mac'teki `claude` komutuyla ve yalnızca istenince çalışıyor.
 
 ### Bilinen genel eksikler
-- Derlenmemiş veya derlemeden sonra değişmiş dosyalarda bağlantılar isimle eşleşiyor, yanlış olabilir.
+- Derlenmemiş veya derlemeden sonra değişmiş dosyalarda bağlantılar isimle eşleşiyor, yanlış olabilir. `serve --fresh-index` bunu projenin bir kopyasını derleyerek giderir; sayfada henüz düğmesi yok.
 - deckOS, HeadLink, mixr ve ArchLens'in kendisinde denendi. UIKit ağırlıklı, storyboard kullanan veya çok büyük bir projede denenmedi.
 - Swift olmayan kod (HeadLink'teki C++ köprüsü gibi) haritada yok.
 - Kurulum paketi yok; kaynaktan derleniyor.

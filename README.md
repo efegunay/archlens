@@ -21,7 +21,7 @@ The words are made from names and comments in the code by fixed rules (`Words.sw
 
 A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in Xcode when you pick them.
 
-Reload the page to scan again. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
+Reload the page to scan again; only files that changed are read. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
 
 `archlens scan ~/MyApp --out out/graph.json` writes the same graph as JSON.
 
@@ -65,9 +65,15 @@ All of them take these options. `--exclude` takes comma separated directory name
 
 ## The index
 
-If the project was built with Xcode or SwiftPM, the compiler left an index of what every name means, and ArchLens uses it. It looks in the project's own directories (`build`, `.build`...) and in DerivedData for projects at that path. `--index-store <Index.noindex/DataStore>` picks one instead. ArchLens never builds the project.
+If the project was built with Xcode or SwiftPM, the compiler left an index of what every name means, and ArchLens uses it. It looks in the project's own directories (`build`, `.build`...) and in DerivedData for projects at that path. `--index-store <Index.noindex/DataStore>` picks one instead. ArchLens never builds the project in its own place.
 
 With several indexes, each file uses every build newer than its last edit. A file edited since it was last built is matched by name until you build again; the scan lists those files. Without an index everything is matched by name.
+
+`archlens serve ~/MyApp --fresh-index` keeps the links exact while you edit. A few seconds after an edit it updates a copy of the project in `~/Library/Caches/ArchLens`, builds every scheme of the copy in the background, and says in the terminal when to reload the page. Neither the project nor the builds you make in Xcode are touched.
+
+- It is off until you ask for it, because building **runs the project's scripts, macros and plugins and can download packages: use it only for a project that you trust**.
+- The first build takes as long as a clean build, later ones only build what changed. The copy and its builds stay, about 1 GB for a medium project; delete the folder to get the space back.
+- A file counts as up to date only when the copy that was built has the same text. Code that does not compile can keep links by name; the terminal shows the first errors.
 
 ## The graph
 

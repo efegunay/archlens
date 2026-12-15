@@ -17,6 +17,13 @@ struct Serve: AsyncParsableCommand {
     @Flag(help: "Print the address without opening the browser.")
     var noOpen = false
 
+    @Flag(help: "Build a copy of the project in the background after each edit, so that links stay exact. Runs the project's build scripts: only for projects you trust.")
+    var freshIndex = false
+
+    func validate() throws {
+        if freshIndex, project.indexStore != nil { throw ValidationError("Use --fresh-index or --index-store, not both.") }
+    }
+
     func run() async throws {
         _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
@@ -111,6 +118,7 @@ struct Serve: AsyncParsableCommand {
         print("\(address) (Control-C stops it)")
         fflush(stdout)
         if !noOpen { try Process.run(URL(filePath: "/usr/bin/open"), arguments: [address]) }
+        if freshIndex { try await FreshIndex(project).watch() }
         while true { try await Task.sleep(for: .seconds(3600)) }
     }
 }

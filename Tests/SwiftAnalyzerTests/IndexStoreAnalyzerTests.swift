@@ -120,6 +120,32 @@ private let use = """
     ]))
 }
 
+@Test func buildOfACopyCountsByContents() async throws {
+    let copy = try Fixture(["Model.swift": model, "Use.swift": use])
+    let project = FileManager.default.temporaryDirectory.appending(path: "archlens-original-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: project) }
+    try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: copy.root.appending(path: "App"), to: project.appending(path: "App"))
+    func stale() async throws -> [String]? {
+        let stores = IndexReader.discover(root: copy.root, derivedData: copy.root.appending(path: "none"))
+        return try await IndexStoreAnalyzer(stores: [], copy: IndexedCopy(root: copy.root, stores: stores)).analyze(root: project, excluding: []).metadata.index?.staleFiles
+    }
+    func write(_ source: String, modified: Date) throws {
+        let file = project.appending(path: "App/Use.swift")
+        try Data(source.utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
+    }
+
+    // A newer date alone changes nothing; another text does, also with an old date (edited while the build ran).
+    try write(use, modified: Date() + 60)
+    #expect(try await stale() == [])
+    try write(use + "\n// edited", modified: Date() - 3600)
+    #expect(try await stale() == ["App/Use.swift"])
+    // Copied after the build, and not built yet.
+    try copy.write("Use.swift", use + "\n// edited", modified: Date() + 60)
+    #expect(try await stale() == ["App/Use.swift"])
+}
+
 @Test func storeMustExist() {
     #expect(throws: (any Error).self) { try IndexStoreAnalyzer(stores: [URL(filePath: "/nonexistent-archlens")]) }
 }

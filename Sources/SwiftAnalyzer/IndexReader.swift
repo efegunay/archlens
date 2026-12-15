@@ -1,6 +1,12 @@
 import Foundation
 import IndexStore
 
+/// A copy of the project that ArchLens builds itself, and the index stores of those builds.
+public struct IndexedCopy: Sendable {
+    public var root: URL, stores: [URL]
+    public init(root: URL, stores: [URL]) { (self.root, self.stores) = (root, stores) }
+}
+
 /// What the compiler recorded about the project's files, from one or more index stores.
 struct IndexReader {
     struct Occurrence {
@@ -19,6 +25,10 @@ struct IndexReader {
         var store: Int
         var date: Date
         var record: String
+        /// Of a build of the copy: whether it saw what the file says now. Nil: the dates tell.
+        var isCurrent: Bool?
+
+        func saw(_ modified: Date) -> Bool { isCurrent ?? (date >= modified) }
     }
 
     private let stores: [IndexStore]
@@ -26,13 +36,16 @@ struct IndexReader {
     private(set) var newestUnit: Date?
 
     /// `paths` are relative to `root`; units of other files are ignored.
-    init(stores urls: [URL], root: URL, paths: Set<String>) async throws {
+    init(stores urls: [URL], copy: IndexedCopy? = nil, root project: URL, paths: Set<String>) async throws {
         let library = try await IndexStoreLibrary.at(dylibPath: try Self.libraryPath())
-        stores = try urls.map { try library.indexStore(at: $0) }
-        // The compiler may have seen the project through a symlink (/tmp) or its target (/private/tmp).
-        let prefixes = Set([root.path, Self.realPath(root.path)]).map { $0 + "/" }
+        stores = try (urls + (copy?.stores ?? [])).map { try library.indexStore(at: $0) }
+        /// When each file of the copy last changed, if it is the same as the project's.
+        var copied: [String: Date?] = [:]
 
         for (index, store) in stores.enumerated() {
+            let copy = index < urls.count ? nil : copy, root = copy?.root ?? project
+            // The compiler may have seen the project through a symlink (/tmp) or its target (/private/tmp).
+            let prefixes = Set([root.path, Self.realPath(root.path)]).map { $0 + "/" }
             for name in store.unitNames(sorted: true).map({ $0.string }) {
                 // A build running right now can remove a unit between the listing and the read.
                 guard let unit = try? store.unit(named: name), unit.hasMainFile, !unit.isSystemUnit else { continue }
@@ -44,26 +57,36 @@ struct IndexReader {
                 }
                 let date = unit.modificationDate
                 newestUnit = max(newestUnit ?? date, date)
-                for record in records { units[path, default: []].append(Unit(store: index, date: date, record: record)) }
+                var isCurrent: Bool?
+                if copy != nil {
+                    if copied[path] == nil {
+                        let file = root.appending(path: path).path, isSame = FileManager.default.contentsEqual(atPath: file, andPath: project.appending(path: path).path)
+                        copied[path] = .some(isSame ? (try? FileManager.default.attributesOfItem(atPath: file))?[.modificationDate] as? Date : nil)
+                    }
+                    isCurrent = copied[path]!.map { date >= $0 } ?? false
+                }
+                for record in records { units[path, default: []].append(Unit(store: index, date: date, record: record, isCurrent: isCurrent)) }
             }
         }
     }
 
     func status(of path: String, modified: Date) -> Status {
         guard let units = units[path] else { return .missing }
-        return units.contains { $0.date >= modified } ? .current : .stale
+        return units.contains { $0.saw(modified) } ? .current : .stale
     }
 
     /// What the last build saw, for a file that has changed since.
     func staleOccurrences(in path: String) throws -> [Occurrence] {
         guard let last = units[path]?.map(\.date).max() else { return [] }
-        return try occurrences(in: path, since: last)
+        return try occurrences(in: path) { $0.date == last }
     }
 
     /// Every build since `modified`: together the platforms cover the `#if os()` branches.
-    func occurrences(in path: String, since modified: Date) throws -> [Occurrence] {
+    func occurrences(in path: String, since modified: Date) throws -> [Occurrence] { try occurrences(in: path) { $0.saw(modified) } }
+
+    private func occurrences(in path: String, _ isWanted: (Unit) -> Bool) throws -> [Occurrence] {
         var seen: Set<String> = []
-        return try (units[path] ?? []).filter { $0.date >= modified && seen.insert($0.record).inserted }
+        return try (units[path] ?? []).filter { isWanted($0) && seen.insert($0.record).inserted }
             .flatMap { unit in
                 try stores[unit.store].record(named: unit.record).occurrences.map { occurrence in
                     let position = occurrence.position

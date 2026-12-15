@@ -28,7 +28,8 @@ struct ProjectOptions: ParsableArguments {
     func scan() async throws -> Graph {
         let stores = indexStore.map { [URL(fileURLWithPath: $0, isDirectory: true)] }
             ?? IndexStoreAnalyzer.discoverStores(root: root)
-        let analyzer: any Analyzer = stores.isEmpty ? SwiftSyntaxAnalyzer() : try IndexStoreAnalyzer(stores: stores)
+        let copy = indexStore == nil ? FreshIndex.copy(of: root) : nil
+        let analyzer: any Analyzer = stores.isEmpty && copy == nil ? SwiftSyntaxAnalyzer() : try IndexStoreAnalyzer(stores: stores, copy: copy)
         return try await analyzer.analyze(root: root, excluding: excluded)
     }
 }

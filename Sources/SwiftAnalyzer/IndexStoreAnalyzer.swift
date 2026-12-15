@@ -7,27 +7,28 @@ import Foundation
 /// compiler did not see, such as inactive `#if` branches.
 public struct IndexStoreAnalyzer: Analyzer {
     public let name = "index-store+swift-syntax"
-    private let stores: [URL]
+    private let stores: [URL], copy: IndexedCopy?
 
     /// `stores`: directories that hold `v5/units`, such as `Index.noindex/DataStore`.
-    public init(stores: [URL]) throws {
-        for store in stores where !IndexReader.isStore(store) {
+    public init(stores: [URL], copy: IndexedCopy? = nil) throws {
+        for store in stores + (copy?.stores ?? []) where !IndexReader.isStore(store) {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: store.path + "/v5/units"])
         }
-        self.stores = stores
+        (self.stores, self.copy) = (stores, copy)
     }
 
     /// Stores of `root`'s own builds; empty when it was never built.
     public static func discoverStores(root: URL) -> [URL] { IndexReader.discover(root: root) }
+    public static func isStore(_ url: URL) -> Bool { IndexReader.isStore(url) }
 
     public func analyze(root: URL, excluding: Set<String>) async throws -> Graph {
         let linker = try SwiftSyntaxAnalyzer().link(root: root, excluding: excluding)
         let paths = linker.files.map(\.facts.path)
-        let reader = try await IndexReader(stores: stores, root: root, paths: Set(paths))
+        let reader = try await IndexReader(stores: stores, copy: copy, root: root, paths: Set(paths))
 
         var occurrences: [Int: [IndexReader.Occurrence]] = [:]
         var stale: [Int: [IndexReader.Occurrence]] = [:]
-        var info = IndexInfo(stores: stores.map(\.path), newestIndex: reader.newestUnit, newestSource: nil,
+        var info = IndexInfo(stores: (stores + (copy?.stores ?? [])).map(\.path), newestIndex: reader.newestUnit, newestSource: nil,
                              indexedFiles: 0, staleFiles: [], missingFiles: [])
         // A package's manifest is never part of a build's index.
         for (file, path) in paths.enumerated() where (path as NSString).lastPathComponent != "Package.swift" {
