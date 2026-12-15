@@ -38,7 +38,7 @@ final class FactCollector: SyntaxVisitor {
     ]
     /// Scenes are where the screen flow starts; hosting views put a screen in an AppKit or UIKit window.
     private static let presentingTypes: Set<String> = [
-        "NavigationLink", "WindowGroup", "Window", "Settings", "MenuBarExtra",
+        "NavigationLink", "WindowGroup", "Window", "Settings", "MenuBarExtra", "Tab",
         "NSHostingView", "NSHostingController", "UIHostingController",
     ]
 
@@ -158,6 +158,7 @@ final class FactCollector: SyntaxVisitor {
     override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
         guard let owner = stack.last, !isLocal else { return .visitChildren }
         recordObserved(node, in: owner)
+        recordMembers(node, in: owner)
         for case .attribute(let attribute) in node.attributes {
             guard let wrapper = Self.chain(attribute.attributeName)?.last,
                   Self.stateWrappers.contains(wrapper) else { continue }
@@ -192,14 +193,47 @@ final class FactCollector: SyntaxVisitor {
         guard node.bindingSpecifier.tokenKind == .keyword(.var),
               wrappers.contains(where: Self.observedWrappers.contains) || observable && !wrappers.contains("ObservationIgnored") else { return }
         for binding in node.bindings {
-            // Computed properties store nothing; `didSet` ones do.
-            if case .getter? = binding.accessorBlock?.accessors { continue }
-            if case .accessors(let list)? = binding.accessorBlock?.accessors,
-               list.contains(where: { $0.accessorSpecifier.tokenKind == .keyword(.get) }) { continue }
+            if Self.isComputed(binding) { continue }
             if let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier {
                 facts.declarations[owner].observed.append((name.text, start(of: name)))
             }
         }
+    }
+
+    /// Computed properties store nothing; `didSet` ones do.
+    private static func isComputed(_ binding: PatternBindingSyntax) -> Bool {
+        switch binding.accessorBlock?.accessors {
+        case .getter: true
+        case .accessors(let list): list.contains { $0.accessorSpecifier.tokenKind == .keyword(.get) }
+        case nil: false
+        }
+    }
+
+    private func recordMembers(_ node: VariableDeclSyntax, in owner: Int) {
+        guard !node.modifiers.contains(where: { ["static", "class"].contains($0.name.text) }) else { return }
+        for binding in node.bindings where !Self.isComputed(binding) {
+            guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { continue }
+            let type = binding.typeAnnotation?.type.trimmedDescription.replacing(/\s+/, with: " ") ?? binding.initializer.flatMap { Self.type(of: $0.value) }
+            facts.declarations[owner].members.append(Member(name: name, type: type, isPrivate: Self.isPrivate(node.modifiers) ? true : nil))
+        }
+    }
+
+    /// The type a first value shows by itself.
+    private static func type(of value: ExprSyntax) -> String? {
+        if value.is(BooleanLiteralExprSyntax.self) { return "Bool" }
+        if value.is(StringLiteralExprSyntax.self) { return "String" }
+        if value.is(IntegerLiteralExprSyntax.self) { return "Int" }
+        if value.is(FloatLiteralExprSyntax.self) { return "Double" }
+        guard let made = value.as(FunctionCallExprSyntax.self)?.calledExpression else { return nil }
+        if made.is(ArrayExprSyntax.self) || made.is(DictionaryExprSyntax.self) { return made.trimmedDescription }
+        return chain(made).flatMap { $0.last?.first?.isUppercase == true ? $0.joined(separator: ".") : nil }
+    }
+
+    override func visit(_ node: EnumCaseDeclSyntax) -> SyntaxVisitorContinueKind {
+        if let owner = stack.last, !isLocal {
+            facts.declarations[owner].members += node.elements.map { Member(name: $0.name.text, isCase: true) }
+        }
+        return .visitChildren
     }
 
     override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {

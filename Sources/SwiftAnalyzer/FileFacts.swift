@@ -42,6 +42,7 @@ struct Declaration {
     var isEntry = false
     var state: [StateProperty] = []
     var taps: [Tap] = []
+    var members: [Member] = []
     /// Parameters and properties of type `() -> Void`, with the label a caller writes.
     var closures: [String: String] = [:]
     /// The labels of the closures that its own buttons run: whoever passes one makes a button.

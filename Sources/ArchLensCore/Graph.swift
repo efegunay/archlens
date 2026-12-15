@@ -89,6 +89,10 @@ public struct Node: Codable, Sendable, Equatable {
     /// The first sentence of its documentation comment.
     public var doc: String?
     public var effects: [Effect]?
+    /// What a type stores: its own properties, or the cases of an enum.
+    public var members: [Member]?
+    /// Frameworks and modules a file imports.
+    public var imports: [String]?
 
     public init(id: String, kind: Kind, name: String, path: String, lineRange: LineRange? = nil,
                 parent: String? = nil, declaration: String? = nil, inheritedTypes: [String]? = nil,
@@ -105,6 +109,21 @@ public struct Node: Codable, Sendable, Equatable {
         self.taps = taps
         self.isEntry = isEntry
         self.doc = doc
+    }
+}
+
+public struct Member: Codable, Sendable, Equatable {
+    public var name: String
+    /// As written, or read from its first value; nil for enum cases and when the source does not say.
+    public var type: String?
+    public var isCase: Bool?
+    public var isPrivate: Bool?
+
+    public init(name: String, type: String? = nil, isCase: Bool? = nil, isPrivate: Bool? = nil) {
+        self.name = name
+        self.type = type
+        self.isCase = isCase
+        self.isPrivate = isPrivate
     }
 }
 

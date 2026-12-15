@@ -31,7 +31,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms))
 const until = async test => { for (let i = 0; i < 600 && !test(); i++) await wait(5); return test() }
 const text = () => $("main").innerText
 // Comments of the project may say anything.
-const own = () => [...document.querySelectorAll(".doc, .step p, #picked p")].reduce((rest, doc) => rest.replace(doc.innerText, ""), text())
+const own = () => [...document.querySelectorAll(".doc, .step p, #picked p, .node p, .uml p, .say b, .head p")].reduce((rest, doc) => rest.replace(doc.innerText, ""), text())
 let opened = 0
 const look = async name => {
   if (!await until(() => !/Following the calls/.test(text()))) bad.add(`${name} never ready`)
@@ -40,9 +40,18 @@ const look = async name => {
   seen.add(text())
   if (/undefined|NaN|\[object|\bnull\b|Infinity/.test(own())) bad.add(`${name} text ${own().match(/.{0,30}(undefined|NaN|\[object|\bnull\b|Infinity).{0,30}/)?.[0]}`)
   if (document.documentElement.scrollWidth > innerWidth) bad.add(`${name} too wide`)
-  const boxes = [...document.querySelectorAll(".board .node")].map(box => box.getBoundingClientRect())
+  const boxes = [...document.querySelectorAll(".board :is(.node, .uml, .memo, .who, .band)")].map(box => box.getBoundingClientRect())
   if (boxes.some((a, i) => boxes.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) bad.add(`${name} boxes overlap`)
-  for (const box of document.querySelectorAll(".module")) if (box.scrollHeight > box.clientHeight + 1) bad.add(`${name} module cut`)
+  // Straight pieces of two lines may share a start, never cross.
+  for (const wires of document.querySelectorAll(".wires")) {
+    const pieces = [...wires.querySelectorAll("path")].filter((_, i) => i % 2 === 0).flatMap((path, line) => {
+      const points = [...path.getAttribute("d").matchAll(/([\d.]+)[ ,]([\d.]+)(?=[MLQ]|$)/g)].map(([, x, y]) => [+x, +y])
+      return points.slice(1).map((to, i) => ({ line, from: points[i], to }))
+    })
+    const flat = pieces.filter(({ from, to }) => from[1] === to[1]), tall = pieces.filter(({ from, to }) => from[0] === to[0])
+    if (flat.some(a => tall.some(b => a.line !== b.line && b.from[0] > Math.min(a.from[0], a.to[0]) + 1 && b.from[0] < Math.max(a.from[0], a.to[0]) - 1
+      && a.from[1] > Math.min(b.from[1], b.to[1]) + 1 && a.from[1] < Math.max(b.from[1], b.to[1]) - 1))) bad.add(`${name} lines cross`)
+  }
 }
 const slow = []
 const open = async (...parts) => {
@@ -54,32 +63,35 @@ const open = async (...parts) => {
 }
 for (let i = 0; i < 600 && !D; i++) await wait(100)
 await wait(50)
-for (const page of ["home", "map", "screens", "flows", "changes", "build"]) await open(page)
-for (let i = 0; i < Math.max(1, D.tour.length); i++) await open("tour", i + 1)
-for (const file of D.files) await open("map", file.path)
+for (const page of ["home", "how", "files", "screens", "flows", "changes", "build"]) await open(page)
+for (let i = 0; i < 5; i++) await open("tour", i + 1)
+for (const app of D.plain.apps) { ui.app = app.id; await open("how") }
+ui.app = null
+for (const part of D.plain.parts) await open("how", part.id)
+for (const file of D.files) await open("file", file.path)
 for (const node of D.graph.nodes) if (node.kind === "screen") await open("screens", node.id)
-for (const view of ["Diagram", "Steps"]) {
+for (const view of ["Step by step", "Who asks whom", "Show the code"]) {
   ui.view = view
   for (const tap of D.taps) {
     await open("flows", tap.node.id, tap.index)
     if (!document.querySelector(".tap[aria-current]")) bad.add(`${tapName(tap)} not in the list`)
     const flow = await flowOf(tap.node.id, tap.index), kinds = D.effectKinds.filter(kind => effectsOf(flow.start).some(effect => effect.kind === kind))
-    if (kinds.join() !== tap.kinds.join()) bad.add(`${tap.node.id}/${tap.index} dots ${tap.kinds} but flow ${kinds}`)
+    if (kinds.join() !== tap.kinds.join()) bad.add(`${tap.node.id}/${tap.index} list ${tap.kinds} but flow ${kinds}`)
   }
   for (const node of D.symbols.map(symbol => symbol.node).filter(node => node.kind === "function").filter((_, i, all) => i % Math.ceil(all.length / 80) === 0)) await open("flows", node.id)
 }
-ui.view = "Diagram"
+ui.view = "Step by step"
 ui.tests = ui.hot = true
-await open("map")
+await open("files")
 for (const module of D.modules) { zoom(module); await wait(30); await look(`zoom ${module.name}`) }
 ui.tests = ui.hot = false
 await open("changes")
 const press = name => { const button = [...document.querySelectorAll("button")].find(button => button.textContent === name && button.getClientRects().length); button?.click(); return !!button }
 let claude = "no request"
-if (press("Explain with Claude")) { await wait(20); claude = /The answer/.test(text()) && posts.length === 1 && posts[0] === `/summary/${D.requestID}/en` }
-await open("map", D.files[0].path)
+if (press("Explain it in my words")) { await wait(20); claude = /The answer/.test(text()) && posts.length === 1 && posts[0] === `/summary/${D.requestID}/en` }
+await open("file", D.files[0].path)
 press("Open in Xcode")
-for (const link of document.querySelectorAll(".cols .code")) { link.click(); break }
+document.querySelector(".cols .code")?.click()
 openSearch()
 $("query").value = D.files[0].name.slice(0, 4)
 find()

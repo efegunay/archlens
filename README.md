@@ -6,14 +6,18 @@ Maps the architecture of a codebase, so you can see what is where, how it connec
 swift run -c release archlens serve ~/MyApp
 ```
 
-opens the project's map in the browser:
+opens the project in the browser, for someone who does not read code. Every page answers one question in plain words; names from the code are small and grey, and the code itself is behind "Show the code" or "Show the technical details".
 
-- **Home**: the project in one picture: its apps, programs and shared modules, which uses which, what changed and one tap followed through the code.
-- **Map**: every file as a block, as large as its code, grouped by target. Pick a module's name to zoom in. Pick a file to see which files use it and which it uses, and the types and functions in it. "Highlight changes" colors what changed.
-- **Screens**: which SwiftUI screen opens which, and how, with the buttons of each.
-- **Flows**: pick a button, tap or any function (find it with ⌘K) and follow what runs after it, as a diagram or step by step, to the network, files, settings, the Keychain, processes, other apps and state changes. Steps that only pass a call on are folded, and so are calls where no effect was found. A function also lists who uses it.
-- **Changes**: which screens to check first after the last commit and your uncommitted work, and why; then every file that changed or uses a change. The menu on top compares with an older commit. `--since <commit>` and `--working-tree` choose what the page starts with.
-- **Tour**: a first look in up to five stops: where the app starts, the modules, the main screens, the most used types, and one tap followed through the code.
+- **What is this app?**: two sentences from the project's readme, one picture, and where to go next.
+- **How it works**: the big parts in layers (what you see, what it does, what it talks to, what is shared), a column per app. Blue is the main way from a tap to its result. Pick a part to look inside. "All files, as a map" shows every file as a block, as large as its code.
+- **What you can see**: which screen opens which, and how, with the buttons of each.
+- **What happens when…**: pick a button, or any action with ⌘K, and follow it in numbered steps with what each one does outside the code. "Who asks whom" draws the same as a UML sequence diagram, "Show the code" lists every call.
+- **What did AI change?**: what changed since the last commit and in your uncommitted work, whether it looks risky, and which screens to try by hand. The menu on top compares with an older commit. `--since <commit>` and `--working-tree` choose what the page starts with.
+- **I’m new here**: the same in up to five stops.
+
+A file's page (from a part, the map of files or ⌘K) shows what it remembers, what it can do, who uses it and what it uses, and the types in it as a UML diagram.
+
+The words are made from names and comments in the code by fixed rules (`Words.swift`, `Plain.swift`), so the same code always reads the same and nothing is sent anywhere.
 
 A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in Xcode when you pick them.
 
@@ -27,7 +31,7 @@ Reload the page to scan again. Only this Mac can reach the map (`--port`, defaul
 
 ## Claude's explanation
 
-**Explain with Claude** on the Changes page, or `archlens diff --summarize`, lets Claude write what changed, why it may matter, what to check by hand and what is risky. It runs the `claude` command of your Mac with your login, so [Claude Code](https://claude.com/claude-code) must be installed and signed in.
+**Explain it in my words** on “What did AI change?”, or `archlens diff --summarize`, lets Claude write what changed, why it may matter, what to check by hand and what is risky. It runs the `claude` command of your Mac with your login, so [Claude Code](https://claude.com/claude-code) must be installed and signed in.
 
 - Nothing is sent until you press the button or pass the flag. Each time uses your Claude plan.
 - Sent to Anthropic: the changed lines of changed Swift files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. "See exactly what is sent" on the page shows the exact text first. Check it for passwords or keys in the changed code.
@@ -56,7 +60,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `screen` | any SwiftUI `View`, small components included; `state` lists its property wrappers |
 | `function` | methods, initializers, free functions |
 
-`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. One without a text has a `hint`: what it is, its icon and the first thing it does. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
+`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. One without a text has a `hint`: what it is, its icon and the first thing it does. `members` lists what a type stores, or the cases of an enum, and `imports` what a file imports. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
 
 | Edge | |
 |---|---|
@@ -64,14 +68,14 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `calls` | to a function or written initializer; to the type when its initializer is not written out (or the edge is by name) |
 | `references` | a type named in code, a function passed as a value, an extension to its type, an override or implementation to what it overrides |
 | `conforms`, `inherits` | between project types only; `inheritedTypes` has the rest |
-| `navigates` | sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, and `NSHostingView` or `UIHostingController` to theirs |
+| `navigates` | `Tab`, sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, and `NSHostingView` or `UIHostingController` to theirs |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
 
 `source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1. `otherLines` has the repeated uses of the same connection.
 
 ## Limits
 
-- Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs.
+- Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs written with `.tabItem`.
 - A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
 - Using a property or an enum case of a type is not an edge unless the type is named.
 - By name only (no index, edited files, inactive `#if` branches): calls through a value (`controller.pair()`) are found only when the type of the value is written nearby; no implicit members, no members of extensions of outside types (`AudioObjectID`) or inherited methods, and overloads that differ only by type can be mixed up.
@@ -80,7 +84,8 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - Changes are always compared with the files as they are now. To see an old commit, check it out in a copy.
 - The short summary comes from a template. Claude's explanation can be wrong, and is gone when the page reloads.
 
-- The Tour shows one tap, the one that passes through the most modules and files.
+- Plain names are only as good as the names in the code, and parts are grouped by the last word of a type's name (`Store`, `Monitor`, `Client`...). The arrow from a phone app to a Mac app means that both use the network, not that a link was found.
+- `archlens tour` shows one tap, the one that passes through the most modules and files.
 
 - A Flow shows everything that can run, not what runs each time: conditions are not read. Not followed: closures stored in a property and called later, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
 - Taps are told apart by line: two buttons on one line share a Flow. `flow.json` also marks steps that changed in the compared commits (`added`, `modified`, or `uses` for direct users of changed code); for the tapped control only its own lines count. A control bound directly to a state (`$on`) and `.onChange` are not listed.
@@ -93,8 +98,8 @@ With several indexes, each file uses every build newer than its last edit. A fil
 swift test
 ```
 
-`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text and overlaps. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or Xcode.
+`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or Xcode.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
-`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `archlens` is the CLI and the map (`Web/index.html`, plain HTML built into the binary).
+`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `archlens` is the CLI and the pages (`Web/index.html`, plain HTML built into the binary).

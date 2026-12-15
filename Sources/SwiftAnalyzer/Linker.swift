@@ -112,6 +112,7 @@ struct Linker {
             nodes.append(Node(id: fileID, kind: .file, name: (facts.path as NSString).lastPathComponent,
                               path: facts.path, lineRange: LineRange(start: 1, end: facts.lineCount),
                               parent: "module:\(entry.module)"))
+            nodes[nodes.count - 1].imports = facts.imports.isEmpty ? nil : facts.imports.sorted()
             ids.append([])
             for declaration in facts.declarations {
                 let taps = taps(declaration, entry.module)
@@ -131,6 +132,7 @@ struct Linker {
                     inheritedTypes: declaration.inheritedTexts.isEmpty ? nil : declaration.inheritedTexts,
                     state: declaration.state.isEmpty ? nil : declaration.state,
                     taps: taps.isEmpty ? nil : taps, isEntry: declaration.isEntry ? true : nil, doc: declaration.doc))
+                if !declaration.members.isEmpty { nodes[nodes.count - 1].members = declaration.members }
                 if declaration.kind == .type {
                     types[qualified, default: []].append(Candidate(
                         id: id, keyword: declaration.keyword, module: entry.module, file: file,

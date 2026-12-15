@@ -34,7 +34,8 @@ struct Serve: AsyncParsableCommand {
             }
             let (impact, request) = (try? found.get()) ?? (nil, nil)
             await shown.set(graph, changes: impact?.changeSet)
-            return try MapData(graph: graph, tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
+            let readme = ["README.md", "Readme.md", "readme.md"].lazy.compactMap { try? String(contentsOf: project.root.appending(path: $0), encoding: .utf8) }.first
+            return try MapData(graph: graph, plain: Plain(graph, readme: readme), tour: Tour(graph), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                recent: (try? git.recent(15)) ?? [],
                                uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false).json()
@@ -105,6 +106,7 @@ private func openInXcode(_ file: URL, line: Int?) async throws {
 /// Everything the page shows.
 private struct MapData: Encodable {
     var graph: Graph
+    var plain: Plain
     var tour: Tour
     var impact: Impact?
     var impactError: String?

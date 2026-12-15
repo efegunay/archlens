@@ -81,7 +81,6 @@ select.btn { border: 0; border-right: 12px solid transparent; padding-right: 4px
 .key > span > i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { accent-color: var(--blue); margin: 0; width: 16px; height: 16px; }
-.bigfind { height: 52px; width: 100%; max-width: 640px; margin: 8px 0 0; padding: 0 20px; border-radius: 26px; font-size: 17px; background: var(--card); box-shadow: var(--shadow); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 
 /* Diagrams */
@@ -99,24 +98,6 @@ button.node:hover { background: var(--fill); }
 button.node.blue:hover { background: #0077ed; }
 .node.blue small { color: #ffffffd9; }
 .node .icons { margin-top: 8px; }
-.node.rowed { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 14px; }
-.node.rowed b { font-weight: 500; }
-.node.quiet { background: none; color: var(--link); }
-.module { padding: 20px; border-radius: 20px; display: grid; gap: 12px; align-content: start; }
-.module .title { display: flex; gap: 12px; align-items: center; }
-.module b { font-size: 21px; line-height: 25px; }
-.module p { font-size: 14px; line-height: 20px; color: var(--second); }
-.module .icons { margin: 0; }
-.impact { display: flex; align-items: stretch; }
-.impact > div { flex: 1 1 0; min-width: 0; padding: 20px; border-radius: 20px; background: var(--well); display: grid; gap: 4px; align-content: start; }
-.impact > svg { align-self: center; margin: 0 6px; width: 24px; height: 24px; color: var(--wire); }
-.impact strong { font: 600 40px/44px -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; }
-.impact .now strong { color: var(--orange-text); }
-.impact ul { margin-top: 12px; display: grid; gap: 4px; }
-.impact li { font-size: 13px; line-height: 18px; color: var(--second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bars { display: grid; gap: 4px; }
-.bars li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 88px; gap: 16px; align-items: center; min-height: 32px; }
-.bars i { display: block; height: 12px; border-radius: 6px; background: var(--blue); }
 
 .plan { position: relative; width: 100%; }
 .mod { position: absolute; border-radius: 16px; background: var(--well); }
@@ -128,12 +109,6 @@ button.node.blue:hover { background: #0077ed; }
 .tile:focus-visible { outline-offset: -3px; }
 .tile.red { background: var(--orange); color: #1d1d1f; }
 .tile.near { background: color-mix(in srgb, var(--orange) 34%, var(--tile)); }
-.picked .tile { opacity: .45; }
-.picked .tile:is(.sel, .in, .out) { opacity: 1; }
-.tile.sel { background: var(--text); color: var(--card); }
-.tile.in { background: var(--blue); color: #fff; }
-.tile.out { background: #5856d6; color: #fff; }
-.tile.in.out { background: linear-gradient(90deg, var(--blue) 50%, #5856d6 50%); }
 
 .rows > li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; width: 100%; min-height: 44px; padding: 8px 0; }
@@ -155,24 +130,14 @@ input::placeholder { color: var(--second); opacity: 1; }
 .tap { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 12px; border-radius: 10px; font-size: 14px; }
 .tap:hover { background: var(--fill); }
 .tap[aria-current] { background: var(--blue); color: #fff; }
-.dots { display: flex; gap: 3px; }
-.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.tap[aria-current] .dots { padding: 3px 4px; border-radius: 7px; background: var(--card); }
 .flowpage { overflow: auto; }
 .flowpage .page { padding: 56px 32px 96px 20px; gap: 28px; }
-.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 6px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; }
-.chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--blue); }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.dim { opacity: .25; }
 .hinted { font-size: 28px; line-height: 36px; overflow-wrap: anywhere; }
 .tap > small { flex: none; margin-left: auto; }
 .tap[aria-current] > small { color: #ffffffd9; }
 .tap > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mark { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--orange-text); box-shadow: inset 0 0 0 1px currentColor; }
 .mark.now { background: var(--orange); color: #1d1d1f; box-shadow: none; }
-.node.now { box-shadow: inset 0 0 0 2px var(--orange); }
-.node.uses { box-shadow: inset 0 0 0 1px var(--orange); }
-.node:not(.blue) small .did { color: var(--orange-text); font-weight: 500; }
 .marks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--second); }
 .route > li { position: relative; padding: 0 0 20px 32px; }
 .route > li::before { content: ""; position: absolute; left: 4px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--wire); z-index: 1; }
@@ -231,7 +196,7 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .state .meter { width: 280px; }
 .state .code { padding: 12px 20px; border-radius: 14px; background: var(--card); }
 
-@media (max-width: 1120px) { .impact { flex-direction: column; } .impact > svg { transform: rotate(90deg); margin: 6px 0; } .split { grid-template-columns: 240px minmax(0, 1fr); } }
+@media (max-width: 1120px) { .split { grid-template-columns: 240px minmax(0, 1fr); } }
 @media (max-width: 760px) {
   body { height: auto; display: block; }
   h1 { font-size: 32px; line-height: 36px; }
@@ -249,14 +214,9 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
   nav { display: flex; overflow-x: auto; }
   nav button { flex: none; }
   .side footer { padding: 8px 0 0; display: flex; align-items: center; }
-  .module { padding: 14px; }
-  .module b { font-size: 15px; line-height: 20px; }
-  .module .title { gap: 8px; }
   .split { display: block; height: auto; }
   .listing > div { padding: 16px 16px 8px; }
   .listing > ul { max-height: 36vh; }
-  .bars li { grid-template-columns: minmax(0, 1fr) 72px; }
-  .bars i { grid-row: 2; grid-column: 1 / -1; }
   .sub .route > li { padding-left: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -270,6 +230,102 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 pre { margin: 0; max-height: 40vh; overflow: auto; padding: 16px; border-radius: 14px; background: var(--well); font: 12px/18px var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .meter.busy i { width: 40%; animation: busy 1.2s infinite alternate var(--ease); }
 @keyframes busy { to { transform: translateX(150%); } }
+
+/* Plain pages */
+.picture { display: flex; align-items: center; justify-content: center; padding: 12px 0; }
+.picture > div { flex: 0 1 240px; display: grid; justify-items: center; text-align: center; gap: 4px; padding: 28px 16px; border-radius: 24px; background: var(--well); }
+.picture > div:first-child { background: var(--blue); color: #fff; }
+.picture > div:first-child small { color: #ffffffd9; }
+.picture svg.big { width: 56px; height: 56px; stroke-width: 1.25; margin-bottom: 8px; }
+.picture b { font-size: 19px; line-height: 24px; font-weight: 600; }
+.picture > span { flex: 0 0 112px; display: grid; justify-items: center; color: var(--second); font-size: 14px; }
+.picture > span svg { width: 56px; height: 24px; }
+.asks { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.ask { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px 20px; align-content: center; background: var(--card); border-radius: 28px; padding: 28px; box-shadow: var(--shadow); min-height: 128px; transition: background-color .2s var(--ease); }
+.ask:hover { background: var(--fill); }
+.ask > svg { grid-row: 1 / 3; width: 48px; height: 48px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--link); }
+.ask h2 { font-size: 21px; line-height: 26px; align-self: end; }
+.ask p { color: var(--second); }
+.words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.words dt { font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+.words dd { margin: 0; color: var(--second); }
+dl { margin: 0; }
+.wires .blue { stroke: var(--link); stroke-width: 2.5; }
+.wires .dash { stroke-dasharray: 8 6; }
+.wires text.blue { fill: var(--link); stroke: var(--card); stroke-width: 8px; font-weight: 500; }
+.part { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 16px; }
+.part b { font-size: 16px; line-height: 21px; }
+.part p { font-size: 13px; line-height: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.part .code { margin-top: auto; font-size: 11px; line-height: 15px; }
+.part p:not(:last-child) { -webkit-line-clamp: 3; }
+.part.on { box-shadow: inset 0 0 0 2px var(--link); }
+.part.blue p { color: #fff; }
+.lane { position: absolute; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line); }
+.lane > span { position: absolute; left: 18px; right: 18px; top: 12px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.lane h3, .rowname b { font-size: 15px; line-height: 20px; }
+.rowname { position: absolute; }
+.rowname b, .rowname small { display: block; }
+.band { position: absolute; padding: 14px 18px; border-radius: 16px; background: var(--well); display: grid; gap: 8px; align-content: start; }
+.band > span { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags > * { padding: 2px 10px; border-radius: 12px; background: var(--fill); font-size: 13px; line-height: 20px; }
+button.node p { color: var(--second); }
+button.node.blue p { color: #fffffff0; }
+.short { display: grid; gap: 4px; padding: 20px 24px; border-radius: 20px; background: color-mix(in srgb, var(--blue) 10%, var(--card)); }
+.short p { font-size: 17px; line-height: 25px; }
+.does { display: grid; }
+.does > li { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 260px); gap: 0 16px; padding-bottom: 28px; }
+.does > li:not(:last-child)::before { content: ""; position: absolute; left: 17px; top: 36px; bottom: 0; width: 2px; background: var(--line); }
+.does .nth { width: 36px; height: 36px; border-radius: 18px; margin: 0; background: var(--fill); color: var(--text); }
+.does > li:first-child .nth { background: var(--blue); color: #fff; }
+.does .say { padding-top: 5px; display: grid; gap: 2px; align-content: start; justify-items: start; }
+.does .say b { font-size: 17px; line-height: 24px; font-weight: 500; }
+.pills { display: grid; gap: 6px; align-content: start; }
+.pill { position: relative; display: flex; gap: 8px; align-items: center; min-height: 36px; padding: 4px 14px 4px 6px; border-radius: 18px; background: var(--well); font-size: 14px; line-height: 18px; }
+.pill::before { content: ""; position: absolute; right: 100%; top: 50%; width: 40px; margin-right: 4px; border-top: 2px dashed var(--wire); }
+.life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.act { fill: var(--blue); }
+.who { position: absolute; top: 0; height: 56px; padding: 9px 10px; border-radius: 14px; background: var(--well); text-align: center; }
+.who b, .who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who b { font-size: 14px; line-height: 20px; }
+.who.blue { background: var(--blue); color: #fff; }
+.who.blue small { color: #ffffffd9; }
+.memo { position: absolute; display: flex; gap: 8px; align-items: center; padding: 0 10px; border-radius: 12px; background: var(--well); }
+.memo > span:last-child { min-width: 0; }
+.memo b, .memo small { display: block; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memo b { font-size: 13px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.memo span > b:only-child { -webkit-line-clamp: 3; }
+.risks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.risks > li { display: grid; gap: 4px; align-content: start; padding: 20px; border-radius: 20px; background: var(--well); }
+.risks h3 { display: flex; gap: 10px; align-items: center; }
+.risks i { width: 12px; height: 12px; border-radius: 50%; flex: none; background: #28a745; }
+.risks i.warn { background: var(--orange); }
+.deep > summary { font-size: 17px; }
+.deep > .block { gap: 48px; margin-top: 20px; }
+.uml { position: absolute; border-radius: 18px; background: var(--well); overflow: hidden; display: block; }
+.uml header { padding: 10px 16px; background: var(--fill); }
+.uml.main header { background: var(--blue); color: #fff; }
+.uml.main header small { color: #ffffffd9; }
+.uml header b, .uml header small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uml header b { font-size: 16px; line-height: 21px; }
+.uml header p { font-size: 13px; line-height: 17px; height: 34px; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.uml h4 { margin: 0; padding: 8px 16px 0; font-size: 12px; line-height: 20px; font-weight: 600; color: var(--second); }
+.uml li { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 0 16px; height: 26px; line-height: 26px; font-size: 14px; white-space: nowrap; }
+.uml li > * { overflow: hidden; text-overflow: ellipsis; }
+.uml li > small { max-width: 48%; font-family: var(--mono); font-size: 11px; line-height: 26px; flex: none; }
+.uml.else { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.uml.else header { background: none; }
+button.uml:hover { background: var(--fill); }
+@media (max-width: 760px) {
+  .picture { flex-direction: column; }
+  .picture > div { flex: none; width: 240px; }
+  .picture > span { flex: none; padding: 8px; }
+  .picture > span svg { transform: rotate(90deg); margin: 8px 0; }
+  .asks, .words, .risks { grid-template-columns: minmax(0, 1fr); }
+  .does > li { grid-template-columns: 36px minmax(0, 1fr); }
+  .pills { grid-column: 2; margin-top: 8px; }
+  .pill::before { display: none; }
+}
 </style>
 </head>
 <body>
@@ -278,12 +334,12 @@ pre { margin: 0; max-height: 40vh; overflow: auto; padding: 16px; border-radius:
   <button class="find" id="find"></button>
   <nav aria-label="Pages"></nav>
   <footer>
-    <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><button class="link">What this means</button></div>
+    <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><button class="link">Why some are guesses</button></div>
     <button class="btn" id="theme"></button>
   </footer>
 </div>
 <main id="main" tabindex="-1"></main>
-<dialog id="search" aria-label="Search"><input type="search" id="query" placeholder="File, type, function or button" aria-label="Search" autocomplete="off"><div id="hits"></div></dialog>
+<dialog id="search" aria-label="Search"><input type="search" id="query" placeholder="A screen, button, part or file" aria-label="Search" autocomplete="off"><div id="hits"></div></dialog>
 <div id="toast" role="status"></div>
 <div id="tip" aria-hidden="true"></div>
 <script>
@@ -305,7 +361,8 @@ const svg = (tag, attributes, text = "") => {
   return node
 }
 const ICONS = {
-  home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
+  home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", how: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", phone: "M7 2h10v20H7zM11 18.500h2", person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0", apps: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+  map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
   flows: "M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 8h8", changes: "M4 20h16M5 15 15 5l4 4L9 19H5z", tour: "M5 21V4h13l-3 4.5L18 13H5",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5", arrow: "M4 12h16M14 6l6 6-6 6", out: "M7 17 17 7M9 7h8v8",
   warn: "M12 3 2 20h20zM12 10v4M12 17h.01", app: "M3 4h18v12H3zM9 20h6M12 16v4",
@@ -374,7 +431,7 @@ const xcode = (path, line) => el("button", { className: "xcode", title: "Open in
 /** What the server sent, and what the pages need of it. */
 let D, nodes
 /** What the person chose on the pages; gone after a reload. */
-const ui = { view: "Diagram", filter: "", screen: null, zoom: null, hot: false, tests: false }
+const ui = { view: "Step by step", filter: "", screen: null, zoom: null, hot: false, tests: false, app: null, keep: false }
 
 const ancestor = (node, ...kinds) => {
   while (node && !kinds.includes(node.kind)) node = nodes.get(node.parent)
@@ -394,7 +451,7 @@ function load(data) {
   nodes = new Map(graph.nodes.map(node => [node.id, node]))
   const links = graph.edges.filter(edge => edge.kind !== "contains"), index = graph.metadata.index
   const stale = new Set(index?.staleFiles), unbuilt = new Set(index?.missingFiles)
-  D = { ...data, graph, root: graph.metadata.root, name: base(graph.metadata.root), index, tour: tour.steps, words: {}, incoming: group(links, edge => edge.to) }
+  D = { ...data, graph, root: graph.metadata.root, name: base(graph.metadata.root), index, tour: tour.steps, words: {}, links, incoming: group(links, edge => edge.to) }
   for (const kind of D.effectKinds) D.words[kind] = D.effectWords[kind].en
   // The index says nothing about manifests.
   D.allFiles = index ? index.indexedFiles + stale.size + unbuilt.size : graph.nodes.filter(node => node.kind === "file").length
@@ -435,6 +492,8 @@ function load(data) {
   // The type around a control; for an extension, the type it extends.
   const extended = new Map(links.filter(edge => edge.detail === "extension").map(edge => [edge.from, edge.to]))
   const ownerOf = node => { const type = ancestor(node, "type", "screen"); return nodes.get(extended.get(type?.id)) ?? type ?? node }
+  D.ownerOf = ownerOf
+  D.fileName = file => D.plain.names[`file:${file.path}`] ?? file.name
   const reach = reachOf(links)
   D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
     ({ ...tap, index, node, owner: ownerOf(node), module: moduleOf(node), line: tap.lines.start, kinds: reach(node, tap) })))
@@ -491,12 +550,9 @@ function reachOf(links) {
 
 // MARK: Names
 
-// A control without a text in the code is named by its icon and by what it does.
-const TRIGGER = { onTapGesture: "Tap", onLongPressGesture: "Long press", onEnded: "Gesture", onSubmit: "Return key", refreshable: "Pull to refresh" }
-const trigger = tap => TRIGGER[tap.hint?.trigger] ?? tap.hint?.trigger ?? "Control"
-const labeled = tap => !!(tap.title ?? tap.hint?.action)
-const tapName = tap => tap.title
-  ?? (tap.hint?.action ? `${tap.hint.icon ? `${tap.hint.icon} icon` : trigger(tap)} · ${tap.hint.action}` : `${trigger(tap)}, line ${tap.line}`)
+const tapName = tap => D.plain.taps[tap.node.id][tap.index]
+/** The others are only called by their line. */
+const labeled = tap => !/ on line \d+$/.test(tapName(tap))
 /** Two with the same name in one screen also get their line. */
 const isTwin = tap => labeled(tap) && D.taps.some(other => other !== tap && other.owner === tap.owner && tapName(other) === tapName(tap))
 const listName = tap => isTwin(tap) ? `${tapName(tap)}, line ${tap.line}` : tapName(tap)
@@ -519,7 +575,7 @@ function flowOf(id, tap) {
   return flows.get(address)
 }
 
-// MARK: Map
+// MARK: All files
 
 /** Squarified treemap: rectangles with areas in proportion to `lines`, inside a rectangle. */
 function tiles(items, x, y, w, h) {
@@ -569,12 +625,12 @@ function blockName(name, w, h) {
 function zoom(module) {
   ui.zoom = module
   if (module?.test) ui.tests = true
-  location.hash === "#map" ? render() : go("map")
+  location.hash === "#files" ? render() : go("files")
 }
 
-function plan(height, { colored, selected, only }) {
-  const root = el("div", { className: "plan" + (selected ? " picked" : ""), style: `height:${height}px` }), gap = 12
-  const shown = only ? [only] : D.modules.filter(module => !module.test || ui.tests || module === selected?.module)
+function plan(height, { colored, only }) {
+  const root = el("div", { className: "plan", style: `height:${height}px` }), gap = 12
+  const shown = only ? [only] : D.modules.filter(module => !module.test || ui.tests)
   // A small module still needs room for its name.
   const least = shown.reduce((sum, module) => sum + module.lines, 0) * .04
   let drawn
@@ -589,13 +645,10 @@ function plan(height, { colored, selected, only }) {
           module.name, el("small", { textContent: plural(module.files.length, "file") })),
         tiles(module.files, 7, 32, w - 14, h - 39).map(({ item: file, x, y, w, h }) => {
           const classes = ["tile"]
-          if (file === selected) classes.push("sel")
-          if (selected?.usedBy.has(file)) classes.push("in")
-          if (selected?.uses.has(file)) classes.push("out")
           if (colored && D.changed.has(file.path)) classes.push("red")
           else if (colored && D.near.has(file.path)) classes.push("near")
-          return el("button", { className: classes.join(" "), data: { "aria-label": file.name, "data-tip": `${file.name}, ${plural(file.lines, "line")}` },
-            style: `left:${x + 1}px;top:${y + 1}px;width:${Math.max(1, w - 2)}px;height:${Math.max(1, h - 2)}px`, onclick: () => go("map", file.path) },
+          return el("button", { className: classes.join(" "), data: { "aria-label": file.name, "data-tip": `${D.fileName(file)}\n${file.name}, ${plural(file.lines, "line")}` },
+            style: `left:${x + 1}px;top:${y + 1}px;width:${Math.max(1, w - 2)}px;height:${Math.max(1, h - 2)}px`, onclick: () => go("file", file.path) },
           blockName(file.name, w - 2, h - 2))
         }))
     }))
@@ -610,215 +663,397 @@ const changeKey = () => key([["var(--orange)", "Changed"], ["color-mix(in srgb, 
 
 // MARK: Diagrams
 
-const COLORS = { network: "#007aff", fileWrite: "#5856d6", fileRead: "#2a95a8", settings: "#8e8e93", keychain: "#af52de", process: "#48484a", system: "#ff2d55", state: "#28a745" }
-const square = (kind, title, big) => el("span", { className: "sq" + (big ? " big" : ""), style: `--c:${COLORS[kind] ?? "var(--blue)"}` }, icon(kind, title))
-const squares = kinds => el("span", { className: "icons" }, kinds.map(kind => square(kind, D.words[kind])))
-const dots = kinds => el("span", { className: "dots", data: { role: "img", "aria-label": kinds.map(kind => D.words[kind]).join(", ") } },
-  kinds.map(kind => el("i", { style: `--c:${COLORS[kind]}` })))
 const narrow = () => innerWidth < 760
+const FIRST = 3
+
+const COLORS = { network: "#007aff", fileWrite: "#5856d6", fileRead: "#2a95a8", settings: "#8e8e93", keychain: "#af52de", process: "#48484a", system: "#ff2d55", state: "#28a745" }
+const square = (kind, title) => el("span", { className: "sq", style: `--c:${COLORS[kind] ?? "var(--blue)"}` }, icon(kind, title))
+const squares = kinds => el("span", { className: "icons" }, kinds.map(kind => square(kind, D.words[kind])))
 const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;${h ? `height:${h}px` : ""}`
 
-/** Boxes with lines behind them. Lines run left to right, or top to bottom with `down`. */
-function board(width, height, boxes, lines, down) {
-  const wires = svg("svg", { class: "wires", width, height, "aria-hidden": "true" })
-  for (const { x1, y1, x2, y2, label, weight, byName } of lines) {
-    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
-    const line = svg("path", { class: byName ? "name" : null,
-      d: down ? `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2 - 2}` : `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2 - 2} ${y2}` })
-    if (weight) line.style.strokeWidth = weight
-    wires.append(line, svg("path", { d: down ? `M${x2 - 5} ${y2 - 8}L${x2} ${y2 - 2}l5 -6` : `M${x2 - 8} ${y2 - 5}L${x2 - 2} ${y2}l-6 5` }))
-    if (label) wires.append(svg("text", { x: mx, y: my + 4 }, label))
+/** A line of straight pieces with round corners, through `points`. */
+function elbow(points) {
+  points = points.filter((point, index) => !index || point[0] !== points[index - 1][0] || point[1] !== points[index - 1][1])
+  let d = `M${points[0]}`
+  points.slice(1).forEach((point, index) => {
+    const [x, y] = point, [px, py] = points[index], next = points[index + 2]
+    if (!next) return d += `L${x} ${y}`
+    const r = Math.min(12, (Math.abs(x - px) + Math.abs(y - py)) / 2, (Math.abs(next[0] - x) + Math.abs(next[1] - y)) / 2), to = (a, b) => Math.sign(b - a) * r
+    d += `L${x - to(px, x)} ${y - to(py, y)}Q${x} ${y} ${x + to(x, next[0])} ${y + to(y, next[1])}`
+  })
+  return d
+}
+/** Boxes with arrows behind them: `{ points, label, at, kind }`, all horizontal and vertical. */
+function board(width, height, boxes, lines, extra = []) {
+  const wires = svg("svg", { class: "wires", width, height, "aria-hidden": "true" }), words = []
+  wires.append(...extra)
+  for (const { points, label, at, kind = "" } of lines) {
+    const [x, y] = points.at(-1), [px, py] = points.at(-2), dx = Math.sign(x - px), dy = Math.sign(y - py), blue = kind.includes("blue") ? "blue" : null
+    wires.append(svg("path", { class: kind || null, d: elbow([...points.slice(0, -1), [x - dx * 2, y - dy * 2]]) }),
+      svg("path", { class: blue, d: `M${x - dx * 8 - dy * 5} ${y - dy * 8 - dx * 5}L${x - dx * 2} ${y - dy * 2}L${x - dx * 8 + dy * 5} ${y - dy * 8 + dx * 5}` }))
+    if (label) words.push(svg("text", { class: blue, x: at?.[0] ?? (x + px) / 2, y: (at?.[1] ?? (y + py) / 2) + 4 }, label))
   }
+  wires.append(...words)
   return el("div", { className: "scroll" }, el("div", { className: "board", style: `width:${width}px;height:${height}px` }, wires, boxes))
 }
 
-const isApp = module => D.graph.nodes.some(node => node.inheritedTypes?.includes("App") && moduleOf(node) === module)
-/** Modules in rows: each one above the ones it uses. Tests are only counted. */
-function architecture() {
-  const modules = D.modules.filter(module => !module.test), starts = startModules()
-  const uses = module => [...module.uses.keys()].filter(used => !used.test)
-  const ranks = new Map(), open = new Set()
-  // How many modules are above it. A circle, which only a wrong guess by name can make, is cut.
-  const rank = module => {
-    if (ranks.has(module)) return ranks.get(module)
-    if (open.has(module)) return -1
-    open.add(module)
-    const above = modules.filter(other => other !== module && uses(other).includes(module)).map(rank)
-    open.delete(module)
-    ranks.set(module, Math.max(-1, ...above) + 1)
-    return ranks.get(module)
-  }
-  modules.forEach(rank)
-
-  const small = narrow(), W = small ? 318 : 960, most = small ? 2 : 4, side = small ? 14 : 20, gap = small ? 76 : 88
-  const spots = new Map(), boxes = []
-  let y = 0, skipped = false
-  for (let level = 0; level <= Math.max(...ranks.values()); level++) {
-    const all = modules.filter(module => ranks.get(module) === level).sort((a, b) => uses(b).length - uses(a).length || b.lines - a.lines)
-    for (let first = 0; first < all.length; first += most) {
-      const row = all.slice(first, first + most), count = row.length
-      const w = count === 1 ? (small ? W : 560) : Math.min(440, (W - side * (count - 1)) / count)
-      const spread = count === 2 ? W - w : w + side, left = count === 2 ? 0 : (W - count * w - side * (count - 1)) / 2
-      const facts = row.map(module => {
-        const users = modules.filter(other => uses(other).includes(module)).length
-        const tests = D.modules.filter(other => other.test && other.uses.has(module)).reduce((sum, other) => sum + other.files.length, 0)
-        const kind = isApp(module) ? "App" : starts.has(module) ? "Program" : users ? "Shared module" : "Module"
-        const text = [plural(module.files.length, "file"), module.views && plural(module.views, "view"), module.controls && plural(module.controls, "control")].filter(Boolean).join(", ")
-          + (users ? `, used by ${plural(users, "module")}` : "") + "." + (tests ? ` Checked by ${plural(tests, "test file")}.` : "")
-        return { module, kind, text }
-      })
-      // Room for a second line of text or icons.
-      const h = small ? count === 1 ? 152 : 208 : 148 + (facts.some(({ text }) => text.length * 7.2 > w - 40) ? 20 : 0) + (row.some(module => module.effects.size * 28 > w - 36) ? 28 : 0)
-      facts.forEach(({ module, kind, text }, index) => {
-        const x = left + index * spread
-        spots.set(module, { x, y, w, h })
-        boxes.push(el("button", { className: "node module", style: at(x, y, w, h), onclick: () => zoom(module) },
-          el("span", { className: "title" }, square(kind === "App" ? "app" : kind === "Program" ? "process" : "map", null, !small),
-            el("span", {}, el("b", { textContent: module.name }), el("small", { textContent: kind }))),
-          el("p", { textContent: text }), module.effects.size ? squares(D.effectKinds.filter(effect => module.effects.has(effect))) : null))
-      })
-      y += h + (first + most < all.length ? side : gap)
-    }
-  }
-
-  const lines = []
-  for (const module of modules) for (const used of uses(module)) {
-    if (ranks.get(used) <= ranks.get(module)) continue
-    // A line that another path already shows would run behind the modules between.
-    const reaches = (from, seen = new Set()) => from === used || !seen.has(from) && (seen.add(from), uses(from).some(next => reaches(next, seen)))
-    if (ranks.get(used) > ranks.get(module) + 1 && uses(module).some(other => other !== used && reaches(other, new Set([module])))) { skipped = true; continue }
-    lines.push({ module, used })
-  }
-  // Each line gets its own place on the edge of a module.
-  const port = (box, list, line) => box.x + box.w * (list.indexOf(line) + 1) / (list.length + 1)
-  const byX = end => (a, b) => spots.get(a[end]).x - spots.get(b[end]).x
-  const drawn = lines.map(line => {
-    const a = spots.get(line.module), b = spots.get(line.used), count = line.module.uses.get(line.used).size, all = line.module.files.length
-    return { x1: port(a, lines.filter(other => other.module === line.module).sort(byX("used")), line), y1: a.y + a.h,
-      x2: port(b, lines.filter(other => other.used === line.used).sort(byX("module")), line), y2: b.y,
-      label: lines.length > 4 ? null : small ? plural(count, "file") : `${count} of ${plural(all, "file")} ${count === 1 ? "uses" : "use"} it` }
-  })
-  const picture = board(W, y - gap, boxes, drawn, true)
-  return skipped ? el("div", { className: "block" }, picture, note("A module can also use the ones further down its line directly.")) : picture
-}
-const startModules = () => new Set(D.tour.find(step => step.kind === "start")?.items.map(item => moduleOf(nodes.get(item.id))))
-
-/** The route of a control or function: steps that lead to an effect, at most 4 per step and 3 deep. The Steps view has all of them. */
-function flowDiagram(flow, title, owner, showSteps, w = 224, gx = 48, limit = 16) {
-  const gy = 12, boxes = [], lines = [], drawn = {}, start = flow.start, silent = !effectsOf(start).length
-  let y = 0, left = limit, hiddenMore = 0
-  const useful = step => silent || effectsOf(step).length || changedIn(step)
-  const split = name => {
-    const dot = name.lastIndexOf(".", name.includes("(") ? name.indexOf("(") : name.length)
-    return dot > 0 ? [name.slice(dot + 1), name.slice(0, dot)] : [name, ""]
-  }
-  const place = (step, depth) => {
+/**
+ * Boxes from left to right, each one's children to its right, so that no two lines cross.
+ * `roots` and `kids(id)` give `{ id, label, kind }`, `size(id)` its width and height. At most `most` boxes; each is drawn once.
+ */
+function tree(roots, kids, size, gap, most, draw) {
+  const spots = new Map(), lines = []
+  let left = most, bottom = 0, cut = 0
+  // Nearest first, so a long branch does not use up the places.
+  const chosen = new Map(), level = roots.map(root => ({ ...root, from: null }))
+  while (level.length) {
+    const next = level.shift()
+    if (chosen.has(next.id)) continue
+    if (!left) { cut++; continue }
     left--
-    const own = [...new Set(step.effects.map(effect => effect.kind))], h = own.length ? 92 : 60, top = y, spots = []
-    const kids = step.steps.filter(useful)
-    for (const kid of depth < 3 ? kids.slice(0, 4) : []) if (left > 0) spots.push([place(kid, depth + 1), kid])
-    const hidden = kids.length - spots.length, lost = kids.slice(spots.length).reduce((sum, kid) => sum + changedIn(kid), 0)
-    if (hidden && depth === 3) hiddenMore ||= hidden
-    for (const kind of own) drawn[kind] = (drawn[kind] ?? 0) + step.effects.filter(effect => effect.kind === kind).length
-    if (hidden && depth < 3) {
-      boxes.push(el("button", { className: "node quiet", style: at((depth + 1) * (w + gx), y, w, 36) + ";padding:7px 14px",
-        textContent: `${plural(hidden, "more step")}${andChanged(lost)} ›`, onclick: showSteps }))
-      spots.push([y + 18, null])
-      y += 36 + gy
+    chosen.set(next.id, [])
+    if (next.from !== null) chosen.get(next.from).push(next)
+    level.push(...kids(next.id).map(kid => ({ ...kid, from: next.id })))
+  }
+  const columns = []
+  const measure = (id, column) => { columns[column] = Math.max(columns[column] ?? 0, size(id)[0]); chosen.get(id).forEach(kid => measure(kid.id, column + 1)) }
+  for (const root of roots) if (chosen.has(root.id)) measure(root.id, 0)
+  const place = (id, column) => {
+    const top = bottom, own = chosen.get(id), [w, h] = size(id), x = columns.slice(0, column).reduce((sum, width) => sum + width + gap, 0)
+    for (const kid of own) place(kid.id, column + 1)
+    const ys = own.map(kid => spots.get(kid.id)), mid = ys.length ? (ys[0].y + ys[0].h / 2 + ys.at(-1).y + ys.at(-1).h / 2) / 2 : top + h / 2
+    const y = Math.max(top, mid - h / 2)
+    spots.set(id, { x, y, w, h })
+    bottom = Math.max(bottom, y + h + 20)
+    for (const kid of own) {
+      const b = spots.get(kid.id), from = y + h / 2, to = b.y + b.h / 2, out = x + w, bend = x + columns[column] + 20
+      lines.push({ points: Math.abs(from - to) < 1 ? [[out, to], [b.x, to]] : [[out, from], [bend, from], [bend, to], [b.x, to]], label: kid.label, kind: kid.kind, at: [bend + (gap - 28) / 2, to] })
     }
-    if (!spots.length) y += h + gy
-    const mid = Math.max(spots[0]?.[0] ?? 0, top + h / 2), x = depth * (w + gx), [name, type] = split(step.name)
-    y = Math.max(y, mid + h / 2 + gy)
-    boxes.push(el("button", { className: "node" + (depth ? "" : " blue") + (isNew(step.mark) ? " now" : step.mark ? " uses" : ""), style: at(x, mid - h / 2, w, h),
-      data: { "data-tip": [depth ? step.name : title, MARK[step.mark]].filter(Boolean).join(", ") }, onclick: () => openInXcode(step.path, step.line) },
-    el("b", { textContent: depth ? name : title }),
-    el("small", {}, step.mark ? el("span", { className: "did", textContent: `${MARK[step.mark]} · ` }) : null,
-      (depth ? type || base(step.path) : owner) + (hidden && depth === 3 ? ` +${hidden}${andChanged(lost)}` : "")),
-    own.length ? squares(own) : null))
-    for (const [kidY, kid] of spots) lines.push({ x1: x + w, y1: mid, x2: x + w + gx, y2: kidY, byName: kid && !kid.confirmed, exact: kid?.confirmed })
-    return mid
   }
-  place(start, 0)
-  const width = Math.max(...boxes.map(box => parseInt(box.style.left))) + w
-  return Object.assign(board(width, y, boxes, lines), { drawn, hiddenMore, guessed: lines.some(line => line.byName), exact: lines.some(line => line.exact) })
+  for (const root of roots) if (chosen.has(root.id) && !spots.has(root.id)) place(root.id, 0)
+  const width = Math.max(0, ...[...spots.values()].map(spot => spot.x + spot.w))
+  return Object.assign(board(width, Math.max(0, bottom - 20), [...spots].map(([id, spot]) => draw(id, spot)), lines), { cut, spots })
 }
 
-/** A file between the ones that use it and the ones it uses. */
-function neighbours(file) {
-  const side = links => [...links].map(([file, link]) => ({ file, ...link })).filter(link => !link.file.module.test || file.module.test).sort((a, b) => b.count - a.count)
-  const left = side(file.usedBy), right = side(file.uses), max = 8, w = 264, cw = 248, W = 960, boxes = [], lines = []
-  const H = Math.max(Math.min(left.length, max + 1), Math.min(right.length, max + 1), 2) * 48 + 28, cx = (W - cw) / 2, cy = 28 + (H - 28) / 2
-  const label = (text, x, y) => el("small", { textContent: text, style: `position:absolute;left:${x + 14}px;top:${y}px` })
-  boxes.push(label(`Used by ${plural(left.length, "file")}`, 0, 0), label(`Uses ${plural(right.length, "file")}`, W - w, 0))
-  for (const [list, x] of [[left, 0], [right, W - w]]) {
-    const shown = list.length > max + 1 ? list.slice(0, max) : list, rest = list.length - shown.length, top = 28 + (H - 28 - (shown.length + (rest ? 1 : 0)) * 48) / 2
-    shown.forEach(({ file, count, sure }, index) => {
-      const y = top + index * 48 + 4
-      boxes.push(el("button", { className: "node rowed", style: at(x, y, w, 40), data: { "data-tip": `${file.name}\n${sure ? "Exact link (from Xcode)" : "Best guess by name"}` },
-        onclick: () => go("map", file.path) }, el("b", { textContent: file.name }), el("small", { className: "num", textContent: count })))
-      const line = { weight: 1.5 + Math.min(4, Math.log2(count) * .7), byName: !sure }
-      lines.push(x ? { ...line, x1: cx + cw, y1: cy, x2: x, y2: y + 20 } : { ...line, x1: w, y1: y + 20, x2: cx, y2: cy })
-    })
-    if (rest) boxes.push(label(`${rest} more, shown on the map below`, x, top + shown.length * 48 + 12))
+// MARK: The parts
+
+const plainName = id => D.plain.names[id] ?? nodes.get(id)?.name ?? ""
+const purposeOf = id => D.plain.purposes[id] ?? ""
+const codeNames = part => `${part.types.slice(0, 1).map(id => nodes.get(id).name).join("")}${part.types.length > 1 ? ` +${part.types.length - 1}` : ""}`
+const partsOf = (app, layer) => D.plain.parts.filter(part => part.app === app.id && part.layer === layer)
+const LAYERS = { see: ["What you see", "screens and windows"], does: ["What it does", "the thinking behind them"], talks: ["What it talks to", "network, files, other apps"] }
+
+const partBox = (part, x, y, w, h, blue, picked) => el("button", { className: "node part" + (blue ? " blue" : "") + (part.id === picked ? " on" : ""), style: at(x, y, w, h),
+  data: { "data-tip": part.purpose }, onclick: () => { ui.keep = true; go("how", part.id) } }, el("b", { textContent: part.name }), el("p", { textContent: part.purpose }), el("small", { className: "code", textContent: codeNames(part) }))
+
+/** Rows by what the parts are for, a column per app, the shared code below. */
+function layers(apps, { each = 1, picked } = {}) {
+  const { path } = D.plain, onPath = new Set(path.flatMap(link => [link.from, link.to])), spots = new Map(), boxes = [], lines = []
+  const left = 132, rowH = 120, rowGap = 48, top = 48, pad = 16, colGap = 96, inner = 44
+  const colW = apps.length > 1 ? 410 : narrow() ? Math.max(280, innerWidth - 204) : 700, W = left + apps.length * colW + (apps.length - 1) * colGap, shared = D.plain.parts.filter(part => part.layer === "shared")
+  const rows = Object.keys(LAYERS).filter(layer => apps.some(app => partsOf(app, layer).length)), bottom = top + rows.length * (rowH + rowGap) - rowGap + pad
+  const xOf = app => left + apps.indexOf(app) * (colW + colGap)
+  for (const app of apps) boxes.push(el("div", { className: "lane", style: at(xOf(app), 0, colW, bottom) }, el("span", {}, el("h3", { textContent: app.name }),
+    apps.length > 1 ? more(`All ${D.plain.parts.filter(part => part.app === app.id).length} parts`, () => { ui.app = app.id; go("how") }) : el("small", { className: "code", textContent: nodes.get(app.id).name }))))
+  rows.forEach((layer, row) => {
+    const y = top + row * (rowH + rowGap), [name, text] = LAYERS[layer]
+    boxes.push(el("div", { className: "rowname", style: at(0, y + rowH / 2 - 20, left - 16) }, el("b", { textContent: name }), el("small", { textContent: text })))
+    for (const app of apps) {
+      const all = partsOf(app, layer), must = all.filter(part => onPath.has(part.id)), shown = [...must, ...all.filter(part => !must.includes(part))].slice(0, Math.max(each, Math.min(2, must.length)))
+      const w = (colW - pad * 2 - inner * (shown.length - 1)) / Math.max(1, shown.length)
+      // Along the path from left to right.
+      shown.sort((a, b) => path.findIndex(link => link.to === a.id) - path.findIndex(link => link.to === b.id) || 0)
+      if (must.length < 2) shown.sort((a, b) => onPath.has(b.id) - onPath.has(a.id))
+      shown.forEach((part, index) => {
+        const spot = { x: xOf(app) + pad + index * (w + inner), y, w, h: rowH, row, app }
+        spots.set(part.id, spot)
+        boxes.push(partBox(part, spot.x, y, w, rowH, onPath.has(part.id), picked))
+      })
+    }
+  })
+  const used = new Set()
+  const connect = (from, to, kind, label) => {
+    const a = spots.get(from), b = spots.get(to)
+    if (!a || !b) return
+    if (a.row === b.row) {
+      const y = a.y + a.h / 2, right = b.x > a.x
+      // Only neighbours: a line past another box would run behind it.
+      if ([...spots.values()].some(spot => spot.row === a.row && spot !== a && spot !== b && spot.x > Math.min(a.x, b.x) && spot.x < Math.max(a.x, b.x))) return
+      return lines.push({ points: [[right ? a.x + a.w : a.x, y], [right ? b.x : b.x + b.w, y]], kind, label })
+    }
+    if (a.app !== b.app || Math.abs(a.row - b.row) > 1) return
+    const slim = a.w < b.w ? a : b, x = slim.x + slim.w / 2, down = b.row > a.row, gap = `${a.app.id} ${Math.min(a.row, b.row)} ${x}`
+    if (used.has(gap)) return
+    used.add(gap)
+    lines.push({ points: [[x, down ? a.y + a.h : a.y], [x, down ? b.y : b.y + b.h]], kind, label })
   }
-  boxes.push(el("div", { className: "node blue", style: at(cx, cy - 34, cw, 68) + ";text-align:center;padding-top:13px" },
-    el("b", { textContent: file.name }), el("small", { textContent: `${file.module.name}, ${plural(file.lines, "line")}` })))
-  return Object.assign(board(W, H, boxes, lines), { guessed: lines.some(line => line.byName), exact: lines.some(line => !line.byName) })
+  for (const { from, to, isGuess } of path) {
+    const other = spots.get(from)?.app !== spots.get(to)?.app
+    connect(from, to, "blue" + (isGuess ? " name" : ""), other ? "network" : null)
+  }
+  // What else joins two rows of an app.
+  for (const app of apps) rows.slice(1).forEach((_, row) => {
+    const pair = D.plain.links.filter(link => { const a = spots.get(link.from), b = spots.get(link.to); return a && b && a.app === app && b.app === app && a.row === row && b.row === row + 1 })
+      .sort((a, b) => b.count - a.count)[0]
+    if (pair) connect(pair.from, pair.to, pair.isGuess ? "name" : "")
+  })
+  let height = bottom
+  const users = apps.filter(app => D.modules.some(module => module.id === app.id && [...module.uses.keys()].some(used => shared.some(part => moduleOf(nodes.get(part.types[0])) === used))))
+  if (shared.length && users.length) {
+    const y = bottom + 56, names = shared.filter(part => part.name !== "Other rules").slice(0, 6)
+    boxes.push(el("div", { className: "rowname", style: at(0, y + 24, left - 16) }, el("b", { textContent: "Shared" }), el("small", { textContent: "used by more than one part" })),
+      el("button", { className: "band", style: at(left, y, W - left, 92), onclick: () => { ui.keep = true; go("how", "shared") } },
+        el("span", {}, el("b", { textContent: users.length > 1 ? "Rules that the apps share" : "Rules the app is built on" }), el("small", { className: "code", textContent: [...new Set(shared.map(part => moduleOf(nodes.get(part.types[0])).name))].join(", ") })),
+        el("span", { className: "tags" }, names.map(part => el("span", { textContent: part.name })), shared.length > names.length ? el("span", { textContent: `${shared.length - names.length} more` }) : null)))
+    for (const app of users) lines.push({ points: [[xOf(app) + colW / 2, bottom], [xOf(app) + colW / 2, y]], kind: "dash", label: "uses" })
+    height = y + 92
+  }
+  return Object.assign(board(W, height, boxes, lines), { guessed: lines.some(line => line.kind.includes("name")) })
 }
 
-const HOW = { WindowGroup: "window", MenuBarExtra: "menu bar", Window: "window", Settings: "settings", NavigationLink: "pushes", NSHostingView: "shows", UIHostingController: "shows" }
-const SCENES = ["WindowGroup", "Window", "MenuBarExtra", "Settings"]
-const ways = () => D.graph.edges.filter(edge => edge.kind === "navigates")
-/** Which screen opens which. Depth first keeps a screen's destinations together; loops come back to a drawn screen. */
-function screenMap(picked) {
-  const edges = ways(), apps = new Set(edges.filter(edge => SCENES.includes(edge.detail)).map(edge => edge.from)), targets = new Set(edges.map(edge => edge.to))
-  const all = [...new Set(edges.flatMap(edge => [edge.from, edge.to]))], spots = new Map(), w = 184, pitch = 286
-  let row = 0
-  const visit = (id, column) => {
-    if (spots.has(id)) return
-    spots.set(id, null)
-    const first = row
-    for (const edge of edges) if (edge.from === id) visit(edge.to, column + 1)
-    if (row === first) row++
-    spots.set(id, { x: column * pitch, y: (first + row - 1) / 2 * 72 })
-  }
-  for (const id of [...all.filter(id => !targets.has(id)), ...all]) visit(id, 0)
-  const width = Math.max(...[...spots.values()].map(spot => spot.x)) + w
-  return board(width, row * 72 - 12, [...spots].map(([id, spot]) => el("button", { className: `node${apps.has(id) ? " blue" : ""}`,
-    style: at(spot.x, spot.y, w, 60) + (id === picked ? ";outline:3px solid var(--link);outline-offset:2px;overflow:visible" : ""),
-    data: { "aria-current": id === picked ? "true" : null }, onclick: () => go("screens", id) },
-  el("b", { textContent: nodes.get(id).name }), el("small", { textContent: apps.has(id) ? "Starts here" : moduleOf(nodes.get(id))?.name ?? "" }))),
-  edges.map(edge => {
-    const a = spots.get(edge.from), b = spots.get(edge.to)
-    return { x1: a.x + w, y1: a.y + 30, x2: b.x, y2: b.y + 30, label: HOW[edge.detail] ?? edge.detail }
+/** The product in three tiles: what you touch, what works, what it changes. */
+function picture() {
+  const { apps } = D.plain, phone = apps.find(app => app.isApp && app.device === "phone"), mac = apps.find(app => app.isApp && app.device === "mac"), main = mac ?? phone ?? apps[0]
+  const has = (...kinds) => main && kinds.some(kind => D.moduleAt.get(main.id)?.effects.has(kind))
+  const end = has("process", "system") ? ["it runs", "apps", "Your apps", "and the system around them"] : has("network") ? ["it uses", "network", "The network", "messages to other devices or services"]
+    : has("fileWrite", "fileRead") ? ["it uses", "fileWrite", "Your files", "saved on this device"] : has("settings") ? ["it saves", "settings", "Your settings", "for next time"] : null
+  const tiles = phone && mac ? [["phone", "Your iPhone or iPad", "you hold it"], "you tap", ["app", "Your Mac", "does the work"]]
+    : [["person", "You", "press a button"], main?.isApp ? "you tap" : "you start", [main?.device === "phone" ? "phone" : "app", main?.device === "phone" ? "Your iPhone or iPad" : main?.device === "mac" ? "Your Mac" : D.name, main?.isApp ? "does the work" : "a program without a window"]]
+  if (end) tiles.push(end[0], end.slice(1))
+  return el("div", { className: "picture" }, tiles.map(tile => {
+    if (typeof tile === "string") return el("span", {}, tile, svgArrow())
+    const art = icon(tile[0])
+    art.classList.add("big")
+    return el("div", {}, art, el("b", { textContent: tile[1] }), el("small", { textContent: tile[2] }))
   }))
+}
+const svgArrow = () => { const line = svg("svg", { class: "i", viewBox: "0 0 56 24", "aria-hidden": "true" }); line.append(svg("path", { d: "M2 12h50M44 4l8 8-8 8" })); return line }
+
+// MARK: The screens
+
+const HOW = { WindowGroup: "opens first", MenuBarExtra: "menu bar", Window: "window", Settings: "settings", NavigationLink: "goes to", navigationDestination: "goes to", NSHostingView: "shows", NSHostingController: "shows",
+  UIHostingController: "shows", sheet: "pop-up", fullScreenCover: "full screen", popover: "small pop-up", Tab: "tab", inside: "part of it" }
+const SCENES = ["WindowGroup", "MenuBarExtra", "Window", "Settings"]
+const ways = () => D.graph.edges.filter(edge => edge.kind === "navigates")
+/** The screens of one app and how they open, at most 7. Null when no way between them was found. */
+function screenMap(app, picked) {
+  const own = ways().filter(edge => moduleOf(nodes.get(edge.from))?.id === app.id), from = group(own, edge => edge.from)
+  if (!own.length) return null
+  const scenes = own.filter(edge => SCENES.includes(edge.detail)).sort((a, b) => SCENES.indexOf(a.detail) - SCENES.indexOf(b.detail)), start = scenes[0]?.to
+  // A screen can hold another one that opens things: `ContentView` has the grid, the grid has the pop-ups.
+  const inside = group(D.graph.edges.filter(edge => ["calls", "references"].includes(edge.kind) && nodes.get(edge.to)?.kind === "screen" && from.has(edge.to) && D.ownerOf(nodes.get(edge.from)).id !== edge.to)
+    .map(edge => ({ id: edge.to, label: HOW.inside, owner: D.ownerOf(nodes.get(edge.from)).id })), each => each.owner)
+  const kids = id => [...(from.get(id) ?? []).map(edge => ({ id: edge.to, label: HOW[edge.detail] ?? "opens" })), ...inside.get(id) ?? []]
+  const reached = new Set(), reach = id => { if (!reached.has(id)) { reached.add(id); kids(id).forEach(kid => reach(kid.id)) } }
+  const roots = [...new Set(scenes.map(edge => edge.from))]
+  roots.forEach(reach)
+  // Parts that open something, but nothing was found that shows them.
+  for (const id of from.keys()) if (!reached.has(id)) { roots.push(id); reach(id) }
+  const isStart = id => !nodes.get(id) || nodes.get(id).kind !== "screen"
+  const map = tree(roots.map(id => ({ id })), kids, id => isStart(id) ? [120, 44] : [198, 84], 106, 8, (id, { x, y, w, h }) => isStart(id)
+    ? el("div", { className: "node", style: at(x, y, w, h) + ";background:none;box-shadow:inset 0 0 0 1px var(--line);text-align:center" }, el("b", { textContent: "App starts" }))
+    : el("button", { className: "node part" + (id === start ? " blue" : "") + (id === picked ? " on" : ""), style: at(x, y, w, h), data: { "aria-current": id === picked ? "true" : null, "data-tip": `${plainName(id)}: ${purposeOf(id)}` },
+      onclick: () => { ui.keep = true; go("screens", id) } }, el("b", { textContent: plainName(id) }), el("p", { textContent: purposeOf(id) })))
+  return map
+}
+
+// MARK: What a press does
+
+/** What an effect means to the person who presses. */
+function effectText({ kind, what }) {
+  const has = (...names) => names.some(name => what.includes(name))
+  if (kind === "network") return has("URLSession") ? "Uses the internet" : "Uses the network"
+  if (kind === "fileWrite") return has("removeItem", "trashItem") ? "Deletes a file" : has("createDirectory") ? "Makes a folder" : "Saves a file"
+  if (kind === "keychain") return "Uses the Keychain"
+  if (kind === "process") return "Runs a program"
+  if (kind === "state") return "Screen updates"
+  if (kind !== "system") return { fileRead: "Reads a file", settings: "Saves a setting" }[kind]
+  return has("Pasteboard") ? "Uses the clipboard" : has("NSWorkspace", "UIApplication") ? "Opens something else" : has("CGEvent") ? "Sends keys or clicks" : has("UNUserNotification") ? "Shows a notification"
+    : has("AVCapture") ? "Uses the camera or microphone" : has("MIDI") ? "Sends music controls" : "Controls the system or another app"
+}
+/** Different texts, each with one effect for its color. */
+const told = effects => [...group(effects, effectText)].map(([text, [effect]]) => ({ text, kind: effect.kind }))
+const lower = text => text.charAt(0).toLowerCase() + text.slice(1)
+/** The steps worth a line: the ones that do something outside, or that changed. Without any, the first calls. */
+function mainSteps(flow) {
+  const seen = new Set([flow.start.id]), all = [], walk = (step, from) => {
+    for (const next of step.steps) {
+      if (next.repeated || seen.has(next.id)) continue
+      seen.add(next.id)
+      const counts = next.effects.length || isNew(next.mark)
+      if (counts) all.push({ ...next, from })
+      walk(next, counts ? next : from)
+    }
+  }
+  walk(flow.start, flow.start)
+  return all.length ? all : flow.start.steps.slice(0, 7).map(step => ({ ...step, from: flow.start }))
+}
+const inShort = flow => {
+  const texts = told(effectsOf(flow.start)), outside = texts.filter(({ kind }) => kind !== "state").map(({ text }) => lower(text).replace(/^(\w+)s /, "$1 ")), net = texts.some(({ kind }) => kind === "network")
+  const does = [...outside, texts.some(({ kind }) => kind === "state") && "change what the screen shows"].filter(Boolean)
+  return (does.length ? `It can ${listed(does)}.` : "No change outside the code was found.") + (net ? "" : " No use of the internet was found.")
+}
+const pill = ({ text, kind }) => el("span", { className: "pill" }, square(kind), text)
+
+function stepList(flow, name, owner, tap) {
+  const steps = mainSteps(flow), rows = steps.map((step, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 2 }),
+    el("div", { className: "say" }, el("b", {}, purposeOf(step.id) || step.name, step.mark ? [" ", el("span", { className: "mark" + (isNew(step.mark) ? " now" : ""), textContent: MARK[step.mark] })] : null),
+      el("button", { className: "xcode", title: "Open in Xcode", onclick: () => openInXcode(step.path, step.line) }, step.name, step.confirmed ? null : " (guess)")),
+    el("div", { className: "pills" }, told(step.effects).map(pill))))
+  const first = el("li", {}, el("span", { className: "nth num", textContent: 1 }), el("div", { className: "say" }, el("b", { textContent: tap ? `You use “${name}”.` : `${name} starts.` }), el("small", { textContent: tap ? `on ${owner}` : owner })),
+    el("div", { className: "pills" }, told(flow.start.effects).map(pill)))
+  const list = el("ol", { className: "does" }, first, rows.slice(0, 6))
+  return el("div", { className: "block" }, list, rows.length > 6 ? el("button", { className: "btn", style: "justify-self:start", textContent: `Show ${plural(rows.length - 6, "more step")}`,
+    onclick: event => { list.append(...rows.slice(6)); event.currentTarget.remove() } }) : null)
+}
+
+/** Who asks whom, from top to bottom: at most 7 columns and 8 messages. */
+function sequence(flow, name, starter) {
+  const ownerOf = step => step.id === flow.start.id ? starter : D.ownerOf(nodes.get(step.id)), people = [null, starter], messages = [{ from: null, to: starter, text: name, effects: flow.start.effects }], steps = mainSteps(flow)
+  for (const step of steps) {
+    if (messages.length === 8) break
+    const to = ownerOf(step)
+    if (!people.includes(to)) { if (people.length === 7) continue; people.push(to) }
+    const from = ownerOf(step.from)
+    messages.push({ from: people.includes(from) ? from : starter, to, text: plainName(step.id), effects: step.effects, guess: !step.confirmed })
+  }
+  // The notes of the last column need half a column more.
+  const pitch = Math.max(140, Math.min(240, Math.floor(790 / (people.length + .5)))), w = Math.min(176, pitch - 16), x = who => people.indexOf(who) * pitch + pitch / 2, boxes = [], lines = [], spans = new Map()
+  const touch = (who, y) => { const span = spans.get(who) ?? [y, y]; spans.set(who, [Math.min(span[0], y), Math.max(span[1], y)]) }
+  const cut = (text, room) => text.length * 6.8 > room ? `${text.slice(0, Math.max(6, Math.floor(room / 6.8)))}…` : text
+  let y = 104
+  const memo = (who, title, text, kind) => { boxes.push(el("div", { className: "memo", style: at(x(who) + 18, y - 22, pitch - 28, 56), data: { "data-tip": [title, text].filter(Boolean).join("\n") } }, kind ? square(kind) : null, el("span", {}, el("b", { textContent: title }), text ? el("small", { textContent: text }) : null))) }
+  messages.forEach(({ from, to, text, effects, guess }, index) => {
+    const result = told(effects), title = `${index + 1}. ${text}`
+    if (from === to) {
+      memo(to, title, result.map(each => each.text).join(", "), result[0]?.kind)
+      touch(to, y + 8)
+      y += 72
+      return
+    }
+    const a = x(from), b = x(to), side = Math.sign(b - a)
+    lines.push({ points: [[a + side * 7, y], [b - side * 6, y]], kind: guess ? "name" : "", label: cut(title, Math.abs(b - a) - 24), at: [(a + b) / 2, y - 14] })
+    touch(to, y)
+    if (from) touch(from, y)
+    y += 46
+    if (result.length) { memo(to, result[0].text, result.slice(1).map(each => each.text).join(", "), result[0].kind); touch(to, y + 8); y += 72 }
+  })
+  const bars = people.flatMap(who => [svg("line", { class: "life", x1: x(who), x2: x(who), y1: 60, y2: y }),
+    spans.has(who) ? svg("rect", { class: "act", x: x(who) - 6, y: spans.get(who)[0], width: 12, height: Math.max(20, spans.get(who)[1] - spans.get(who)[0] + 14), rx: 6 }) : null]).filter(Boolean)
+  for (const who of people) boxes.push(el("div", { className: "who" + (who ? "" : " blue"), style: `left:${x(who) - w / 2}px;width:${w}px`, data: { "data-tip": who ? `${plainName(who.id)}: ${purposeOf(who.id)}` : null } },
+    el("b", { textContent: who ? plainName(who.id) : "You" }), el("small", { className: who ? "code" : "", textContent: who ? who.name : "use the screen" })))
+  return Object.assign(board((people.length + .5) * pitch, y, boxes, lines, bars), { left: steps.length + 1 - messages.length })
+}
+
+// MARK: One file
+
+const VERBS = [["changes", /^(set|update|save|add|remove|delete|clear|reset|change|apply|toggle|store|insert|append|rename|move|forget)/], ["sends to", /^(send|post|write|publish|notify|push)/], ["reads", /^(load|read|get|is|has|find|parse|current)/]]
+const verbOf = edge => {
+  if (edge.kind === "navigates") return "opens"
+  if (edge.kind === "conforms" || edge.kind === "inherits") return "is a kind of"
+  const to = nodes.get(edge.to)
+  return to?.kind === "function" && to.declaration !== "init" ? VERBS.find(([, test]) => test.test(to.name))?.[0] ?? "asks for" : "reads"
+}
+/** The files around one, the closest first, with the word that fits most of their uses. */
+function neighbours(file) {
+  const tests = file.module.test, find = out => [...(out ? file.uses : file.usedBy)].filter(([other]) => !other.module.test || tests).sort((a, b) => b[1].count - a[1].count).map(([other, link]) => ({ other, ...link }))
+  const verbs = new Map()
+  for (const edge of D.links) {
+    const a = fileOf(nodes.get(edge.from)), b = fileOf(nodes.get(edge.to))
+    if (a === b || a !== file && b !== file || !a || !b) continue
+    const key = a === file ? b : a, counts = verbs.get(key) ?? { in: {}, out: {} }, side = a === file ? counts.out : counts.in, verb = verbOf(edge)
+    side[verb] = (side[verb] ?? 0) + 1
+    verbs.set(key, counts)
+  }
+  const verb = (other, side) => Object.entries(verbs.get(other)?.[side] ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "uses"
+  return { before: find(false).map(link => ({ ...link, verb: verb(link.other, "in") })), after: find(true).map(link => ({ ...link, verb: verb(link.other, "out") })) }
+}
+const KIND = { struct: "a set of details", class: "a working part", actor: "a working part", enum: "a list of choices", protocol: "a promise", extension: "an addition" }
+const kindOf = node => node.kind === "screen" ? "a screen" : KIND[node.declaration] ?? ""
+const methodsOf = node => D.symbols.filter(({ node: each }) => each.kind === "function" && D.ownerOf(each) === node && each.declaration !== "init").map(({ node }) => node)
+
+/** The file's main type in the middle, who uses it on the left, what it uses on the right. */
+function classView(file, main, all) {
+  const { before, after } = neighbours(file), w = 372, side = 222, gap = 116, W = w + 2 * (side + gap), methods = methodsOf(main), members = main.members ?? [], limit = all ? Infinity : 5
+  const words = member => D.plain.words[member.name] ?? member.name
+  const row = (name, code, open) => el("li", {}, open ? el("button", { className: "link", textContent: name, onclick: open }) : el("span", { textContent: name }), el("small", { textContent: code }))
+  const section = (title, list, draw) => list.length ? [el("h4", { textContent: title }), el("ul", {}, list.slice(0, limit).map(draw), list.length > limit ? el("li", { className: "second" }, el("span", { textContent: `${list.length - limit} more` })) : null)] : []
+  const size = list => list.length ? 28 + Math.min(list.length, limit + 1) * 26 + 6 : 0, isChoices = main.declaration === "enum"
+  const own = Math.max(106 + size(members) + size(methods), 88 * Math.min(3, Math.max(before.length, after.length))), H = Math.max(own, 304), boxes = [], lines = [], x = side + gap, y = 28
+  boxes.push(el("div", { className: "uml main", style: at(x, y + (H - own) / 2, w, own) },
+    el("header", {}, el("small", { textContent: `${kindOf(main)} · ${plainName(file.module.id)}` }), el("b", { textContent: plainName(main.id) }), el("p", { textContent: purposeOf(main.id) })),
+    section(isChoices ? "The choices" : "Remembers", members, member => row(words(member), member.name + (member.type ? `: ${member.type}` : ""))),
+    section("Can do", methods, method => row(plainName(method.id), method.name, () => go("flows", method.id)))))
+  const column = (list, left, title) => {
+    const shown = list.slice(0, 3), step = Math.min(own / Math.max(1, shown.length), 104), top = y + H / 2 - step * shown.length / 2
+    boxes.push(el("small", { textContent: `${title} ${list.length ? plural(list.length, "file") : "nothing found"}`, style: `position:absolute;top:0;left:${left ? 0 : W - side}px;width:${side}px` }))
+    shown.forEach(({ other, verb, sure }, index) => {
+      const mid = top + step * (index + .5), bx = left ? 0 : W - side
+      boxes.push(el("button", { className: "node part", style: at(bx, mid - 40, side, 80), data: { "data-tip": `${other.name}, ${plainName(other.module.id)}` }, onclick: () => go("file", other.path) },
+        el("b", { textContent: D.fileName(other) }), el("small", { textContent: plainName(other.module.id) }), el("small", { className: "code", textContent: other.name })))
+      lines.push({ points: left ? [[side, mid], [x, mid]] : [[x + w, mid], [bx, mid]], label: verb, kind: sure ? "" : "name" })
+    })
+  }
+  column(before, true, "Used by")
+  column(after, false, "Uses")
+  return Object.assign(board(W, H + y, boxes, lines), { hidden: members.length > 5 || methods.length > 5, before, after, guessed: lines.some(line => line.kind) })
+}
+
+/** The types of a file and what they keep of each other. Null when nothing connects. */
+function typeMap(file, main) {
+  const own = D.symbols.filter(symbol => symbol.file === file && symbol.node.kind !== "function").map(({ node }) => node), known = group(D.symbols.filter(({ node }) => node.kind !== "function"), ({ node }) => node.name)
+  const find = name => {
+    const found = (known.get(name) ?? []).map(({ node }) => node)
+    return found.find(node => node.path === file.path) ?? found.find(node => moduleOf(node) === file.module) ?? (found.length === 1 ? found[0] : null)
+  }
+  const kids = id => {
+    const node = nodes.get(id), found = new Map()
+    if (node.path !== file.path) return []
+    for (const { type } of node.members ?? []) for (const name of type?.match(/[A-Z]\w*/g) ?? []) {
+      const to = find(name)
+      if (!to || to === node || found.has(to.id)) continue
+      found.set(to.id, { id: to.id, label: /^\[|^Set<|^Array</.test(type) ? "keeps many" : /\?$/.test(type) ? "may have" : to.declaration === "enum" ? "is one" : "has one" })
+    }
+    // Types of this file that it only works with.
+    for (const edge of D.links) {
+      const to = nodes.get(edge.to), target = to && ["function", "type", "screen"].includes(to.kind) ? D.ownerOf(to) : null
+      if (target && target !== node && target.path === file.path && D.ownerOf(nodes.get(edge.from)) === node && !found.has(target.id)) found.set(target.id, { id: target.id, label: verbOf(edge), kind: edge.source === "index" ? "" : "name" })
+    }
+    return [...found.values()]
+  }
+  if (!kids(main.id).length) return null
+  const rowsOf = node => [...(node.members ?? []).map(member => [D.plain.words[member.name] ?? member.name, member.name]), ...node.declaration === "enum" ? [] : methodsOf(node).map(method => [plainName(method.id), method.name])]
+  const size = id => { const node = nodes.get(id), count = rowsOf(node).length; return [268, node.path !== file.path ? 60 : 62 + Math.min(count, 5) * 26 + (count ? 10 : 0)] }
+  const map = tree([{ id: main.id }], kids, size, 120, 7, (id, { x, y, w, h }) => {
+    const node = nodes.get(id), rows = rowsOf(node), here = node.path === file.path, extra = rows.length > 5 ? rows.length - 4 : 0
+    return el(here ? "div" : "button", { className: `uml${node === main ? " main" : here ? "" : " else"}`, style: at(x, y, w, h), onclick: here ? null : () => go("file", node.path) },
+      el("header", {}, el("b", { textContent: plainName(id) }), el("small", { textContent: here ? `${kindOf(node)} · ${node.name}` : `in ${base(node.path)}` })),
+      here && rows.length ? el("ul", { style: "padding-top:5px" }, rows.slice(0, extra ? 4 : 5).map(([name, code]) => el("li", {}, el("span", { textContent: name }), el("small", { textContent: code }))), extra ? el("li", { className: "second", textContent: `${extra} more` }) : null) : null)
+  })
+  return Object.assign(map, { rest: own.filter(node => !map.spots.has(node.id)).length })
 }
 
 // MARK: What to check
 
-const FIRST = 3
-/** Files, then screens: what changed, what uses it, where it shows. */
-function impactPicture(indirect) {
-  const part = (count, title, text, names, now) => el("div", { className: now ? "now" : "" }, el("strong", { className: "num", textContent: count.toLocaleString("en") }),
-    el("h3", { textContent: title }), el("small", { textContent: text }), el("ul", {}, names.slice(0, 4).map(name => el("li", { textContent: name }))))
-  const files = (count, word) => `${count === 1 ? "file" : "files"} ${word}`
-  const all = [
-    part(D.codeFiles.length, files(D.codeFiles.length, "changed"), parts(D.codeChanges.length), D.codeFiles.map(base), true),
-    part(D.direct.length, `${D.direct.length === 1 ? "file uses" : "files use"} them`, "directly", D.direct.map(base)),
-    indirect ? part(D.far.length, `more ${D.far.length === 1 ? "file" : "files"}`, "only through other code", D.far.map(base)) : null,
-    part(D.screens.length, `${D.screens.length === 1 ? "screen" : "screens"} can be affected`, "in the order to check", D.screens.map(screen => screen.node.name)),
-  ].filter(Boolean)
-  return el("div", { className: "impact" }, all.flatMap((each, index) => index ? [icon("arrow"), each] : [each]))
-}
-const CAN = { network: "use the network", fileWrite: "write files", fileRead: "read files", settings: "save settings", keychain: "use the keychain",
+const CAN = { network: "use the network", fileWrite: "write files", fileRead: "read files", settings: "save settings", keychain: "use the Keychain",
   process: "run programs", system: "control the system or other apps" }
 const reasons = screen => [
-  screen.isNew ? "It is new." : screen.changes ? "Its own code changed." : null,
+  screen.isNew ? "It is new." : screen.changes ? "This screen itself changed." : null,
   screen.uses ? `It uses ${plural(screen.uses, `${screen.changes ? "other " : ""}changed part`)}.` : null,
-  screen.effects.length ? `The code involved can ${listed(screen.effects.map(kind => CAN[kind]))}.` : null,
+  screen.effects.length ? `Check that it can still ${listed(screen.effects.map(kind => CAN[kind]))}.` : null,
 ].filter(Boolean)
+/** The change in one plain sentence. */
+function headline() {
+  if (!D.impact) return "Changes need a Git repository with at least one commit."
+  if (!D.changes.length) return "Nothing in the code changed."
+  if (!D.codeFiles.length) return "Only tests changed, not the code of the app."
+  const where = [...new Set(D.codeFiles.map(path => D.fileAt.get(path)?.module).filter(Boolean).map(module => !D.plain.apps.some(app => app.id === module.id) ? "the shared rules"
+    : `the ${plainName(module.id).replace(/^The /, "")}`))]
+  const names = [...new Set(D.codeFiles.map(path => D.fileAt.has(path) ? D.fileName(D.fileAt.get(path)) : base(path)))]
+  return `${sentence(spelled(names.length, "place"))} changed${where.length ? ` in ${listed(where)}` : ""}: ${names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : listed(names)}.`
+}
 
-/** Opens Flows with only the controls of this one's screen. */
+/** Opens the presses page with only the controls of this one's screen. */
 function openTap(tap) {
   ui.screen = tap.owner
   ui.filter = ""
@@ -826,10 +1061,10 @@ function openTap(tap) {
 }
 /** The control that runs changed code, else the screen's controls, else its file. */
 function screenLink({ tap, node }) {
-  if (tap) return more(`Follow “${tap.title ?? tap.hint?.action ?? tapName(tap)}”`, () => openTap(tap))
+  if (tap) return more(`Follow “${tapName(tap)}”`, () => openTap(tap))
   const own = D.taps.filter(tap => tap.owner === node)
   if (own.length) return more(own.length === 1 ? "Follow its button" : `See its ${own.length} buttons`, () => openTap(own[0]))
-  return more("See its file", () => go("map", node.path))
+  return more("See its file", () => go("file", node.path))
 }
 
 /** What Claude wrote, by language; `asking` while it writes. */
@@ -855,7 +1090,7 @@ function explain() {
     const { language, written, asking, error } = claude, full = `${request.instructions[language]}\n\n${request.text}`
     const choose = el("select", { className: "btn", disabled: asking, data: { "aria-label": "Explanation language" }, onchange: event => { claude.language = event.target.value; draw() } },
       [["en", "In English"], ["tr", "In Turkish"]].map(([value, textContent]) => el("option", { value, textContent, selected: value === language })))
-    const button = btn(asking ? "Claude is writing…" : written[language] ? "Explain again" : "Explain with Claude", () => ask(draw))
+    const button = btn(asking ? "Claude is writing…" : written[language] ? "Explain again" : "Explain it in my words", () => ask(draw))
     button.disabled = asking
     box.replaceChildren(...[
       written[language] ? el("div", { className: "answer" }, el("h3", { textContent: "Explained by Claude" }), el("p", { textContent: written[language], lang: language }),
@@ -890,244 +1125,256 @@ function rangeMenu() {
 
 const state = (title, text, ...kids) => el("div", { className: "state" }, el("h1", { textContent: title }), el("p", { textContent: text }), ...kids)
 const commitRow = commit => el("li", {}, el("small", { className: "code", textContent: commit.id }), el("span", { textContent: commit.subject }))
-const tapRow = (tap, text, where) => el("li", {}, el("button", { className: "row", onclick: () => openTap(tap) },
-  el("span", {}, text, where ? [el("br"), el("small", { textContent: where })] : null), squares(tap.kinds)))
+const tapRow = tap => el("li", {}, el("button", { className: "row", onclick: () => openTap(tap) }, el("span", {}, listName(tap)), squares(tap.kinds)))
+/** Plain words first, the name in code small under them. */
+const named = (name, code, text) => el("span", {}, name, text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: code }))
+const folded = (title, ...kids) => el("details", { className: "deep" }, el("summary", { textContent: title }), el("div", { className: "block" }, ...kids))
+const GUESS = "Dotted lines are guesses, not 100% sure."
 /** Fills `box` with a flow when it arrives. */
 function fill(box, id, tap, draw) {
   box.replaceChildren(note("Following the calls…"))
   flowOf(id, tap).then(flow => box.replaceChildren(...[draw(flow)].flat().filter(Boolean)), error => box.replaceChildren(notice(error.message)))
   return box
 }
+const mainApps = () => {
+  const { apps, path, parts } = D.plain, first = new Set(path.flatMap(link => [link.from, link.to]).map(id => parts.find(part => part.id === id)?.app))
+  // On a narrow window one app at a time; the others are a press away.
+  return [...apps].sort((a, b) => first.has(b.id) - first.has(a.id)).slice(0, narrow() ? 1 : 2).sort((a, b) => apps.indexOf(a) - apps.indexOf(b))
+}
 
 const pages = {
   home() {
-    const code = D.modules.filter(module => !module.test), starts = startModules(), apps = code.filter(isApp), programs = code.filter(module => starts.has(module) && !apps.includes(module))
-    const shared = code.filter(module => !starts.has(module) && code.some(other => other.uses.has(module))), others = code.length - apps.length - programs.length - shared.length
-    const kinds = [[apps, "app"], [programs, "program"]].filter(([list]) => list.length).map(([list, word]) => spelled(list.length, word))
-    const what = sentence(kinds.length ? listed(kinds) + (shared.length ? ` built on ${spelled(shared.length, "shared module")}` : "") + (others ? `, and ${spelled(others, "other module")}` : "")
-      : spelled(code.length, "module"))
-    const effects = D.effectKinds.filter(kind => code.some(module => module.effects.has(kind)))
-    const tap = D.example, seen = new Set([tap?.owner, tap && tapName(tap)]), picks = []
-    for (const other of D.taps.filter(labeled).sort((a, b) => !!b.title - !!a.title || b.kinds.length - a.kinds.length)) {
-      if (picks.length === 4 || !other.kinds.length || seen.has(other.owner) || seen.has(tapName(other))) continue
-      picks.push(other)
-      seen.add(other.owner).add(tapName(other))
-    }
-    return el("div", { className: "page" },
-      el("div", { className: "head" }, el("h1", { textContent: `${D.name} at a glance.` }),
-        el("p", { textContent: `${what}. ${code.length > 1 ? "See how they fit together, then follow" : "Follow"} ${tap ? "any button" : "any function"} through the code.` }),
-        el("button", { className: "find bigfind", onclick: openSearch }, icon("search"), "Find a file, type, function or button", el("kbd", { textContent: "⌘K" }))),
-      card(cardHead("How it fits together.", null, more("Open the map", () => zoom(null))), architecture(),
-        effects.length ? [note("What the code can do:"), el("div", { className: "key" }, effects.map(kind => el("span", {}, square(kind), D.words[kind])))] : []),
-      el("div", { className: "pair" },
-        el("section", { className: "card stack" }, el("h2", { textContent: "New here? Take the tour." }),
-          note(`${sentence(spelled(D.tour.length, "stop"))}: ${listed(D.tour.map(step => STOPS[step.kind]))}.`), btn("Start the tour", () => go("tour", 1), true)),
-        el("section", { className: "card stack" }, el("h2", { textContent: "What changed." }),
-          D.commits.length ? el("ul", { className: "rows", style: "width:100%" }, D.commits.slice(0, 4).map(commit => el("li", { style: "padding:8px 0" }, commit.subject)))
-            : note(!D.impact ? "Changes need a Git repository with at least one commit." : D.uncommitted ? "Your uncommitted work." : "Nothing since the compared commit."),
-          more(D.screens.length ? `${plural(Math.min(FIRST, D.screens.length), "screen")} to check first` : "See the changes", () => go("changes")))),
-      tap ? card(cardHead("One tap, followed.", `What happens after ${tapName(tap)} in ${tap.owner.name}`, more("Open this flow", () => go("flows", tap.node.id, tap.index))),
-        fill(el("div"), tap.node.id, tap.index, flow => flowDiagram(flow, tapName(tap), tap.owner.name, () => go("flows", tap.node.id, tap.index))),
-        picks.length ? el("ul", { className: "rows" }, picks.map(tap => tapRow(tap, tapName(tap), tap.owner.name))) : null,
-        more(D.taps.length === 1 ? "The only control" : `All ${D.taps.length} buttons and controls`, () => go("flows"))) : null)
+    const ask = (name, title, text, open) => el("button", { className: "ask", onclick: open }, icon(name), el("h2", { textContent: title }), el("p", { textContent: text }))
+    return el("div", { className: "page" }, head("What is this app?", D.plain.summary),
+      el("section", { className: "card" }, picture()),
+      el("div", { className: "asks" },
+        ask("how", "How does it work?", "The big parts and how they work together.", () => go("how")),
+        ask("flows", "What happens when I press a button?", D.taps.length ? `Pick one of ${D.taps.length} buttons and follow it, step by step.` : "Follow any action, step by step.", () => go("flows")),
+        ask("changes", "What did AI change?", headline(), () => go("changes")),
+        ask("tour", "I’m new here.", "Take a short tour.", () => go("tour", 1))),
+      card(el("h2", { textContent: "Words you’ll see" }), el("dl", { className: "words" }, [["Screen", "Something you can look at, such as a window or a pop-up."], ["Part", "A piece of the app with one job."],
+        ["Step", "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
   },
 
-  map(path) {
-    const file = D.fileAt.get(path), tests = ui.tests || !!file?.module.test, only = file || ui.zoom?.test && !tests ? null : ui.zoom, hot = !file && ui.hot
+  how(id) {
+    const { apps, parts } = D.plain, part = parts.find(part => part.id === id)
+    if (part?.app && ui.app !== part.app && !mainApps().some(app => app.id === part.app)) ui.app = part.app
+    const one = apps.find(app => app.id === ui.app) ?? (apps.length === 1 ? apps[0] : null), drawn = one ? layers([one], { each: 2, picked: id }) : layers(mainApps(), { picked: id })
+    const tabs = apps.length > 1 ? el("div", { className: "seg", style: "flex-wrap:wrap;justify-self:start", data: { role: "group", "aria-label": "Show" } }, [null, ...apps].map(app =>
+      el("button", { textContent: app ? app.name : "Together", data: { "aria-pressed": String((app?.id ?? null) === (one?.id ?? null)) }, onclick: () => { ui.app = app?.id ?? null; go("how") } }))) : null
+    const row = part => el("li", {}, el("button", { className: "row", onclick: () => { ui.keep = false; go("how", part.id) } }, named(part.name, codeNames(part), part.purpose), el("small", { className: "num", textContent: plural(part.types.length, "piece") })))
+    const listed = one ? Object.entries(LAYERS).map(([layer, [title, text]]) => ({ title, text, list: partsOf(one, layer) })).filter(({ list }) => list.length) : []
+    return el("div", { className: "page" }, el("div", { className: "block" }, head("How does it work?", "From what you see at the top to what it talks to at the bottom. Pick a box to look inside."), tabs),
+      el("section", { className: "card block" }, drawn, el("div", { className: "key" }, D.plain.path.length ? el("span", {}, el("i", { style: "--c:var(--blue)" }), "The main way from your tap to the result") : null,
+        drawn.guessed ? el("span", {}, GUESS) : null)),
+      part ? partCard(part) : id === "shared" ? card(cardHead("Shared.", "Rules and details that the apps use. They have no screens."), ...rows(parts.filter(part => part.layer === "shared"), 8, row)) : null,
+      listed.map(({ title, text, list }) => card(cardHead(`${title}.`, sentence(text)), ...rows(list, 6, row))),
+      el("div", { className: "bar" }, more("All files, as a map", () => zoom(null))))
+  },
+
+  files() {
+    const tests = ui.tests, only = ui.zoom?.test && !tests ? null : ui.zoom, hot = ui.hot
     const check = (text, name, checked) => el("label", { className: "check" }, el("input", { type: "checkbox", checked, onchange: event => { ui[name] = event.target.checked; render() } }), text)
-    const legend = file ? key([["var(--text)", file.name], ["var(--blue)", "Uses it"], ["#5856d6", "Used by it"]]) : hot ? changeKey()
-      : note(only || D.modules.length === 1 ? "Larger blocks have more code." : "Larger blocks have more code. Pick a module’s name to zoom in.")
-    const whole = card(el("div", { className: "bar spread" }, el("div", { className: "bar" }, only ? btn("‹ All modules", () => zoom(null)) : null, legend),
-      el("div", { className: "bar" }, file || !D.changes.length ? null : check("Highlight changes", "hot", hot), D.modules.some(module => module.test) ? check("Show tests", "tests", tests) : null)),
-    plan(tests && !only ? 820 : 600, { colored: hot, only, selected: file }))
-    if (!file) {
-      const top = (title, files, text) => el("section", { className: "card stack" }, el("h2", { textContent: title }), el("ul", { className: "rows", style: "width:100%" }, files.slice(0, 6).map(file =>
-        el("li", {}, el("button", { className: "row", onclick: () => go("map", file.path) }, el("span", { textContent: file.name }), el("small", { className: "num", textContent: text(file) }))))))
-      const code = D.files.filter(file => !file.module.test), users = file => [...file.usedBy.keys()].filter(user => !user.module.test).length
-      return el("div", { className: "page" }, head("Every file. One map.", "Each block is a file, as large as its code. Pick one to see what it connects to."), whole,
-        el("div", { className: "pair" }, top("Most used.", [...code].sort((a, b) => users(b) - users(a)), file => plural(users(file), "file")),
-          top("Largest.", [...code].sort((a, b) => b.lines - a.lines), file => plural(file.lines, "line"))))
+    const top = (title, files, text) => el("section", { className: "card stack" }, el("h2", { textContent: title }), el("ul", { className: "rows", style: "width:100%" }, files.slice(0, 6).map(file =>
+      el("li", {}, el("button", { className: "row", onclick: () => go("file", file.path) }, named(D.fileName(file), file.name), el("small", { className: "num", textContent: text(file) }))))))
+    const code = D.files.filter(file => !file.module.test), users = file => [...file.usedBy.keys()].filter(user => !user.module.test).length
+    return el("div", { className: "page" }, el("div", { className: "head" }, el("button", { className: "link", textContent: "‹ How it works", onclick: () => go("how") }), el("h1", { textContent: "Where is everything?" }),
+      el("p", { textContent: "Each block is a file, as large as its code. Pick one to see what it does." })),
+    card(el("div", { className: "bar spread" }, el("div", { className: "bar" }, only ? btn("‹ Everything", () => zoom(null)) : null, hot ? changeKey() : note("Larger blocks have more code.")),
+      el("div", { className: "bar" }, D.changes.length ? check("Highlight changes", "hot", hot) : null, D.modules.some(module => module.test) ? check("Show tests", "tests", tests) : null)),
+    plan(tests && !only ? 820 : 600, { colored: hot, only })),
+    el("div", { className: "pair" }, top("Most used.", [...code].sort((a, b) => users(b) - users(a)), file => `used by ${users(file)}`), top("Largest.", [...code].sort((a, b) => b.lines - a.lines), file => plural(file.lines, "line"))))
+  },
+
+  file(path) {
+    const file = D.fileAt.get(path)
+    if (!file) return state("This file is not here any more.", "It may have been renamed or deleted.", btn("See all files", () => zoom(null), true))
+    const own = D.symbols.filter(symbol => symbol.file === file), types = own.filter(({ node }) => node.kind !== "function"), weight = ({ node }) => (D.incoming.get(node.id)?.length ?? 0) + methodsOf(node).length * 3 + (node.members?.length ?? 0)
+    // The type that the file is named after, else the one with the most to it.
+    const main = (types.find(({ node }) => `${node.name}.swift` === file.name) ?? [...types].sort((a, b) => weight(b) - weight(a))[0])?.node
+    const box = el("section", { className: "card block" }), draw = all => {
+      const view = classView(file, main, all)
+      const list = (title, links) => links.length ? el("div", {}, el("h3", { textContent: title }), el("ul", { className: "rows" }, links.map(({ other, verb, sure }) => el("li", {}, el("button", { className: "row", onclick: () => go("file", other.path) },
+        named(D.fileName(other), other.name), el("small", { textContent: verb + (sure ? "" : ", a guess") })))))) : null
+      box.replaceChildren(...[view, el("div", { className: "bar" }, view.hidden ? btn(all ? "Show less" : "Show everything it can do", () => draw(!all)) : null, view.guessed ? note(GUESS) : null),
+        view.before.length + view.after.length ? el("details", {}, el("summary", { textContent: "Show all links" }), el("div", { className: "pair" }, list("Used by", view.before), list("Uses", view.after))) : null].filter(Boolean))
     }
-    const links = neighbours(file), own = D.symbols.filter(symbol => symbol.file === file)
+    if (main) draw(false)
+    const map = main && types.length > 1 || main?.members?.length ? typeMap(file, main) : null
     return el("div", { className: "page" },
-      el("div", { className: "head" }, el("button", { className: "link", textContent: "‹ All files", onclick: () => go("map") }), el("h1", { className: file.name.length > 28 ? "hinted" : "", textContent: file.name }),
+      el("div", { className: "head" }, el("button", { className: "link", textContent: "‹ How it works", onclick: () => go("how") }), el("h1", { className: D.fileName(file).length > 28 ? "hinted" : "", textContent: D.fileName(file) }),
+        el("p", { textContent: main ? purposeOf(main.id) : "This file has no types of its own." }),
         el("div", { className: "bar" }, btn("Open in Xcode", () => openInXcode(file.path), true), el("small", { className: "code", textContent: file.path })),
-        file.stale ? notice("Edited after its last build. Some links are best guesses by name.") : file.unbuilt || !D.index ? notice("Never built. Its links are best guesses by name.") : null),
-      card(cardHead("What it connects to.", `Thicker lines mean more uses.${!links.guessed ? "" : links.exact ? " Dotted lines are best guesses by name. Others are exact links (from Xcode)." : " Dotted lines are best guesses by name."}`), links), whole,
-      card(cardHead("In this file.", own.length ? parts(own.length) : "No types or functions outside tests"), el("ul", { className: "rows cols" }, own.map(({ node, name }) =>
+        file.stale ? notice("Edited after the last build, so some links are guesses.") : file.unbuilt || !D.index ? notice("Never built, so its links are guesses.") : null),
+      main ? box : null,
+      map ? card(cardHead("What is inside.", "The pieces of this file and what they keep of each other."), map,
+        map.cut || map.rest ? note(`${plural(Math.max(map.rest, map.cut), "more piece")} not drawn here.`) : null) : null,
+      folded("Show the code", card(el("ul", { className: "rows cols" }, own.length ? own.map(({ node, name }) =>
         el("li", { className: "row" }, el("button", { className: "code", textContent: name, title: "Open in Xcode", onclick: () => openInXcode(file.path, node.lineRange.start) }),
-          node.kind === "function" ? more("Follow", () => go("flows", node.id)) : el("small", { textContent: node.kind === "screen" ? "view" : node.declaration }))))))
+          node.kind === "function" ? more("Follow", () => go("flows", node.id)) : el("small", { textContent: node.kind === "screen" ? "view" : node.declaration }))) : el("li", { textContent: "No types or functions outside tests" })))))
   },
 
   screens(id) {
-    const edges = ways(), node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node), drawn = new Set(edges.flatMap(edge => [edge.from, edge.to]))
-    if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI views and how they open each other. This project has none, so start from its files.",
-      el("div", { className: "bar" }, btn("Open the map", () => zoom(null), true), btn("Take the tour", () => go("tour", 1))))
+    const node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node)
+    if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
+      el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
+    const drawn = new Set(), maps = D.plain.apps.map(app => ({ app, map: screenMap(app, id) })).filter(({ map }) => map)
+    for (const { map } of maps) for (const id of map.spots.keys()) drawn.add(id)
     const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test)
       .map(node => ({ node, count: D.taps.filter(tap => tap.owner === node).length })).sort((a, b) => b.count - a.count || a.node.name.localeCompare(b.node.name))
-    return el("div", { className: "page" }, head("Every screen, and the way in.", "Pick a screen to see its buttons."),
-      edges.length ? el("section", { className: "card" }, screenMap(id)) : note("ArchLens could not see how the screens of this project open each other."),
-      node ? el("section", { className: "card block", id: "picked" }, cardHead(`${node.name}.`, null, xcode(node.path, node.lineRange.start)), node.doc ? el("p", { className: "second" }, prose(node.doc)) : null,
-        taps.length ? el("ul", { className: "rows" }, taps.map(tap => tapRow(tap, listName(tap)))) : note("No buttons in this screen itself. Its parts can have some.")) : null,
-      others.length ? card(cardHead("Other views.", "Most are parts of the screens above. For the rest, ArchLens could not see how they open."), ...rows(others, 6, ({ node, count }) =>
-        el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, el("span", { textContent: node.name }),
+    const opened = node ? ways().filter(edge => edge.to === id) : []
+    return el("div", { className: "page" }, head("What can I see?", "Every screen and how you get there. Blue is where you start. Pick a screen to see its buttons."),
+      maps.map(({ app, map }) => card(cardHead(`${app.name}.`), map, map.cut ? note(`${plural(map.cut, "more screen")} in the list below.`) : null)),
+      maps.length ? null : note("ArchLens could not see how the screens of this project open each other."),
+      node ? el("section", { className: "card block", id: "picked" }, cardHead(`${plainName(id)}.`, purposeOf(id), more("See its file", () => go("file", node.path))),
+        el("small", { className: "code", textContent: node.name }),
+        opened.length ? note(`Opened from: ${listed([...new Set(opened.map(edge => nodes.get(edge.from).kind === "screen" ? plainName(edge.from) : "the app’s start"))])}.`) : null,
+        taps.length ? [el("h3", { textContent: "Its buttons" }), ...rows(taps, 10, tapRow)] : note("No buttons on this screen itself. Its pieces can have some.")) : null,
+      others.length ? card(cardHead("Other screens and pieces.", "Most are pieces of the screens above."), ...rows(others, 6, ({ node, count }) =>
+        el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, named(plainName(node.id), node.name, purposeOf(node.id)),
           el("small", { className: "num", textContent: count ? plural(count, "button") : "" }))))) : null)
   },
 
   flows(id, index) {
     const node = nodes.get(id), tap = D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : D.example)
-    const bar = el("div", { className: "only" }), list = el("ul", {}), says = (tap, text) => `${tapName(tap)} ${tap.owner.name}`.toLowerCase().includes(text)
-    if (!tap && !node) return state("No buttons here.", "ArchLens found no button or control in this project. Any function can be followed too: find it with the search.", btn("Search", openSearch, true))
+    const bar = el("div", { className: "only" }), list = el("ul", {}), says = (tap, text) => `${tapName(tap)} ${plainName(tap.owner.id)} ${tap.owner.name}`.toLowerCase().includes(text)
+    if (!tap && !node) return state("No buttons here.", "ArchLens found no button in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
     if (ui.screen !== tap?.owner) ui.screen = null
     if (tap && !says(tap, ui.filter.trim().toLowerCase())) ui.filter = ""
-    const filter = el("input", { type: "search", placeholder: "Filter buttons", value: ui.filter, data: { "aria-label": "Filter buttons" } })
-    const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null,
-      "data-tip": [listName(each), each.kinds.length ? `Reaches: ${each.kinds.map(kind => D.words[kind]).join(", ")}` : ""].filter(Boolean).join("\n") } },
-    el("span", { textContent: where ? `${each.owner.name}, ${tapName(each)}` : tapName(each) }),
-    !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : null, dots(each.kinds))
+    const filter = el("input", { type: "search", placeholder: "Find a button", value: ui.filter, data: { "aria-label": "Find a button" } })
+    const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null } },
+      el("span", { textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : null)
     const reveal = () => setTimeout(() => { const current = list.querySelector("[aria-current]"); if (current) list.scrollTop = current.offsetTop - list.offsetTop - 160 })
     const fillList = () => {
       ui.filter = filter.value
       const found = D.taps.filter(each => (!ui.screen || each.owner === ui.screen) && says(each, filter.value.trim().toLowerCase())), bare = found.filter(each => !labeled(each))
-      const groups = [...group(found.filter(labeled), each => `${each.owner.name}, ${each.module.name}`)].sort((a, b) => a[0].localeCompare(b[0]))
+      const groups = [...group(found.filter(labeled), each => each.owner)].sort((a, b) => plainName(a[0].id).localeCompare(plainName(b[0].id)))
       bar.hidden = !ui.screen
-      bar.replaceChildren(el("span", { textContent: `Only ${ui.screen?.name}` }), el("button", { className: "link", textContent: "Show all", onclick: () => { ui.screen = null; fillList(); reveal() } }))
-      list.replaceChildren(...groups.map(([name, taps]) => el("li", {}, el("h3", { textContent: name }), taps.map(each => entry(each)))))
+      bar.replaceChildren(el("span", { textContent: ui.screen ? `Only ${plainName(ui.screen.id)}` : "" }), el("button", { className: "link", textContent: "Show all", onclick: () => { ui.screen = null; fillList(); reveal() } }))
+      list.replaceChildren(...groups.map(([owner, taps]) => el("li", {}, el("h3", { textContent: `${plainName(owner.id)}${D.plain.apps.length > 1 ? `, ${plainName(taps[0].module.id)}` : ""}` }), taps.map(each => entry(each)))))
       if (!found.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: D.taps.length ? "No button with that text" : "No buttons in this project" }))
-      if (bare.length) list.append(el("li", { style: "padding-top:16px" }, el("details", { open: bare.includes(tap) }, el("summary", { textContent: `${bare.length} unlabeled` }), bare.map(each => entry(each, true)))))
+      if (bare.length) list.append(el("li", { style: "padding-top:16px" }, el("details", { open: bare.includes(tap) }, el("summary", { textContent: `${bare.length} without a name` }), bare.map(each => entry(each, true)))))
     }
     filter.oninput = fillList
     fillList()
     reveal()
 
-    const name = tap ? tapName(tap) : fullName(node), owner = tap ? tap.owner.name : base(node.path)
-    const title = head(name, tap ? `Everything this control in ${owner} can reach. Conditions in the code decide what really runs.`
-      + (tap.title ? "" : labeled(tap) ? " It has no text in the code, so its name here is what it does." : " It has no text in the code.")
-      : "Everything this function can reach. Conditions in the code decide what really runs.")
-    if (!tap?.title) title.firstChild.classList.add("hinted")
-    if (!tap) title.append(el("div", { className: "bar" }, xcode(node.path, node.lineRange.start), more("See its file", () => go("map", node.path))))
-    return el("div", { className: "split" },
-      el("div", { className: "listing" }, el("div", {}, filter, bar), list, el("div", { className: "key" }, D.effectKinds.map(kind => el("span", {}, el("i", { style: `--c:${COLORS[kind]}` }), BRIEF[kind] ?? D.words[kind])))),
-      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), (tap?.node ?? node).id, tap?.index, flow => tap ? route(flow, name, owner) : route(flow, node.name, ancestor(nodes.get(node.parent), "type", "screen")?.name ?? owner)), tap ? null : callers(node))))
+    const name = tap ? tapName(tap) : plainName(id), starter = tap ? tap.owner : D.ownerOf(node), owner = plainName(starter.id)
+    const title = head(tap ? `What happens when I use “${name}”?` : `What happens in “${name}”?`, "Everything that can happen, in order. The app decides each time which steps it needs.")
+    title.firstChild.classList.add("hinted")
+    return el("div", { className: "split" }, el("div", { className: "listing" }, el("div", {}, filter, bar), list),
+      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), (tap?.node ?? node).id, tap?.index, flow => route(flow, name, owner, tap, starter)),
+        tap ? null : callers(node))))
   },
 
   changes() {
-    if (!D.impact) return el("div", { className: "page" }, el("div", { className: "bar spread", style: "align-items:end" }, head("What to check."), rangeMenu()),
-      card(cardHead("Changes cannot be shown."), notice(D.impactError ?? "They need a Git repository with at least one commit.")))
-    const away = screen => screen.changes ? screen.isNew ? "New" : "Changed" : screen.distance === 1 ? "Uses a change" : `${screen.distance} steps away`
-    const reach = el("div", {}, impactPicture(false)), first = D.screens.slice(0, FIRST), commits = D.commits
-    const groups = group([...D.codeChanges, ...D.changes.filter(change => !D.codeChanges.includes(change))], change => change.path)
-    const row = screen => el("li", {}, el("div", { className: "row" }, el("span", {}, screen.node.name, el("br"), el("small", { textContent: `${away(screen)} · ${screen.module?.name ?? ""}` })), screenLink(screen)))
-    const files = [...groups].map(([path, changes]) => el("div", { className: "file" },
-      el("div", { className: "bar spread" }, D.fileAt.has(path) ? el("button", { className: "link", textContent: base(path), onclick: () => go("map", path) }) : el("span", { textContent: base(path) }),
+    const title = head("What did AI change?", headline())
+    if (!D.impact) return el("div", { className: "page" }, el("div", { className: "bar spread", style: "align-items:end" }, title, rangeMenu()), D.impactError ? notice(D.impactError) : null)
+    const commits = D.commits, first = D.screens.slice(0, FIRST), away = screen => screen.changes ? screen.isNew ? "New" : "Changed" : screen.distance === 1 ? "Uses a change" : `${screen.distance} steps away`
+    const shared = D.codeFiles.filter(path => { const module = D.fileAt.get(path)?.module; return module && !D.plain.apps.some(app => app.id === module.id) })
+    const tile = (warn, title, text) => el("li", {}, el("h3", {}, el("i", { className: warn ? "warn" : "", data: { role: "img", "aria-label": warn ? "Look at this" : "Fine" } }), title), el("p", { className: "second", textContent: text }))
+    const tested = D.usedByTests + D.testFiles
+    const row = screen => el("li", {}, el("div", { className: "row" }, named(plainName(screen.id), screen.node.name, `${away(screen)}, ${plainName(screen.module.id)}`), screenLink(screen)))
+    const files = [...group([...D.codeChanges, ...D.changes.filter(change => !D.codeChanges.includes(change))], change => change.path)].map(([path, changes]) => el("div", { className: "file" },
+      el("div", { className: "bar spread" }, D.fileAt.has(path) ? el("button", { className: "link", textContent: base(path), onclick: () => go("file", path) }) : el("span", { textContent: base(path) }),
         el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" })),
       changes.map(change => el("div", { className: "chg" }, el("small", { textContent: MARK[change.status] }),
         change.id ? el("button", { className: "code", textContent: change.name, title: "Open in Xcode", onclick: () => openInXcode(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
     return el("div", { className: "page" },
-      el("div", { className: "block" }, el("div", { className: "bar spread", style: "align-items:end" }, head("What to check."), rangeMenu()),
-        commits.length ? el("div", {}, el("ul", { className: "commits" }, commits.slice(0, 5).map(commitRow)),
-          commits.length > 5 ? el("details", { style: "margin-top:8px" }, el("summary", { textContent: `Show ${commits.length - 5} more` }), el("ul", { className: "commits" }, commits.slice(5).map(commitRow))) : null) : null,
-        commits.length && D.uncommitted ? el("small", { textContent: "Your uncommitted work is included." }) : null),
-      !D.changes.length ? card(cardHead("No code changed.", "Nothing in the Swift code is different, apart from comments and formatting. Compare with an older commit to see more."))
-        : el("section", { className: "card block first-card" }, first.length
-          ? [cardHead("Check these first.", `${sentence(D.range)} changed ${plural(D.codeFiles.length, "file")}. Try ${first.length === 1 ? "this screen" : `these ${first.length} screens`} by hand.`),
-            el("ol", { className: "checks" }, first.map((screen, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 1 }), el("h3", { textContent: screen.node.name }),
-              el("small", { textContent: screen.module?.name ?? "" }), el("ul", { className: "why" }, reasons(screen).map(text => el("li", { textContent: text }))), screenLink(screen))))]
-          : cardHead("No screen to check.", `${sentence(D.range)} changed ${plural(D.codeFiles.length, "file")}. No screen was found that uses them.`), D.request ? explain() : null),
-      D.changes.length ? card(cardHead(D.screens.length ? "Screens to check." : "How far it reaches.", D.screens.length ? "Changed screens first, then the ones that use the most changes." : null,
-        D.far.length ? el("label", { className: "check" }, el("input", { type: "checkbox", onchange: event => reach.replaceChildren(impactPicture(event.target.checked)) }), "Show indirect effects") : null), reach,
-      ...rows(D.screens, 8, row), note(`“Can be affected” means the code leads there, not that something broke. ${D.usedByTests ? `${plural(D.usedByTests, "test file")} ${D.usedByTests === 1 ? "uses" : "use"} this code.` : "No unchanged test uses this code."}`)) : null,
-      D.changes.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
-        files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null,
-      D.changes.length ? card(cardHead("Where it landed.", null, changeKey()), plan(440, { colored: true })) : null)
+      el("div", { className: "block" }, title, rangeMenu(), el("small", { textContent: `Looks at ${D.range}, whoever made ${D.commits.length + D.uncommitted > 1 ? "them" : "it"}.` })),
+      D.changes.length ? card(el("h2", { textContent: "Is anything risky?" }), el("ul", { className: "risks" },
+        tile(shared.length, shared.length ? "Shared rules changed" : "Shared rules are the same", shared.length ? "More than one part uses them, so look around a little more." : "Nothing changed in the code that other parts rely on."),
+        tile(D.screens.length, D.screens.length ? `${sentence(spelled(D.screens.length, "screen"))} can be affected` : "No screen is affected", D.screens.length ? "It does not mean that they broke. Try the ones below." : "No screen was found that uses this change."),
+        tile(D.codeFiles.length && !tested, tested ? "Tests look at this" : D.codeFiles.length ? "No test looks at this" : "No test needed", tested ? `${sentence(spelled(tested, "test file"))} changed or ${tested === 1 ? "uses" : "use"} this code. ArchLens did not run them.` : "Nothing checks this change by itself, so try it by hand."))) : null,
+      first.length ? card(cardHead(`Try ${first.length === 1 ? "this screen" : `these ${first.length} screens`} by hand.`), el("ol", { className: "checks" }, first.map((screen, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 1 }),
+        el("h3", { textContent: plainName(screen.id) }), el("small", { textContent: plainName(screen.module.id) }), el("ul", { className: "why" }, reasons(screen).map(text => el("li", { textContent: text }))), screenLink(screen))))) : null,
+      D.request ? card(explain()) : null,
+      D.changes.length || commits.length ? folded("Show the technical details", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
+        D.screens.length ? card(cardHead("Every screen to check.", "Changed screens first, then the ones that use the most changes."), ...rows(D.screens, 8, row),
+          note("“Can be affected” means the code leads there, not that something broke.")) : null,
+        files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
+          files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null,
+        D.codeFiles.length ? card(cardHead("Where it landed.", null, changeKey()), plan(440, { colored: true })) : null) : null)
   },
 
   tour(number) {
-    if (!D.tour.length) return state("Too little code for a tour.", "Start from the files instead.", btn("Open the map", () => zoom(null), true))
-    const index = Math.max(0, Math.min(D.tour.length - 1, (Number(number) || 1) - 1)), step = D.tour[index], last = index === D.tour.length - 1, ALSO = "Also starts here: "
-    const items = step.items.map(item => ({ ...item, note: item.note.en })), also = items.filter(item => item.note.startsWith(ALSO)), main = items.filter(item => !also.includes(item))
-    const line = item => el("div", { className: "step" }, el("span", { className: "name", textContent: item.name }),
-      item.path.endsWith(".swift") ? xcode(item.path, item.line) : el("small", { className: "code", textContent: item.path }),
-      item.note ? el("p", {}, prose(item.note)) : null, item.doc ? el("p", { className: "doc" }, prose(item.doc)) : null)
-    const uses = item => Number(item.note.match(/Used in (\d+)/)?.[1] ?? 0)
-    const picture = { modules: architecture, screens: () => ways().length ? screenMap() : null, types: () => el("ul", { className: "bars" }, items.map(item =>
-      el("li", {}, el("span", { textContent: item.name }), el("i", { style: `width:${uses(item) / uses(items[0]) * 100}%` }), el("small", { className: "num", textContent: plural(uses(item), "file") })))) }[step.kind]?.()
-    return el("div", { className: "page", style: "max-width:1104px" },
-      el("div", { className: "block" }, el("div", { className: "stops", data: { role: "group", "aria-label": "Tour stops" } }, D.tour.map((stop, at) =>
-        el("button", { title: stop.title.en, data: { "aria-label": stop.title.en, "aria-current": at === index ? "step" : null }, onclick: () => go("tour", at + 1) }))), head(`${step.title.en}.`, step.text.en)),
-      picture ? el("section", { className: "card" }, picture) : null,
-      el("section", { className: "card" }, step.kind === "flow" ? el("ol", { className: "route" }, items.map(item => el("li", { className: "on" }, line(item)))) : main.map(item => el("div", { className: "place" }, line(item)))),
-      also.length ? el("section", { className: "card" }, el("h3", { textContent: "Also starts here: helper process" }), also.map(item => el("div", { className: "place" }, line({ ...item, note: sentence(item.note.slice(ALSO.length)) })))) : null,
-      el("div", { className: "bar", style: "gap:12px" }, index ? btn("Back", () => go("tour", index)) : null, btn(last ? "Explore the map" : "Continue", () => last ? zoom(null) : go("tour", index + 2), true),
-        last ? null : el("small", { textContent: `Next: ${D.tour[index + 1].title.en}` })))
+    const tap = D.example, stops = [
+      ["What is this app?", D.plain.summary, () => picture()],
+      ["How does it work?", "You use what is at the top. The middle decides what to do. The bottom talks to the outside. The blue line is the main way.", () => layers(mainApps()), ["Look inside", () => go("how")]],
+      ...mainApps().map(app => [app, screenMap(app)]).filter(([, map]) => map).slice(0, 1).map(([app]) => ["What can I see?", `These are the screens of the ${app.name.replace(/^The /, "")}. Blue is where you start.`, () => screenMap(app), ["See every screen", () => go("screens")]]),
+      ...tap ? [[`What happens when I use “${tapName(tap)}”?`, `One button on ${plainName(tap.owner.id)}, step by step.`, () => fill(el("div"), tap.node.id, tap.index, flow => stepList(flow, tapName(tap), plainName(tap.owner.id), tap)), ["Try another button", () => go("flows")]]] : [],
+      ["What did AI change?", headline(), null, ["See the changes", () => go("changes")]],
+    ]
+    const index = Math.max(0, Math.min(stops.length - 1, (Number(number) || 1) - 1)), [title, text, draw, link] = stops[index], last = index === stops.length - 1
+    return el("div", { className: "page" },
+      el("div", { className: "block" }, el("div", { className: "stops", data: { role: "group", "aria-label": "Tour stops" } }, stops.map(([title], at) =>
+        el("button", { title, data: { "aria-label": title, "aria-current": at === index ? "step" : null }, onclick: () => go("tour", at + 1) }))), head(title, text)),
+      draw ? el("section", { className: "card" }, draw()) : null, link ? el("div", {}, more(...link)) : null,
+      el("div", { className: "bar", style: "gap:12px" }, index ? btn("Back", () => go("tour", index)) : null, btn(last ? "Done" : "Continue", () => last ? go("home") : go("tour", index + 2), true),
+        last ? null : el("small", { textContent: `Next: ${stops[index + 1][0]}` })))
   },
 
   build() {
     const list = (title, text, test) => {
       const files = D.graph.nodes.filter(node => node.kind === "file" && test.has(node.path))
       return files.length ? card(cardHead(title, text), ...rows(files, 20, file => el("li", {}, D.fileAt.has(file.path)
-        ? el("button", { className: "row", onclick: () => go("map", file.path) }, el("span", { textContent: file.name }), el("small", { textContent: file.path })) : el("span", { className: "row", textContent: file.path })))) : null
+        ? el("button", { className: "row", onclick: () => go("file", file.path) }, el("span", { textContent: file.name }), el("small", { textContent: file.path })) : el("span", { className: "row", textContent: file.path })))) : null
     }
     const built = D.index?.newestIndex
-    return el("div", { className: "page" }, head(D.index ? `Up to date for ${D.index.indexedFiles} of ${plural(D.allFiles, "file")}.` : "Never built.",
-      D.index ? "When Xcode builds a project, it notes what every name means. In files built since their last edit, links are exact. In the others they are best guesses by name, and some can be wrong."
-        : "Links are best guesses by name, and some can be wrong. Build the project once in Xcode, then reload this page for exact links."),
+    return el("div", { className: "page" }, head(D.index ? `Sure about ${D.index.indexedFiles} of ${plural(D.allFiles, "file")}.` : "Never built.",
+      D.index ? "When Xcode builds a project, it notes what every name means. In files built since their last edit, links are exact. In the others they are guesses, and some can be wrong."
+        : "Links are guesses, and some can be wrong. Build the project once in Xcode, then reload this page for exact links."),
     built ? note(`Last build: ${new Date(built).toLocaleString("en")}. Build in Xcode and reload this page to update.`) : null,
     list("Edited after their last build.", null, new Set(D.index?.staleFiles)), list("Never built.", "Files of a target that was not built on this Mac", new Set(D.index?.missingFiles)))
   },
 }
-const STOPS = { start: "where it starts", modules: "its modules", screens: "its main screens", types: "its most used types", flow: "one tap followed to the end" }
-const BRIEF = { process: "Runs a program", system: "Controls system" }
 
-/** A flow as a picture or step by step, with what it reaches on top. */
-function route(flow, name, owner) {
-  const effects = effectsOf(flow.start), kinds = D.effectKinds.filter(kind => effects.some(effect => effect.kind === kind)), count = kind => effects.filter(effect => effect.kind === kind).length
+/** What is in a part and what it works with. */
+function partCard(part) {
+  const near = [...group(D.plain.links.filter(link => link.from === part.id || link.to === part.id), link => link.from === part.id ? link.to : link.from)]
+    .map(([id, links]) => ({ part: D.plain.parts.find(part => part.id === id), count: links.reduce((sum, link) => sum + link.count, 0) })).filter(({ part }) => part.layer !== "shared").sort((a, b) => b.count - a.count).slice(0, 5)
+  return el("section", { className: "card block", id: "picked" }, cardHead(`${part.name}.`, part.purpose),
+    near.length ? el("div", { className: "bar", style: "gap:8px" }, el("span", { className: "second", textContent: "Works with" }), near.map(({ part }) => btn(part.name, () => { ui.keep = true; go("how", part.id) }))) : null,
+    ...rows(part.types, 8, id => el("li", {}, el("button", { className: "row", onclick: () => go("file", nodes.get(id).path) }, named(plainName(id), nodes.get(id).name, part.types.length > 1 ? purposeOf(id) : null), el("span", { className: "link", textContent: "Open ›" })))))
+}
+
+/** What happens, in three ways: plain steps, who asks whom, and everything with its code. */
+function route(flow, name, owner, tap, starter) {
   const all = stepsOf(flow.start), distinct = test => new Set(all.filter(test).map(step => step.name)).size, sure = distinct(step => isNew(step.mark)), near = distinct(step => step.mark === "uses")
-  let only = null
-  const body = card(), tabs = ["Diagram", "Steps"].map(view => el("button", { textContent: view, onclick: () => show(view) }))
-  const chips = kinds.map(kind => el("button", { className: "chip", data: { "aria-pressed": "false" }, onclick: event => {
-    only = only === kind ? null : kind
-    for (const chip of chips) chip.setAttribute("aria-pressed", String(chip === event.currentTarget && only === kind))
-    dim()
-  } }, square(kind), D.words[kind], el("span", { className: "second num" })))
-  const dim = () => {
-    for (const effect of body.querySelectorAll(".fx")) effect.classList.toggle("dim", !!only && effect.dataset.kind !== only)
-    for (const box of body.querySelectorAll(".board .sq")) box.classList.toggle("dim", !!only && box.style.getPropertyValue("--c") !== COLORS[only])
-    if (only) for (const details of body.querySelectorAll("details.sub")) if (details.querySelector(`[data-kind=${only}]`)) details.open = true
-  }
   const mark = kind => kind ? el("span", { className: "mark" + (isNew(kind) ? " now" : ""), textContent: MARK[kind] }) : null
   const item = (step, depth) => el("li", { className: step.effects.length ? "on" : "" },
     el("div", { className: "step" }, el("span", { className: "bar", style: "gap:4px 8px" }, el("span", { className: "name", textContent: depth ? step.name : name }), mark(step.mark)),
       el("div", { className: "bar", style: "gap:0 12px" }, xcode(step.path, step.line), el("small", { textContent: [step.module, step.implementation && "one of the implementations", step.passed && "passed on, runs later",
         step.via.length && `through ${step.via.join(", ")}`, !step.confirmed && "best guess by name", step.repeated && "shown elsewhere on this route", step.cut && `${plural(step.cut, "more call")} not followed`].filter(Boolean).join(", ") })),
       step.doc && depth ? el("p", { className: "doc" }, prose(step.doc)) : null,
-      step.effects.length ? el("div", { className: "fxs" }, step.effects.map(effect => el("div", { className: "fx", data: { "data-kind": effect.kind } }, square(effect.kind),
+      step.effects.length ? el("div", { className: "fxs" }, step.effects.map(effect => el("div", { className: "fx" }, square(effect.kind),
         el("span", {}, D.words[effect.kind], el("br"), el("small", { textContent: effect.what + (effect.source === "index" ? "" : " (best guess by name)") })), el("small", { className: "num", textContent: `line ${effect.line}` })))) : null,
       step.helpers.length ? el("details", {}, el("summary", { textContent: `${plural(step.helpers.length, "call")} with no effect found` }),
         el("small", { className: "code", textContent: step.helpers.map(({ name, mark }) => name + (mark ? ` (${MARK[mark].toLowerCase()})` : "")).join(", ") })) : null),
     !step.steps.length ? null : depth < 3 ? el("ol", { className: "route sub" }, step.steps.map(next => item(next, depth + 1)))
       : el("details", { className: "sub" }, el("summary", { textContent: `Show ${plural(step.steps.length, "next step")}${andChanged(step.steps.reduce((sum, next) => sum + changedIn(next), 0))}` }),
         el("ol", { className: "route" }, step.steps.map(next => item(next, depth + 1)))))
+  const views = {
+    "Step by step": () => stepList(flow, name, owner, tap),
+    "Who asks whom": () => {
+      const drawn = sequence(flow, name, starter)
+      return el("div", { className: "block" }, note("Read it from top to bottom. Each column is one part of the app."), drawn,
+        note([drawn.left > 0 && `${plural(drawn.left, "more step")} in Step by step.`, all.some(step => !step.confirmed) && GUESS].filter(Boolean).join(" ")))
+    },
+    "Show the code": () => el("ol", { className: "route" }, item(flow.start, 0)),
+  }
+  const body = card(), tabs = Object.keys(views).map(view => el("button", { textContent: view, onclick: () => show(view) }))
   const show = view => {
     ui.view = view
     for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.textContent === view))
-    const picture = view === "Steps" ? null : flowDiagram(flow, name, owner, () => show("Steps"), 176, 29)
-    // Says only what is in the picture.
-    const notes = picture ? [picture.guessed && (picture.exact ? "Solid lines are exact links (from Xcode). Dotted lines are best guesses by name." : "Dotted lines are best guesses by name."),
-      picture.hiddenMore && `+${picture.hiddenMore} means ${plural(picture.hiddenMore, "more step")} after it.`, all.some(step => step.helpers.length) && "Steps also lists the calls with no effect."].filter(Boolean) : []
-    body.replaceChildren(picture ?? el("ol", { className: "route" }, item(flow.start, 0)), notes.length ? el("small", { className: "notes", textContent: notes.join(" ") }) : "")
-    chips.forEach((chip, index) => {
-      const kind = kinds[index]
-      chip.lastChild.textContent = picture && (picture.drawn[kind] ?? 0) !== count(kind) ? `${count(kind)} in Steps` : count(kind)
-    })
-    dim()
+    body.replaceChildren(views[view]())
   }
   show(ui.view)
   return [
-    chips.length ? el("div", { className: "chips" }, chips) : note("No network, file, system or state change was found on this route."),
-    !D.changes.length ? null : sure + near ? el("div", { className: "marks" }, sure ? [mark("modified"), `${plural(sure, "step")} new or changed in ${D.range}`] : null,
-      near ? [mark("uses"), `${plural(near, "step")} directly ${near === 1 ? "uses" : "use"} changed code`] : null) : note(`Nothing on this route changed in ${D.range}.`),
-    flow.unbuilt.length ? notice(`Some calls can be missing. Edited after the last build, or never built: ${flow.unbuilt.map(base).join(", ")}`) : null,
+    el("div", { className: "short" }, el("h3", { textContent: "In short" }), el("p", { textContent: inShort(flow) })),
+    D.changes.length && sure + near ? el("div", { className: "marks" }, sure ? [mark("modified"), `${plural(sure, "step")} new or changed in ${D.range}`] : null,
+      near ? [mark("uses"), `${plural(near, "step")} directly ${near === 1 ? "uses" : "use"} changed code`] : null) : null,
+    flow.unbuilt.length ? notice("Some steps can be missing or wrong: part of this code was edited after its last build.") : null,
     el("div", { className: "seg", style: "justify-self:start", data: { role: "group", "aria-label": "View" } }, tabs), body,
   ]
 }
@@ -1137,14 +1384,16 @@ function callers(node) {
   const test = moduleOf(node)?.test, users = [...group((D.incoming.get(node.id) ?? []).filter(edge => test || !moduleOf(nodes.get(edge.from))?.test), edge => edge.from)]
   return card(cardHead("Used by.", users.length ? null : "No use was found. The system, a test or a button’s action can still call it."), ...rows(users, 12, ([id, edges]) => {
     const from = nodes.get(id), [{ path, line, source }] = edges
-    return el("li", { className: "row" }, el("button", { className: "code", textContent: fullName(from), onclick: () => from.kind === "function" ? go("flows", id) : go("map", from.path) }),
+    return el("li", { className: "row" }, el("button", { className: "code", textContent: fullName(from), onclick: () => from.kind === "function" ? go("flows", id) : go("file", from.path) }),
       el("span", { className: "bar", style: "gap:0 12px" }, source === "index" ? null : el("small", { textContent: "best guess by name" }), path ? xcode(path, line) : null))
   }))
 }
 
 // MARK: Shell
 
-const NAMES = { home: "Home", map: "Map", screens: "Screens", flows: "Flows", changes: "Changes", tour: "Tour" }
+const NAMES = { home: "What is this app?", how: "How it works", screens: "What you can see", flows: "What happens when…", changes: "What did AI change?", tour: "I’m new here" }
+/** Pages without a place of their own in the list. */
+const UNDER = { file: "how", files: "how" }
 const go = (...parts) => {
   const hash = `#${parts.map(encodeURIComponent).join("/")}`
   location.hash === hash ? render() : location.hash = hash
@@ -1155,15 +1404,17 @@ function render() {
   try { picked = picked.map(decodeURIComponent) } catch { picked = [] }
   if (!Object.hasOwn(pages, page)) page = "home"
   document.querySelector("nav").replaceChildren(...Object.entries(NAMES).map(([id, name]) =>
-    el("button", { data: { "aria-current": id === page ? "page" : null }, onclick: () => { ui.zoom = null; go(id) } }, icon(id), name)))
+    el("button", { data: { "aria-current": id === (UNDER[page] ?? page) ? "page" : null }, onclick: () => { ui.zoom = ui.app = null; go(id) } }, icon(id), name)))
   if (!D) return
-  const body = pages[page](...picked)
-  if (!D.index && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are best guesses by name and some can be wrong. Build it once in Xcode and reload."))
+  const place = $("main").scrollTop, body = pages[page](...picked)
+  if (!D.index && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are guesses and some can be wrong. Build it once in Xcode and reload."))
   $("main").replaceChildren(body)
-  $("main").scrollTop = 0
-  if (page === "screens" && picked.length) $("picked")?.scrollIntoView({ block: "nearest" })
+  // Picking a box in a diagram keeps the diagram in view.
+  $("main").scrollTop = ui.keep ? place : 0
+  ui.keep = false
+  if ((page === "screens" || page === "how") && picked.length) $("picked")?.scrollIntoView({ block: "nearest" })
   document.querySelector("nav [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" })
-  document.title = `${NAMES[page] ?? "Last build"}, ${D.name}`
+  document.title = `${NAMES[page] ?? { file: "File", files: "All files" }[page] ?? "Last build"}, ${D.name}`
 }
 
 // MARK: Search
@@ -1178,17 +1429,17 @@ function openSearch() {
 function find() {
   const query = $("query").value.trim().toLowerCase()
   const hit = (kind, title, where, open) => el("button", { onclick: () => { $("search").close(); open() } }, el("small", { textContent: kind }),
-    el("span", {}, el("span", { className: "code", textContent: title }), el("br"), el("small", { textContent: where })))
+    el("span", {}, el("span", { textContent: title }), el("br"), el("small", { textContent: where })))
   const best = (items, name, limit) => items.map(item => {
     const text = name(item).toLowerCase()
     return { item, length: text.length, rank: text.startsWith(query) || text.includes(`.${query}`) ? 0 : text.includes(query) ? 1 : 9 }
   }).filter(each => each.rank < 9).sort((a, b) => a.rank - b.rank || a.length - b.length).slice(0, limit).map(each => each.item)
   if (!query) return $("hits").replaceChildren(el("p", { textContent: "Type a name, or the text on a button" }))
   const hits = [
-    ...best(D.taps.filter(labeled), tapName, 5).map(tap => hit("Button", tapName(tap), `${tap.owner.name}, ${tap.module.name}`, () => go("flows", tap.node.id, tap.index))),
-    ...best(D.files.filter(file => ui.tests || !file.module.test), file => file.name, 5).map(file => hit("File", file.name, file.module.name, () => go("map", file.path))),
-    ...best(D.symbols, symbol => symbol.name, 12).map(({ node, name, file }) => hit(node.kind === "function" ? "Function" : "Type", name, `${file.name}:${node.lineRange.start}`,
-      () => node.kind === "function" ? go("flows", node.id) : go("map", file.path))),
+    ...best(D.taps.filter(labeled), tapName, 5).map(tap => hit("Button", tapName(tap), `${plainName(tap.owner.id)}, ${plainName(tap.module.id)}`, () => go("flows", tap.node.id, tap.index))),
+    ...best(D.files.filter(file => ui.tests || !file.module.test), file => `${D.fileName(file)} ${file.name}`, 5).map(file => hit("File", D.fileName(file), file.name, () => go("file", file.path))),
+    ...best(D.symbols, ({ node, name }) => `${name} ${plainName(node.id)}`, 12).map(({ node, name, file }) => hit(node.kind === "function" ? "Action" : "Part", plainName(node.id), `${name}, ${file.name}`,
+      () => node.kind === "function" ? go("flows", node.id) : go("file", file.path))),
   ]
   $("hits").replaceChildren(...hits.length ? hits : [el("p", { textContent: "Nothing with that name" })])
 }
@@ -1246,7 +1497,7 @@ async function start() {
   $("project").textContent = D.name
   $("root").textContent = D.root.replace(/^\/Users\/[^/]+/, "~")
   const [text, meter, link] = $("build").children
-  text.textContent = D.index ? `Up to date for ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
+  text.textContent = D.index ? `Sure about ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
   meter.firstChild.style.width = `${(D.index?.indexedFiles ?? 0) / D.allFiles * 100}%`
   link.onclick = () => go("build")
   $("build").hidden = false
