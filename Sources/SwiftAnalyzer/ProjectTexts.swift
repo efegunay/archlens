@@ -1,0 +1,61 @@
+import Foundation
+
+/// Words on the screen that are not in the Swift code: translated texts and the titles in storyboards.
+struct ProjectTexts {
+    /// English, or the language the app is written in, by key.
+    private(set) var strings: [String: String] = [:]
+    /// Titles of the controls in `.storyboard` and `.xib` files, by the name of the function they call.
+    private(set) var actions: [String: Set<String>] = [:]
+
+    static func isSource(_ name: String) -> Bool { ["xcstrings", "strings", "storyboard", "xib"].contains((name as NSString).pathExtension) }
+
+    mutating func add(_ data: Data, path: String) {
+        switch (path as NSString).pathExtension {
+        case "xcstrings":
+            guard let file = try? JSONDecoder().decode(Catalog.self, from: data) else { return }
+            for (key, entry) in file.strings { add(entry.localizations?[file.sourceLanguage]?.stringUnit?.value, for: key) }
+        case "strings":
+            guard ["en.lproj", "Base.lproj"].contains(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent),
+                  let table = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
+            for (key, text) in table { add(text as? String, for: key) }
+        default:
+            let reader = InterfaceReader(), parser = XMLParser(data: data)
+            parser.delegate = reader
+            parser.parse()
+            actions.merge(reader.actions) { $0.union($1) }
+        }
+    }
+
+    private mutating func add(_ text: String?, for key: String) {
+        guard let text, !text.isEmpty, text != key, strings[key] == nil else { return }
+        strings[key] = text.replacing(/%(?:\d+\$)?(?:@|l{0,2}[du]|\.?\d*f)/, with: "…")
+    }
+
+    private struct Catalog: Decodable {
+        struct Entry: Decodable { var localizations: [String: Localization]? }
+        struct Localization: Decodable { var stringUnit: Unit? }
+        struct Unit: Decodable { var value: String }
+        var sourceLanguage: String
+        var strings: [String: Entry]
+    }
+}
+
+private final class InterfaceReader: NSObject, XMLParserDelegate {
+    var actions: [String: Set<String>] = [:]
+    private var open: [(name: String, title: String?)] = []
+
+    func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+        if name == "action" || name == "segue", let selector = attributes["selector"], let title = open.last(where: { $0.name != "connections" })?.title {
+            actions[String(selector.prefix { $0 != ":" }), default: []].insert(title)
+        }
+        let title = ["button", "buttonCell", "menuItem", "barButtonItem", "state", "popUpButtonCell", "toolbarItem"].contains(name)
+            ? attributes["title"] ?? attributes["label"] ?? attributes["systemItem"].map { $0.prefix(1).uppercased() + $0.dropFirst() } : nil
+        open.append((name, title.flatMap { $0.contains(where: \.isLetter) ? $0 : nil }))
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        guard let closed = open.popLast(), let parent = open.last, parent.title == nil,
+              ["buttonCell", "popUpButtonCell", "state"].contains(closed.name) else { return }
+        open[open.count - 1].title = closed.title
+    }
+}

@@ -66,10 +66,10 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `module` | Xcode or SwiftPM target, or the directory when no target claims a file |
 | `file` | |
 | `type` | struct, class, enum, protocol, actor, extension (see `declaration`) |
-| `screen` | any SwiftUI `View`, small components included; `state` lists its property wrappers |
+| `screen` | any SwiftUI `View`, and any class that inherits from a UIKit or AppKit view, controller or window, small components included; `state` lists its property wrappers |
 | `function` | methods, initializers, free functions |
 
-`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. One without a text has a `hint`: what it is, its icon and the first thing it does. `members` lists what a type stores, or the cases of an enum, and `imports` what a file imports. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
+`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. For UIKit and AppKit: `@IBAction`, `action: #selector(…)`, `UIAction` and `UIAlertAction`. Texts that are only a key are looked up in the project's `.xcstrings` and English `.strings` files, and the title of an `@IBAction` in its `.storyboard` or `.xib`. One without a text has a `hint`: what it is, its icon and the first thing it does. `members` lists what a type stores, or the cases of an enum, and `imports` what a file imports. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
 
 | Edge | |
 |---|---|
@@ -77,13 +77,14 @@ With several indexes, each file uses every build newer than its last edit. A fil
 | `calls` | to a function or written initializer; to the type when its initializer is not written out (or the edge is by name) |
 | `references` | a type named in code, a function passed as a value, an extension to its type, an override or implementation to what it overrides |
 | `conforms`, `inherits` | between project types only; `inheritedTypes` has the rest |
-| `navigates` | `Tab`, sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, and `NSHostingView` or `UIHostingController` to theirs |
+| `navigates` | `Tab`, sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, `present`, `pushViewController` and the like, and `NSHostingView` or `UIHostingController` to theirs |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
 
 `source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1. `otherLines` has the repeated uses of the same connection.
 
 ## Limits
 
+- Only Swift is read: Objective-C code, storyboard segues and the routes of a server (Vapor) are not found.
 - Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs written with `.tabItem`.
 - A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
 - Using a property or an enum case of a type is not an edge unless the type is named.

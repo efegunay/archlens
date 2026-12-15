@@ -1,7 +1,7 @@
 import Foundation
 
 /// Plain English made from names in code. The same name always gives the same words, and nothing is added that the name does not say.
-enum Words {
+package enum Words {
     /// `OBSClientState` as `OBS`, `client`, `state`.
     static func split(_ name: String) -> [String] {
         let bare = name.prefix { $0 != "(" }.split(separator: ".").last.map(String.init) ?? name
@@ -34,9 +34,11 @@ enum Words {
     private static let viewWords: Set<String> = ["view", "screen", "sheet", "overlay"]
 
     /// `PageEditorView` is `Page editor`.
-    static func thing(_ name: String, isScreen: Bool = false) -> String {
+    package static func thing(_ name: String, isScreen: Bool = false) -> String {
         var words = split(name)
-        if isScreen, words.count > 1, viewWords.contains(words.last!) { words.removeLast() }
+        // `ArticleViewController` is the article.
+        if isScreen, words.count > 2, words.last == "controller", ["view", "window"].contains(words[words.count - 2]) { words.removeLast() }
+        if isScreen, words.count > 1, viewWords.contains(words.last!) || words.last == "window" && name.hasSuffix("Controller") { words.removeLast() }
         if isScreen, words == ["content"] { return "Main screen" }
         return capitalized(words.joined(separator: " "))
     }
@@ -99,6 +101,12 @@ enum Words {
         let trigger = tap.hint?.trigger ?? "Button"
         let gesture = ["onTapGesture": "Tap", "onLongPressGesture": "Long press", "onSubmit": "Return key", "refreshable": "Pull to refresh", "onEnded": "Drag"][trigger]
         func with(_ text: String) -> String { gesture.map { "\($0): \(text.prefix(1).lowercased() + text.dropFirst())" } ?? capitalized(text) }
+        // `didTapSaveButton(_:)` is what the save button runs.
+        if ["IBAction", "selector"].contains(trigger), let name = tap.hint?.action {
+            let words = split(name), about = words.filter { !["did", "handle", "on", "tap", "tapped", "press", "pressed", "click", "clicked", "touch", "touched", "button", "action"].contains($0) }
+            if !about.isEmpty { return capitalized(about.joined(separator: " ")) }
+            return capitalized(words.joined(separator: " "))
+        }
         if var action = tap.hint?.action {
             // The most exact choice passed on says what the button is for.
             if action.contains("(."), !action.contains(":"), let choice = action.matches(of: /\.([a-z]\w{2,})(?=\)|,)/).last, choice.1 != "end" { return with(thing(String(choice.1))) }

@@ -19,7 +19,7 @@ extension SummaryRequest {
         guard !changes.isEmpty else { return nil }
         let nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
 
-        let diffs = try Set(changes.map(\.path)).map { path in (path, try git.diff(of: path, since: impact.changeSet.base)) }
+        let diffs = try git.diffs(of: Set(changes.map(\.path)), since: impact.changeSet.base).map { ($0.key, $0.value) }
             .sorted { ($0.1.count, $0.0) < ($1.1.count, $1.0) }
         var room = limit, sent: [(path: String, diff: String)] = []
         for (path, diff) in diffs where diff.count <= room {

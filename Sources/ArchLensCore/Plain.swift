@@ -77,6 +77,10 @@ private struct Planner {
     private(set) var degree: [String: Int] = [:]
     /// What each outermost type does outside the code, with everything in it.
     private(set) var effects: [String: [Effect]] = [:]
+    /// The controls of each outermost type, with everything in it.
+    private var taps: [String: [Tap]] = [:]
+    /// The words of the types in a module that start with the same one, by module and that word.
+    private var namesakes: [Pair: [[String]]] = [:]
 
     struct Pair: Hashable { var from: String, to: String }
 
@@ -102,7 +106,14 @@ private struct Planner {
             degree[pair.from, default: 0] += use.count
             degree[pair.to, default: 0] += use.count
         }
-        for node in graph.nodes { if let top = tops[node.id] { effects[top, default: []] += node.effects ?? [] } }
+        for node in graph.nodes {
+            guard let top = tops[node.id] else { continue }
+            effects[top, default: []] += node.effects ?? []
+            taps[top, default: []] += node.taps ?? []
+            guard top == node.id, node.kind == .type, node.declaration != "extension" else { continue }
+            let words = Words.split(node.name)
+            if let first = words.first { namesakes[Pair(from: modules[node.id] ?? "", to: first), default: []].append(words) }
+        }
     }
 
     private func isTest(_ module: String) -> Bool { nodes[module]?.name.hasSuffix("Tests") == true }
@@ -121,7 +132,7 @@ private struct Planner {
         for node in graph.nodes {
             guard let module = modules[node.id] else { continue }
             if node.isEntry == true || node.kind == .file && node.name == "main.swift" { started.insert(module) }
-            if node.inheritedTypes?.contains("App") == true { appModules.insert(module) }
+            if node.inheritedTypes?.contains(where: ["App", "UIApplicationDelegate", "NSApplicationDelegate"].contains) == true { appModules.insert(module) }
         }
         started.formUnion(appModules)
         // Without a start, the modules that nothing else uses lead; a lone library leads itself.
@@ -136,7 +147,7 @@ private struct Planner {
             let isPhone = !isMac && !imports.isDisjoint(with: ["UIKit", "ARKit", "CoreHaptics", "WidgetKit"])
             let isApp = appModules.contains(id) || isMac && started.contains(id) && graph.nodes.contains { $0.kind == .screen && modules[$0.id] == id }
             let device: Plain.Device? = isMac ? .mac : isPhone ? .phone : nil
-            let name = device == .phone ? "iPhone and iPad app" : isApp ? device == .mac ? "Mac app" : "The app" : Words.thing(nodes[id]!.name)
+            let name = isApp && device == .phone ? "iPhone and iPad app" : isApp ? device == .mac ? "Mac app" : "The app" : Words.thing(nodes[id]!.name)
             return Plain.App(id: id, name: name, device: device, isApp: isApp)
         }
         for (name, same) in Dictionary(grouping: found.indices, by: { found[$0].name }) where same.count > 1 {
@@ -296,8 +307,7 @@ private struct Planner {
     private func topic(_ type: Node) -> (name: String, purpose: String, word: String?) {
         let words = Words.split(type.name)
         guard let first = words.first, !Self.vague.contains(first) else { return ("Other rules", "Rules and details:", nil) }
-        let same = graph.nodes.filter { $0.kind == .type && $0.declaration != "extension" && tops[$0.id] == $0.id && modules[$0.id] == modules[type.id] }
-            .map { Words.split($0.name) }.filter { $0.first == first }
+        let same = namesakes[Pair(from: modules[type.id] ?? "", to: first)] ?? []
         guard same.count > 2 else { return ("Other rules", "Rules and details:", nil) }
         // "Final cut" and "now playing" are two words everywhere.
         let subject = words.count > 1 && same.allSatisfy { $0.count > 1 && $0[1] == words[1] } ? "\(first) \(words[1])" : first
@@ -308,7 +318,7 @@ private struct Planner {
         let words = Words.split(node.name), last = words.last?.lowercased() ?? "", rest = words.dropLast().joined(separator: " ")
         if node.kind == .screen {
             var titles: [String] = []
-            for tap in graph.nodes.filter({ tops[$0.id] == node.id }).flatMap({ $0.taps ?? [] }) {
+            for tap in taps[node.id] ?? [] {
                 if let title = tap.title, !title.contains("…"), !titles.contains(title) { titles.append(title) }
             }
             let subject = Words.thing(node.name, isScreen: true)

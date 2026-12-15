@@ -55,37 +55,66 @@ public struct Git: Sendable {
         return (tracked + untracked).split(separator: "\0").map(String.init)
     }
 
-    /// The content of `path` at `commit`; nil when it did not exist.
-    public func content(of path: String, at commit: String) throws -> String? {
-        guard try !text("ls-tree", "-z", "--name-only", commit, "--", path).isEmpty else { return nil }
-        return try text("show", "--no-textconv", "\(commit):./\(path)")
+    /// The contents of `paths` at `commit`, without the ones that did not exist. One process for all: a change can touch thousands of files.
+    public func contents(of paths: [String], at commit: String) throws -> [String: String] {
+        guard commit != Self.emptyTree else { return [:] }
+        // A name with a line break would shift every answer after it.
+        let paths = paths.filter { !$0.contains("\n") }
+        let output = try data(["cat-file", "--batch"], input: Data(paths.map { "\(commit):./\($0)\n" }.joined().utf8))
+        var found: [String: String] = [:], place = output.startIndex
+        for path in paths {
+            // `<id> blob <size>`, a line break, the content, a line break; or `<name> missing`.
+            guard let end = output[place...].firstIndex(of: 10) else { break }
+            let header = String(decoding: output[place..<end], as: UTF8.self).split(separator: " ")
+            place = end + 1
+            guard header.last != "missing", let size = header.last.flatMap({ Int($0) }), output.endIndex - place >= size else { continue }
+            if header.dropLast().last == "blob" { found[path] = String(decoding: output[place..<place + size], as: UTF8.self) }
+            place += size + 1
+        }
+        return found
     }
 
-    /// The changed lines of one file. A file git does not track yet is all new.
-    public func diff(of path: String, since base: String) throws -> String {
-        let diff = try text("diff", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", "--relative", base, "--", path)
-        guard diff.isEmpty else { return diff }
-        let new = try String(decoding: Data(contentsOf: root.appending(path: path)), as: UTF8.self)
-        return "new file \(path)\n" + new.split(separator: "\n", omittingEmptySubsequences: false).map { "+\($0)\n" }.joined()
+    /// The changed lines of each file. A file git does not track yet is all new.
+    public func diffs(of paths: Set<String>, since base: String) throws -> [String: String] {
+        let options = ["--no-renames", "--no-ext-diff", "--relative", base, "--", "*.swift"]
+        let names = try text(["diff", "--name-only", "-z"] + options).split(separator: "\0").map(String.init)
+        // Every other line of a diff starts with a space, a sign or another word.
+        let blocks = try ("\n" + text(["diff", "--no-color", "--no-textconv"] + options)).components(separatedBy: "\ndiff --git ").dropFirst()
+        guard names.count == blocks.count else { throw Failure(message: "The files changed while they were read. Try again.") }
+        let tracked = Dictionary(uniqueKeysWithValues: zip(names, blocks))
+        return try Dictionary(uniqueKeysWithValues: paths.map { path in
+            if let diff = tracked[path] { return (path, "diff --git " + diff + (diff.hasSuffix("\n") ? "" : "\n")) }
+            let new = try String(decoding: Data(contentsOf: root.appending(path: path)), as: UTF8.self)
+            return (path, "new file \(path)\n" + new.split(separator: "\n", omittingEmptySubsequences: false).map { "+\($0)\n" }.joined())
+        })
     }
 
     private func text(_ arguments: String...) throws -> String { try text(arguments) }
 
-    private func text(_ arguments: [String]) throws -> String {
-        let process = Process(), output = Pipe(), errors = Pipe()
+    private func text(_ arguments: [String]) throws -> String { String(decoding: try data(arguments), as: UTF8.self) }
+
+    private func data(_ arguments: [String], input: Data? = nil) throws -> Data {
+        let process = Process(), output = Pipe(), errors = Pipe(), given = Pipe()
         process.executableURL = URL(filePath: "/usr/bin/git")
         process.arguments = ["-C", root.path] + arguments
         // Without it, `git diff` may rewrite the repository's index.
         process.environment = ProcessInfo.processInfo.environment.merging(["GIT_OPTIONAL_LOCKS": "0"]) { $1 }
         process.standardOutput = output
         process.standardError = errors
+        if input != nil {
+            process.standardInput = given
+            // A git that stops early is an error to report, not a signal that ends this program.
+            _ = fcntl(given.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        }
         try process.run()
+        // On its own thread: git answers while it still reads, and both pipes are small.
+        if let input { Thread.detachNewThread { try? given.fileHandleForWriting.write(contentsOf: input); try? given.fileHandleForWriting.close() } }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             throw Failure(message: message.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return String(decoding: data, as: UTF8.self)
+        return data
     }
 }

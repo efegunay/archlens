@@ -41,6 +41,11 @@ struct Linker {
         "NSViewRepresentable", "NSViewControllerRepresentable",
     ]
 
+    /// `UITableViewController`, `NSView`, `UICollectionViewCell`: their subclasses are drawn by UIKit or AppKit.
+    private static func isPlatformView(_ name: String) -> Bool {
+        name.wholeMatch(of: /(?:UI|NS)(?:[A-Z]\w*)?(?:View|ViewController|WindowController|TabBarController|NavigationController|Cell|Button|Control|Window|Panel|TextField|Label)/) != nil
+    }
+
     init(files: [(facts: FileFacts, module: String)]) { self.files = files }
 
     mutating func link() {
@@ -170,6 +175,24 @@ struct Linker {
             where declaration.keyword != "protocol"
                 && declaration.inherited.contains(where: { Self.viewProtocols.contains($0.last ?? "") }) {
                 screens.insert(typeNode(index, file))
+            }
+        }
+        // Classes can inherit from a project's own base class, which can be in any file: repeat until nothing is new.
+        var classes: [(id: String, parent: [String], scope: [String], file: Int)] = []
+        for (file, entry) in files.enumerated() {
+            for (index, declaration) in entry.facts.declarations.enumerated() where declaration.keyword == "class" {
+                guard let parent = declaration.inherited.first else { continue }
+                if Self.isPlatformView(parent.last ?? "") { screens.insert(ids[file][index]) } else { classes.append((ids[file][index], parent, declaration.scope, file)) }
+            }
+        }
+        var isNew = true
+        while isNew {
+            isNew = false
+            classes.removeAll { item in
+                guard let parent = resolveType(item.parent, item.scope, item.file), screens.contains(parent.candidate.id) else { return false }
+                screens.insert(item.id)
+                isNew = true
+                return true
             }
         }
         for index in nodes.indices {

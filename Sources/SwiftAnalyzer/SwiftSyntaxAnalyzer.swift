@@ -31,7 +31,7 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
               (try root.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: root.path])
         }
-        var sources: [String] = [], manifests: [String] = [], projects: [String] = []
+        var sources: [String] = [], manifests: [String] = [], projects: [String] = [], written: [String] = []
         for case let path as String in walker {
             let name = (path as NSString).lastPathComponent
             let type = walker.fileAttributes?[.type] as? FileAttributeType
@@ -44,13 +44,17 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
             } else if name.hasSuffix(".swift"), type == .typeRegular {
                 sources.append(path)
                 if name == "Package.swift" { manifests.append(path) }
+            } else if ProjectTexts.isSource(name), type == .typeRegular {
+                written.append(path)
             }
         }
 
         let modules = try ModuleMap(root: root, manifests: manifests.sorted(), projects: projects.sorted())
+        var texts = ProjectTexts()
+        for path in written.sorted() { if let data = try? Data(contentsOf: root.appending(path: path)) { texts.add(data, path: path) } }
         let files = try sources.sorted().map { path in
             let source = String(decoding: try Data(contentsOf: root.appending(path: path)), as: UTF8.self)
-            return (facts: FactCollector.collect(path: path, source: source), module: modules.module(of: path))
+            return (facts: FactCollector.collect(path: path, source: source, texts: texts), module: modules.module(of: path))
         }
         var linker = Linker(files: files)
         linker.link()
