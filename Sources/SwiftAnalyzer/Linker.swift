@@ -9,9 +9,9 @@ struct Linker {
     private(set) var nodes: [Node] = []
     private(set) var edges: [Edge] = []
 
-    private let files: [(facts: FileFacts, module: String)]
+    let files: [(facts: FileFacts, module: String)]
     /// Node id of each declaration, by file and declaration index.
-    private var ids: [[String]] = []
+    private(set) var ids: [[String]] = []
     private var kinds: [String: Node.Kind] = [:]
     private var usedIDs: Set<String> = []
     private var types: [String: [Candidate]] = [:]
@@ -50,6 +50,12 @@ struct Linker {
             linkInheritance(file)
             for use in files[file].facts.uses { link(use, in: file) }
         }
+    }
+
+    func graph(root: URL, analyzer: String) -> Graph {
+        Graph(metadata: Metadata(root: root.path, language: "swift", analyzer: analyzer,
+                                 filesWithSyntaxErrors: files.filter(\.facts.hasErrors).map(\.facts.path)),
+              nodes: nodes, edges: edges)
     }
 
     // MARK: Nodes
@@ -268,7 +274,7 @@ struct Linker {
     }
 
     /// The node a type declaration stands for: for an extension, the extended type when it is in the project.
-    private func typeNode(_ index: Int, _ file: Int) -> String {
+    func typeNode(_ index: Int, _ file: Int) -> String {
         let declaration = files[file].facts.declarations[index]
         guard declaration.kind == .extension else { return ids[file][index] }
         return resolveType(declaration.innerScope, [], file)?.candidate.id ?? ids[file][index]

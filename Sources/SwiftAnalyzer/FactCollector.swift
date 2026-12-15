@@ -63,19 +63,21 @@ final class FactCollector: SyntaxVisitor {
     override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
         handled.insert(node.extendedType.id)
         let name = Self.chain(node.extendedType)?.joined(separator: ".") ?? node.extendedType.trimmedDescription
-        return openType(node, kind: .extension, keyword: "extension", name: name)
+        let last = node.extendedType.as(MemberTypeSyntax.self).map { Syntax($0.name) } ?? Syntax(node.extendedType)
+        return openType(node, kind: .extension, keyword: "extension", name: name, at: last)
     }
     override func visitPost(_ node: ExtensionDeclSyntax) { stack.removeLast() }
 
     private func open(_ node: some DeclGroupSyntax & NamedDeclSyntax, _ keyword: String) -> SyntaxVisitorContinueKind {
-        openType(node, kind: .type, keyword: keyword, name: node.name.text)
+        openType(node, kind: .type, keyword: keyword, name: node.name.text, at: Syntax(node.name))
     }
 
     private func openType(_ node: some DeclGroupSyntax, kind: Declaration.Kind, keyword: String,
-                          name: String) -> SyntaxVisitorContinueKind {
+                          name: String, at nameNode: Syntax) -> SyntaxVisitorContinueKind {
         let inherited = node.inheritanceClause?.inheritedTypes.map(\.type) ?? []
         push(Declaration(kind: kind, keyword: keyword, name: name, scope: scope, parent: stack.last,
-                         lines: lines(of: node), isPrivate: Self.isPrivate(node.modifiers),
+                         lines: lines(of: node), namePosition: start(of: nameNode), start: start(of: node),
+                         end: end(of: node), isPrivate: Self.isPrivate(node.modifiers),
                          inherited: inherited.compactMap { Self.chain($0) },
                          inheritedTexts: inherited.map(\.trimmedDescription)))
         return .visitChildren
@@ -85,18 +87,20 @@ final class FactCollector: SyntaxVisitor {
     override func visit(_ node: InheritanceClauseSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
 
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
-        openFunction(node, keyword: "func", base: node.name.text, parameters: node.signature.parameterClause,
+        openFunction(node, keyword: "func", base: node.name.text, at: Syntax(node.name),
+                     parameters: node.signature.parameterClause,
                      body: node.body, modifiers: node.modifiers)
     }
     override func visitPost(_ node: FunctionDeclSyntax) { closeFunction(Syntax(node)) }
 
     override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
-        openFunction(node, keyword: "init", base: "init", parameters: node.signature.parameterClause,
+        openFunction(node, keyword: "init", base: "init", at: Syntax(node.initKeyword),
+                     parameters: node.signature.parameterClause,
                      body: node.body, modifiers: node.modifiers)
     }
     override func visitPost(_ node: InitializerDeclSyntax) { closeFunction(Syntax(node)) }
 
-    private func openFunction(_ node: some SyntaxProtocol, keyword: String, base: String,
+    private func openFunction(_ node: some SyntaxProtocol, keyword: String, base: String, at nameNode: Syntax,
                               parameters: FunctionParameterClauseSyntax, body: CodeBlockSyntax?,
                               modifiers: DeclModifierListSyntax) -> SyntaxVisitorContinueKind {
         // A function inside a function is part of it, not a node.
@@ -108,6 +112,7 @@ final class FactCollector: SyntaxVisitor {
         handled.insert(node.id)
         push(Declaration(kind: .function, keyword: keyword, name: "\(base)(\(labels.map { $0 + ":" }.joined()))",
                          scope: scope, parent: stack.last, lines: lines(of: node),
+                         namePosition: start(of: nameNode), start: start(of: node), end: end(of: node),
                          isPrivate: Self.isPrivate(modifiers), labels: labels))
         return .visitChildren
     }
@@ -225,8 +230,17 @@ final class FactCollector: SyntaxVisitor {
     private var scope: [String] { stack.last.map { facts.declarations[$0].innerScope } ?? [] }
 
     private func lines(of node: some SyntaxProtocol) -> LineRange {
-        LineRange(start: converter.location(for: node.positionAfterSkippingLeadingTrivia).line,
-                  end: converter.location(for: node.endPositionBeforeTrailingTrivia).line)
+        LineRange(start: start(of: node).line, end: end(of: node).line)
+    }
+
+    private func start(of node: some SyntaxProtocol) -> Position {
+        let location = converter.location(for: node.positionAfterSkippingLeadingTrivia)
+        return Position(line: location.line, column: location.column)
+    }
+
+    private func end(of node: some SyntaxProtocol) -> Position {
+        let location = converter.location(for: node.endPositionBeforeTrailingTrivia)
+        return Position(line: location.line, column: location.column)
     }
 
     private static func isPrivate(_ modifiers: DeclModifierListSyntax) -> Bool {

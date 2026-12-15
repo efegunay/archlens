@@ -28,14 +28,39 @@ public struct Metadata: Codable, Sendable {
     public var generatedAt: Date
     /// Files the parser could not fully read: their part of the graph may be incomplete.
     public var filesWithSyntaxErrors: [String]
+    /// Nil when the graph comes from source alone.
+    public var index: IndexInfo?
 
     public init(root: String, language: String, analyzer: String, generatedAt: Date = Date(),
-                filesWithSyntaxErrors: [String] = []) {
+                filesWithSyntaxErrors: [String] = [], index: IndexInfo? = nil) {
         self.root = root
         self.language = language
         self.analyzer = analyzer
         self.generatedAt = generatedAt
         self.filesWithSyntaxErrors = filesWithSyntaxErrors
+        self.index = index
+    }
+}
+
+/// How much of the project the compiler's index covers.
+public struct IndexInfo: Codable, Sendable {
+    public var stores: [String]
+    public var newestIndex: Date?
+    public var newestSource: Date?
+    public var indexedFiles: Int
+    /// Changed after they were last compiled: their edges are name-based.
+    public var staleFiles: [String]
+    /// Never compiled in any store: their edges are name-based.
+    public var missingFiles: [String]
+
+    public init(stores: [String], newestIndex: Date?, newestSource: Date?, indexedFiles: Int,
+                staleFiles: [String], missingFiles: [String]) {
+        self.stores = stores
+        self.newestIndex = newestIndex
+        self.newestSource = newestSource
+        self.indexedFiles = indexedFiles
+        self.staleFiles = staleFiles
+        self.missingFiles = missingFiles
     }
 }
 
@@ -103,22 +128,31 @@ public struct Edge: Codable, Sendable, Equatable {
         case contains, calls, references, conforms, inherits, navigates, ownsState
     }
 
+    public enum Source: String, Codable, Sendable {
+        /// Resolved by the compiler.
+        case index
+        /// Read from the source text.
+        case syntax
+    }
+
     public var from: String
     public var to: String
     public var kind: Kind
-    /// 1 is certain; name-based guesses are 0.6 to 0.8.
+    public var source: Source
+    /// 1 is certain: containment and everything from the index; name-based guesses are 0.6 to 0.8.
     public var confidence: Double
     /// Line of the first occurrence, in `path`.
     public var line: Int?
     public var path: String?
-    /// How: "sheet", "@State controller", "extension".
+    /// How: "sheet", "@State controller", "extension", "override".
     public var detail: String?
 
-    public init(from: String, to: String, kind: Kind, confidence: Double, line: Int? = nil,
-                path: String? = nil, detail: String? = nil) {
+    public init(from: String, to: String, kind: Kind, source: Source = .syntax, confidence: Double,
+                line: Int? = nil, path: String? = nil, detail: String? = nil) {
         self.from = from
         self.to = to
         self.kind = kind
+        self.source = source
         self.confidence = confidence
         self.line = line
         self.path = path

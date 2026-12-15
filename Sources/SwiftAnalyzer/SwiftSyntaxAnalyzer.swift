@@ -8,9 +8,13 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
     public init() {}
 
     // shortcut: one file at a time, use several of these threads if scans get slow.
-    public func analyze(root: URL, excluding: Set<String>) throws -> Graph {
+    public func analyze(root: URL, excluding: Set<String>) async throws -> Graph {
+        try link(root: root, excluding: excluding).graph(root: root, analyzer: name)
+    }
+
+    func link(root: URL, excluding: Set<String>) throws -> Linker {
         // The parser recurses deeply: the 512 KB stack of a background thread is too small.
-        nonisolated(unsafe) var result: Result<Graph, any Error>!
+        nonisolated(unsafe) var result: Result<Linker, any Error>!
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
             result = Result { try scan(root: root, excluding: excluding) }
@@ -22,7 +26,7 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
         return try result.get()
     }
 
-    private func scan(root: URL, excluding: Set<String>) throws -> Graph {
+    private func scan(root: URL, excluding: Set<String>) throws -> Linker {
         guard let walker = FileManager.default.enumerator(atPath: root.path),
               (try root.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: root.path])
@@ -50,9 +54,6 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
         }
         var linker = Linker(files: files)
         linker.link()
-        return Graph(
-            metadata: Metadata(root: root.path, language: "swift", analyzer: name,
-                               filesWithSyntaxErrors: files.filter(\.facts.hasErrors).map(\.facts.path)),
-            nodes: linker.nodes, edges: linker.edges)
+        return linker
     }
 }

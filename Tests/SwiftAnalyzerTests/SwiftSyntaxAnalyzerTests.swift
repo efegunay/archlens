@@ -4,7 +4,7 @@ import Testing
 @testable import SwiftAnalyzer
 
 /// Writes `files` to a temporary directory and scans it.
-private func scan(_ files: [String: String], excluding: Set<String> = ["build"]) throws -> Graph {
+private func scan(_ files: [String: String], excluding: Set<String> = ["build"]) async throws -> Graph {
     let root = FileManager.default.temporaryDirectory.appending(path: "archlens-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
     for (path, source) in files {
@@ -12,7 +12,7 @@ private func scan(_ files: [String: String], excluding: Set<String> = ["build"])
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(source.utf8).write(to: url)
     }
-    let graph = try SwiftSyntaxAnalyzer().analyze(root: root, excluding: excluding)
+    let graph = try await SwiftSyntaxAnalyzer().analyze(root: root, excluding: excluding)
     let ids = Set(graph.nodes.map(\.id))
     #expect(ids.count == graph.nodes.count)
     #expect(graph.edges.allSatisfy { ids.contains($0.from) && ids.contains($0.to) })
@@ -27,8 +27,8 @@ private extension Graph {
     }
 }
 
-@Test func collectsDeclarationsAndContainment() throws {
-    let graph = try scan(["App/Model.swift": """
+@Test func collectsDeclarationsAndContainment() async throws {
+    let graph = try await scan(["App/Model.swift": """
         protocol Store {}
         class Base {}
         final class Model: Base, Store {
@@ -56,8 +56,8 @@ private extension Graph {
     #expect(!graph.nodes.contains { ["Skipped", "Hidden"].contains($0.name) })
 }
 
-@Test func findsScreensStateAndNavigation() throws {
-    let graph = try scan(["App/Screens.swift": """
+@Test func findsScreensStateAndNavigation() async throws {
+    let graph = try await scan(["App/Screens.swift": """
         import SwiftUI
         @Observable class Store {}
         struct Main: App {
@@ -94,8 +94,8 @@ private extension Graph {
     ])
 }
 
-@Test func resolvesCallsByScopeAndLabels() throws {
-    let graph = try scan(["App/Calls.swift": """
+@Test func resolvesCallsByScopeAndLabels() async throws {
+    let graph = try await scan(["App/Calls.swift": """
         func log(_ text: String) {}
         struct Tool {
             static func make() -> Tool { Tool() }
@@ -126,8 +126,8 @@ private extension Graph {
     #expect(graph.edges.filter { $0.kind != .contains }.allSatisfy { (0.6...0.8).contains($0.confidence) })
 }
 
-@Test func sameNameResolvesToTheVisibleType() throws {
-    let graph = try scan([
+@Test func sameNameResolvesToTheVisibleType() async throws {
+    let graph = try await scan([
         "A/Style.swift": "struct Style {}", "B/Style.swift": "struct Style {}",
         "B/Private.swift": "private struct Secret {}",
         "B/Use.swift": "struct Use { var style: Style; var secret: Secret }",
@@ -137,8 +137,8 @@ private extension Graph {
     #expect(graph.pairs(.references) == ["type:B/Use > type:B/Style", "type:C/Use > type:A/Style"])
 }
 
-@Test func readsTargetsFromPackageAndXcodeProject() throws {
-    let graph = try scan([
+@Test func readsTargetsFromPackageAndXcodeProject() async throws {
+    let graph = try await scan([
         "Pkg/Package.swift": """
             let package = Package(name: "P", targets: [
                 .target(name: "Core"),
@@ -170,22 +170,22 @@ private extension Graph {
     ])
 }
 
-@Test func readsDeeplyNestedCodeWhole() throws {
+@Test func readsDeeplyNestedCodeWhole() async throws {
     let depth = 40
     let body = String(repeating: "VStack { ", count: depth) + "Leaf()" + String(repeating: " }", count: depth)
-    let graph = try scan(["App/Deep.swift": "struct Leaf {}\nfunc deep() { \(body) }\nstruct After {}"])
+    let graph = try await scan(["App/Deep.swift": "struct Leaf {}\nfunc deep() { \(body) }\nstruct After {}"])
     #expect(graph.metadata.filesWithSyntaxErrors.isEmpty)
     #expect(graph.pairs(.calls) == ["function:App/deep() > type:App/Leaf"])
     _ = try graph.node("type:App/After")
 }
 
-@Test func hiddenFileDoesNotHideItsDirectory() throws {
-    let graph = try scan(["S/.DS_Store": "", "S/A/a.swift": "", "S/B/b.swift": "", "S/c.swift": "", "S/z.swift": ""])
+@Test func hiddenFileDoesNotHideItsDirectory() async throws {
+    let graph = try await scan(["S/.DS_Store": "", "S/A/a.swift": "", "S/B/b.swift": "", "S/c.swift": "", "S/z.swift": ""])
     #expect(graph.nodes.filter { $0.kind == .file }.count == 4)
 }
 
-@Test func missingDirectoryThrows() {
-    #expect(throws: (any Error).self) {
-        try SwiftSyntaxAnalyzer().analyze(root: URL(filePath: "/nonexistent-archlens"), excluding: [])
+@Test func missingDirectoryThrows() async {
+    await #expect(throws: (any Error).self) {
+        try await SwiftSyntaxAnalyzer().analyze(root: URL(filePath: "/nonexistent-archlens"), excluding: [])
     }
 }

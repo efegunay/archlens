@@ -10,6 +10,14 @@ struct FileFacts {
     var uses: [Use] = []
 }
 
+/// 1-based, columns in UTF-8 bytes, as in the index.
+struct Position: Hashable, Comparable {
+    var line: Int
+    var column: Int
+
+    static func < (a: Position, b: Position) -> Bool { (a.line, a.column) < (b.line, b.column) }
+}
+
 struct Declaration {
     enum Kind { case type, `extension`, function }
 
@@ -23,6 +31,10 @@ struct Declaration {
     /// Index in `FileFacts.declarations`; nil at file level.
     var parent: Int?
     var lines: LineRange
+    /// Where the compiler's index places the declaration: its name, or the `init` keyword.
+    var namePosition: Position
+    var start: Position
+    var end: Position
     var isPrivate: Bool
     var inherited: [[String]] = []
     var inheritedTexts: [String] = []

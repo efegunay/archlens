@@ -4,12 +4,12 @@ import Foundation
 import SwiftAnalyzer
 
 @main
-struct ArchLens: ParsableCommand {
+struct ArchLens: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "archlens", abstract: "Maps the architecture of a codebase.", subcommands: [Scan.self])
 }
 
-struct Scan: ParsableCommand {
+struct Scan: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Scan a Swift project and write its graph as JSON.")
 
     @Argument(help: "The project's directory.", completion: .directory)
@@ -21,11 +21,18 @@ struct Scan: ParsableCommand {
     @Option(help: "Directories to skip, comma separated: names, or paths inside the project. Hidden ones are always skipped.")
     var exclude = "build,.build,DerivedData"
 
-    func run() throws {
+    @Option(help: "The compiler's index (Index.noindex/DataStore). Default: the ones of the project's own builds.",
+            completion: .directory)
+    var indexStore: String?
+
+    func run() async throws {
         let start = ContinuousClock.now
         let excluded = Set(exclude.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) })
         let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
-        let graph = try SwiftSyntaxAnalyzer().analyze(root: root, excluding: excluded)
+        let stores = indexStore.map { [URL(fileURLWithPath: $0, isDirectory: true)] }
+            ?? IndexStoreAnalyzer.discoverStores(root: root)
+        let analyzer: any Analyzer = stores.isEmpty ? SwiftSyntaxAnalyzer() : try IndexStoreAnalyzer(stores: stores)
+        let graph = try await analyzer.analyze(root: root, excluding: excluded)
 
         let output = URL(fileURLWithPath: out)
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -36,6 +43,23 @@ struct Scan: ParsableCommand {
         for kind in Node.Kind.allCases { print("  \(kind.rawValue): \(graph.nodes.count { $0.kind == kind })") }
         print("Edges: \(graph.edges.count)")
         for kind in Edge.Kind.allCases { print("  \(kind.rawValue): \(graph.edges.count { $0.kind == kind })") }
+        report(graph.metadata.index)
         for file in graph.metadata.filesWithSyntaxErrors { print("warning: syntax errors in \(file)") }
+    }
+
+    private func report(_ index: IndexInfo?) {
+        guard let index else {
+            print("No index found: calls and references are matched by name. Build the project once to resolve them.")
+            return
+        }
+        for store in index.stores { print("Index: \(store)") }
+        if let built = index.newestIndex, let edited = index.newestSource {
+            print("  last build \(built.formatted()), last edit \(edited.formatted())")
+        }
+        print("  files: \(index.indexedFiles) current, \(index.staleFiles.count) stale, \(index.missingFiles.count) not indexed")
+        if !index.staleFiles.isEmpty {
+            print("warning: changed since the last build, matched by name until you build again:")
+            for file in index.staleFiles { print("  \(file)") }
+        }
     }
 }

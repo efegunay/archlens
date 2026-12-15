@@ -2,13 +2,19 @@
 
 Maps the architecture of a codebase, so you can see what is where, how it connects and what a change touches. First language: Swift. See [PLAN.md](PLAN.md).
 
-This is the first prototype: a CLI that reads Swift source and writes a graph as JSON. The scanned project does not have to build, and nothing is written to it.
+This is the first prototype: a CLI that reads Swift source and writes a graph as JSON. Nothing is written to the scanned project.
 
 ```bash
 swift run -c release archlens scan ~/MyApp --out out/graph.json
 ```
 
 `--exclude` takes comma separated directory names or paths (default `build,.build,DerivedData`). Hidden directories are always skipped. Use a release build: debug is about 20 times slower.
+
+## The index
+
+If the project was built with Xcode or SwiftPM, the compiler left an index of what every name means, and ArchLens uses it. It looks in the project's own directories (`build`, `.build`...) and in DerivedData for projects at that path. `--index-store <Index.noindex/DataStore>` picks one instead. ArchLens never builds the project.
+
+With several indexes, each file uses every build newer than its last edit. A file edited since it was last built is matched by name until you build again; the scan lists those files. Without an index everything is matched by name.
 
 ## The graph
 
@@ -23,17 +29,20 @@ swift run -c release archlens scan ~/MyApp --out out/graph.json
 | Edge | |
 |---|---|
 | `contains` | same as `parent` |
-| `calls` | to a function, or to a type for `Type(...)` |
-| `references` | a type named in code; an extension to its type |
+| `calls` | to a function or written initializer; to the type when its initializer is not written out (or the edge is by name) |
+| `references` | a type named in code, a function passed as a value, an extension to its type, an override or implementation to what it overrides |
 | `conforms`, `inherits` | between project types only; `inheritedTypes` has the rest |
 | `navigates` | sheet, fullScreenCover, popover, navigationDestination, NavigationLink, and scenes to their first screen |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
 
-`confidence` is 1 for containment, 0.8 for a name with one visible match, 0.6 when several match and the nearest was taken.
+`source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1.
 
 ## Limits
 
-Names are matched by spelling and scope, without the compiler. Not found: calls through a value (`controller.pair()`), implicit members (`.make()`), functions passed as values, inherited and protocol extension methods, views behind a helper (`.sheet { detail() }`), `TabView` tabs. Overloads that differ only by type can be mixed up. An Index Store analyzer (`Analyzer` protocol in `ArchLensCore`) is meant to fix these.
+- Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs.
+- A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
+- Using a property or an enum case of a type is not an edge unless the type is named.
+- By name only (no index, edited files, inactive `#if` branches): no calls through a value (`controller.pair()`), implicit members or inherited methods, and overloads that differ only by type can be mixed up.
 
 ## Development
 
@@ -41,4 +50,6 @@ Names are matched by spelling and scope, without the compiler. Not found: calls 
 swift test
 ```
 
-`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets), `archlens` is the CLI.
+`indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
+
+`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `archlens` is the CLI.
