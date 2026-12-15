@@ -94,7 +94,8 @@ private struct Guide {
 
     private var starts: [Node] {
         graph.nodes.filter { node in
-            !isTest(node.id) && (node.inheritedTypes?.contains("App") == true || node.name == "main()"
+            !isTest(node.id) && (node.isEntry == true || node.inheritedTypes?.contains("App") == true
+                || node.name == "main()" && node.parent.flatMap { nodes[$0] }?.isEntry != true
                 || node.kind == .file && node.name == "main.swift")
         }
     }
@@ -132,11 +133,12 @@ private struct Guide {
             if isTest(node.id) {
                 (en, tr, order) = ("Tests" + (needs.isEmpty ? "" : " for \(names(needs, 3))"), "Testler" + (needs.isEmpty ? "" : " (\(names(needs, 3)))"), 3)
             } else if started.contains(node.id) {
-                (en, tr, order) = ("An app" + (needs.isEmpty ? "" : ", uses \(names(needs, 3))"), "Bir uygulama" + (needs.isEmpty ? "" : ", kullandığı: \(names(needs, 3))"), 0)
+                let isApp = screens[node.id] != nil
+                (en, tr, order) = ((isApp ? "An app" : "A program") + (needs.isEmpty ? "" : ", uses \(names(needs, 3))"), (isApp ? "Bir uygulama" : "Bir program") + (needs.isEmpty ? "" : ", kullandığı: \(names(needs, 3))"), 0)
             } else if !clients.isEmpty {
                 (en, tr, order) = ("Shared code for \(names(clients, 3))", "Ortak kod, kullananlar: \(names(clients, 3))", 1)
             } else {
-                (en, tr, order) = ("No other module uses it", "Başka modül kullanmıyor", 2)
+                (en, tr, order) = ("No other module uses it", "Onu kullanan başka modül yok", 2)
             }
             let views = screens[node.id]?.count ?? 0
             en += ". \(Self.plural(own.count, "file"))" + (views > 0 ? ", \(Self.plural(views, "view"))" : "") + "."
@@ -246,7 +248,8 @@ private struct Guide {
                     budget -= 1
                     let files = Set([node.path] + chain.compactMap { nodes[$0.to]?.path }).count
                     let modules = Set(([node.id] + chain.map(\.to)).compactMap { module($0)?.id }).count
-                    let score = [chain.allSatisfy { $0.source == .index } ? 1 : 0, modules, files, tap.title == nil ? 0 : 1, -chain.count]
+                    // A certain chain is better, but not one that shows nothing.
+                    let score = [files > 2 && chain.allSatisfy { $0.source == .index } ? 1 : 0, modules, files, tap.title == nil ? 0 : 1, -chain.count]
                     if best == nil || best!.score.lexicographicallyPrecedes(score) { best = (score, (tap, node, chain)) }
                     guard chain.count < 7, budget > 0 else { return }
                     for edge in calls[chain.last!.to] ?? [] where edge.kind == .calls && !seen.contains(edge.to) {

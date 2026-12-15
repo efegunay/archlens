@@ -108,3 +108,82 @@ private let source = """
     // Without SwiftUI, an `action:` argument is plain data.
     #expect(try await graph(body).nodes.first { $0.name == "Bar" }?.taps?.count == 2)
 }
+
+@Test func findsButtonsMadeByTheProjectsOwnViews() async throws {
+    let graph = try await graph("""
+        import SwiftUI
+        struct MenuItem: View {
+            let title: String
+            let run: () -> Void
+            var body: some View { Button(action: run) { Text(title) } }
+        }
+        struct Plain: View {
+            let done: () -> Void
+            var body: some View { Text("x").onAppear(perform: done) }
+        }
+        struct Sheet: View {
+            let save: () -> Void
+            let close: () -> Void
+            var body: some View {
+                Button("Cancel", action: close)
+                Button("Save") { save() }
+            }
+        }
+        struct Home: View {
+            @State private var on = false
+            var model = Model()
+            var body: some View {
+                MenuItem(title: "Quit") { model.quit() }
+                MenuItem(title: "Open", run: model.open)
+                Plain { model.quit() }
+                Sheet(save: model.open) {
+                    on = false
+                }
+                row("Trace", button: "Record") { model.quit() }
+                Button("Add", action: add)
+            }
+            func add() {}
+            private func row(_ title: String, button: String, action: @escaping () -> Void) -> some View {
+                Button(button) { action() }
+            }
+        }
+        struct Model { func quit() {}; func open() {} }
+        """)
+    let nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
+    #expect(nodes["type:App/Home"]?.taps?.map(\.title) == ["Quit", "Open", "Save", "Cancel", "Trace", "Add"])
+    // The button inside belongs to whoever passes the action.
+    #expect(nodes["type:App/MenuItem"]?.taps == nil)
+    #expect(nodes["function:App/Home.row(_:button:action:)"]?.taps == nil)
+    #expect(Flow(from: "type:App/Home", tap: 1, in: graph)?.start.steps.map(\.name) == ["Model.open()"])
+    #expect(Flow(from: "type:App/Home", tap: 5, in: graph)?.start.steps.map(\.name) == ["Home.add()"])
+}
+
+@Test func findsControlsAndTheirTitles() async throws {
+    let taps = try await graph("""
+        import SwiftUI
+        struct Home: View {
+            @State private var on = false
+            var body: some View {
+                Toggle("Zoom", isOn: Binding(get: { on }, set: { _ in zoom() }))
+                Toggle("Plain", isOn: $on)
+                Picker(selection: Binding(get: { 1 }, set: { pick($0) })) { Text("First") } label: { Text("Camera") }
+                Slider(value: Binding { 1 } set: { pick($0) }).accessibilityLabel("Volume for \\(name)")
+                Button(on ? "Stop" : "Start") { zoom() }
+                Button("\\(name)") { zoom() }
+            }
+        }
+        """).nodes.first { $0.name == "Home" }?.taps
+    #expect(taps?.map(\.title) == ["Zoom", "Camera", "Volume for …", "Stop / Start", nil])
+}
+
+@Test func findsScreensInAppKitWindows() async throws {
+    let graph = try await graph("""
+        import SwiftUI
+        struct Main: View { var body: some View { Text("") } }
+        final class Model {
+            func show() { window.contentView = NSHostingView(rootView: Main().environmentObject(self)) }
+        }
+        """)
+    let edge = graph.edges.first { $0.kind == .navigates }
+    #expect(edge?.from == "type:App/Model" && edge?.to == "type:App/Main" && edge?.detail == "NSHostingView")
+}

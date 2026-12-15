@@ -29,7 +29,8 @@ public struct IndexStoreAnalyzer: Analyzer {
         var stale: [Int: [IndexReader.Occurrence]] = [:]
         var info = IndexInfo(stores: stores.map(\.path), newestIndex: reader.newestUnit, newestSource: nil,
                              indexedFiles: 0, staleFiles: [], missingFiles: [])
-        for (file, path) in paths.enumerated() {
+        // A package's manifest is never part of a build's index.
+        for (file, path) in paths.enumerated() where (path as NSString).lastPathComponent != "Package.swift" {
             let attributes = try FileManager.default.attributesOfItem(atPath: root.appending(path: path).path)
             let modified = attributes[.modificationDate] as? Date ?? .distantFuture
             info.newestSource = max(info.newestSource ?? modified, modified)

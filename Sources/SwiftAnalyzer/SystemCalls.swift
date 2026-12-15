@@ -21,6 +21,9 @@ enum SystemCalls {
         (["NSWorkspace"], ["open", "openApplication", "activateFileViewerSelecting", "selectFile"], .system),
         (["NSRunningApplication"], ["activate", "terminate", "forceTerminate", "hide"], .system),
         (["UIApplication"], ["open"], .system),
+        (["NSApplication"], ["terminate"], .system),
+        (["SMAppService"], ["register", "unregister"], .system),
+        (["AVCaptureSession"], ["startRunning"], .system),
         (["CGEvent"], ["post", "postToPid"], .system),
         (["NSPasteboard", "UIPasteboard"], ["setString", "setData", "writeObjects", "setPropertyList"], .system),
         (["UNUserNotificationCenter"], ["add"], .system),
@@ -30,6 +33,9 @@ enum SystemCalls {
         "SecItemAdd": .keychain, "SecItemUpdate": .keychain, "SecItemDelete": .keychain, "SecItemCopyMatching": .keychain,
         "connect": .network, "sendto": .network, "posix_spawn": .process, "popen": .process,
         "AXUIElementPerformAction": .system, "AXUIElementSetAttributeValue": .system, "AXUIElementPostKeyboardEvent": .system,
+        "AudioObjectSetPropertyData": .system, "AudioHardwareCreateProcessTap": .system, "AudioHardwareCreateAggregateDevice": .system,
+        "AudioHardwareDestroyProcessTap": .system, "AudioHardwareDestroyAggregateDevice": .system,
+        "AudioDeviceStart": .system, "AudioDeviceStop": .system, "IOHIDDeviceSetReport": .system, "RegisterEventHotKey": .system,
         "MIDISend": .system, "MIDISendEventList": .system, "MIDIReceived": .system, "MIDIReceivedEventList": .system,
     ]
     private static let types = methods.reduce(into: Set<String>()) { $0.formUnion($1.types) }

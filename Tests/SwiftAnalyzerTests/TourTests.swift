@@ -80,3 +80,13 @@ private func graph(_ files: [String: String]) async throws -> Graph {
 @Test func leavesOutStepsWithNothingToShow() async throws {
     #expect(Tour(try await graph(["Lib/A.swift": "func a() {}"])).steps.map(\.kind) == [.modules])
 }
+
+@Test func startsAtMainTypes() async throws {
+    let tour = Tour(try await graph([
+        "Tool/Tool.swift": "@main struct Tool: AsyncParsableCommand { static func main() {} }",
+        "Tool/A.swift": "struct A {}",
+    ]))
+    #expect(tour.steps.map(\.kind) == [.start, .modules])
+    #expect(tour.steps[0].items.map(\.name) == ["Tool"])
+    #expect(tour.steps[1].items[0].note["en"] == "A program. 2 files.")
+}

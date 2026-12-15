@@ -38,8 +38,16 @@ struct Declaration {
     var isPrivate: Bool
     var inherited: [[String]] = []
     var inheritedTexts: [String] = []
+    /// `@main` and its older forms.
+    var isEntry = false
     var state: [StateProperty] = []
     var taps: [Tap] = []
+    /// Parameters and properties of type `() -> Void`, with the label a caller writes.
+    var closures: [String: String] = [:]
+    /// The labels of the closures that its own buttons run: whoever passes one makes a button.
+    var buttonClosures: [(label: String, title: String?)] = []
+    /// Calls that pass a closure: buttons when they go to a declaration with `buttonClosures`.
+    var handlers: [Handler] = []
     var doc: String?
     /// Properties that update the screen when they change.
     var observed: [(name: String, position: Position)] = []
@@ -56,6 +64,14 @@ struct Declaration {
     var baseName: String { String(name.prefix { $0 != "(" }) }
 }
 
+struct Handler {
+    var callee: String
+    var title: String?
+    /// Lines of each labeled argument, and of the trailing closure.
+    var arguments: [String: LineRange]
+    var trailing: LineRange?
+}
+
 /// A name used somewhere, still unresolved.
 struct Use {
     enum Kind {
@@ -63,6 +79,8 @@ struct Use {
         case call(labels: [String])
         /// `Store().save()`: the type itself is already a call of its own.
         case callOnNew(labels: [String])
+        /// `addPoint` in `Button("Add", action: addPoint)`.
+        case passed
         case navigates(via: String)
         case ownsState(detail: String)
     }

@@ -14,6 +14,8 @@ final class FactCollector: SyntaxVisitor {
     private var handled: Set<SyntaxIdentifier> = []
     /// System types of variables and parameters, by name.
     private var valueTypes: [String: String] = [:]
+    /// Buttons whose whole action is a name, with their owner.
+    private var passes: [(owner: Int, name: String, lines: LineRange)] = []
 
     private static let stateWrappers: Set<String> = [
         "State", "StateObject", "ObservedObject", "Environment", "EnvironmentObject", "Bindable",
@@ -22,6 +24,8 @@ final class FactCollector: SyntaxVisitor {
     private static let observedWrappers: Set<String> = [
         "State", "Binding", "AppStorage", "SceneStorage", "FocusState", "GestureState", "Published",
     ]
+    /// What they do is in the `set:` of their `Binding`, if they have one.
+    private static let controls: Set<String> = ["Toggle", "Slider", "Picker", "Stepper", "TextField", "SecureField", "DatePicker", "ColorPicker"]
     private static let gestures: Set<String> = ["onTapGesture", "onLongPressGesture", "onEnded", "onSubmit", "refreshable"]
     private static let mutations: Set<String> = [
         "toggle", "append", "insert", "remove", "removeAll", "removeFirst", "removeLast", "removeValue", "updateValue",
@@ -30,9 +34,10 @@ final class FactCollector: SyntaxVisitor {
     private static let presentingModifiers: Set<String> = [
         "sheet", "fullScreenCover", "popover", "navigationDestination",
     ]
-    /// Scenes are where the screen flow starts.
+    /// Scenes are where the screen flow starts; hosting views put a screen in an AppKit or UIKit window.
     private static let presentingTypes: Set<String> = [
         "NavigationLink", "WindowGroup", "Window", "Settings", "MenuBarExtra",
+        "NSHostingView", "NSHostingController", "UIHostingController",
     ]
 
     static func collect(path: String, source: String) -> FileFacts {
@@ -42,6 +47,7 @@ final class FactCollector: SyntaxVisitor {
         let collector = FactCollector(path: path, tree: tree)
         collector.walk(tree)
         collector.findEffects()
+        collector.findButtonClosures()
         return collector.facts
     }
 
@@ -90,7 +96,10 @@ final class FactCollector: SyntaxVisitor {
                          lines: lines(of: node), namePosition: start(of: nameNode), start: start(of: node),
                          end: end(of: node), isPrivate: Self.isPrivate(node.modifiers),
                          inherited: inherited.compactMap { Self.chain($0) },
-                         inheritedTexts: inherited.map(\.trimmedDescription), doc: Self.doc(node)))
+                         inheritedTexts: inherited.map(\.trimmedDescription),
+                         isEntry: node.attributes.contains {
+                             ["main", "NSApplicationMain", "UIApplicationMain"].contains($0.as(AttributeSyntax.self)?.attributeName.trimmedDescription)
+                         }, doc: Self.doc(node)))
         return .visitChildren
     }
 
@@ -205,12 +214,18 @@ final class FactCollector: SyntaxVisitor {
                 type = access.base.flatMap { Self.chain($0) }
             }
         }
-        record(type, of: node.pattern.trimmedDescription)
+        let name = node.pattern.trimmedDescription
+        record(type, of: name)
+        if let owner = stack.last, !isLocal, let type = node.typeAnnotation?.type, Self.isAction(type) {
+            facts.declarations[owner].closures[name] = name
+        }
         return .visitChildren
     }
 
     override func visit(_ node: FunctionParameterSyntax) -> SyntaxVisitorContinueKind {
-        record(Self.chain(Self.unwrapped(node.type)), of: (node.secondName ?? node.firstName).text)
+        let name = (node.secondName ?? node.firstName).text
+        record(Self.chain(Self.unwrapped(node.type)), of: name)
+        if let owner = stack.last, Self.isAction(node.type) { facts.declarations[owner].closures[name] = node.firstName.text }
         return .visitChildren
     }
 
@@ -328,21 +343,67 @@ final class FactCollector: SyntaxVisitor {
     private func recordTap(_ call: FunctionCallExprSyntax) {
         guard let owner = stack.last else { return }
         var action: Syntax?, label: [Syntax] = []
-        let name = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text ?? ""
+        let name = Self.chain(call.calledExpression)?.last ?? ""
+        let plain = call.calledExpression.is(DeclReferenceExprSyntax.self)
         let written = call.arguments.first { $0.label?.text == "action" }
+        let labels = call.additionalTrailingClosures.filter { $0.label.text == "label" }.map { Syntax($0) }
         // Buttons, and the project's own views that take an `action`.
-        if name == "Button" || written != nil && name.first?.isUppercase == true && facts.imports.contains("SwiftUI") {
+        if plain, name == "Button" || written != nil && name.first?.isUppercase == true && facts.imports.contains("SwiftUI") {
             action = written.map { Syntax($0.expression) } ?? call.trailingClosure.map(Syntax.init)
-            label = call.arguments.filter { $0.label?.text != "action" }.map { Syntax($0) }
-                + call.additionalTrailingClosures.filter { $0.label.text == "label" }.map { Syntax($0) }
+            label = call.arguments.filter { $0.label?.text != "action" }.map { Syntax($0) } + labels
             if written != nil, let closure = call.trailingClosure { label.append(Syntax(closure)) }
+            if let action, let passed = Self.passedClosure(action) { passes.append((owner, passed, lines(of: action))) }
+        } else if plain, Self.controls.contains(name) {
+            let binding = call.arguments.lazy.compactMap { $0.expression.as(FunctionCallExprSyntax.self) }
+                .first { Self.chain($0.calledExpression) == ["Binding"] }
+            action = binding?.arguments.first { $0.label?.text == "set" }.map { Syntax($0.expression) }
+                ?? binding?.additionalTrailingClosures.first { $0.label.text == "set" }.map { Syntax($0.closure) }
+            label = call.arguments.filter { $0.label == nil }.map { Syntax($0) } + labels
+            // A picker's first closure holds its options.
+            if name != "Picker", let closure = call.trailingClosure { label.append(Syntax(closure)) }
         } else if let method = call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text, Self.gestures.contains(method) {
             action = call.trailingClosure.map(Syntax.init) ?? call.arguments.first { $0.label?.text == "perform" }.map { Syntax($0.expression) }
+        } else if call.trailingClosure != nil || call.arguments.contains(where: { $0.label != nil }), !name.isEmpty {
+            facts.declarations[owner].handlers.append(Handler(
+                callee: name, title: Self.title(of: call, in: call.arguments.map { Syntax($0) }),
+                arguments: Dictionary(call.arguments.compactMap { argument in argument.label.map { ($0.text, lines(of: argument.expression)) } }
+                                      + call.additionalTrailingClosures.map { ($0.label.text, lines(of: $0.closure)) },
+                                      uniquingKeysWith: { first, _ in first }),
+                trailing: call.trailingClosure.map { lines(of: $0) }))
         }
         guard let action else { return }
+        if let passed = action.as(DeclReferenceExprSyntax.self) { record(.passed, [passed.baseName.text], at: passed) }
+        facts.declarations[owner].taps.append(Tap(title: Self.title(of: call, in: label), lines: lines(of: action)))
+    }
+
+    /// `x` in `action: x` and `{ x() }`.
+    private static func passedClosure(_ action: Syntax) -> String? {
+        if let name = action.as(DeclReferenceExprSyntax.self) { return name.baseName.text }
+        guard let body = action.as(ClosureExprSyntax.self)?.statements, body.count == 1,
+              let call = body.first?.item.as(FunctionCallExprSyntax.self), call.arguments.isEmpty,
+              let chain = chain(call.calledExpression), chain.count == 1 else { return nil }
+        return chain[0]
+    }
+
+    /// After the walk, as a property can be written below its use. A button that only runs the closure
+    /// it was given belongs to whoever gave it.
+    private func findButtonClosures() {
+        for (owner, name, lines) in passes {
+            var place: Int? = owner
+            while let current = place, facts.declarations[current].closures[name] == nil { place = facts.declarations[current].parent }
+            guard let place, let label = facts.declarations[place].closures[name] else { continue }
+            let title = facts.declarations[owner].taps.first { $0.lines == lines }?.title
+            if !facts.declarations[place].buttonClosures.contains(where: { $0.label == label }) {
+                facts.declarations[place].buttonClosures.append((label, title))
+            }
+            facts.declarations[owner].taps.removeAll { $0.lines == lines }
+        }
+    }
+
+    private static func title(of call: FunctionCallExprSyntax, in label: [Syntax]) -> String? {
         let titles = TitleFinder(viewMode: .sourceAccurate)
         for part in label { titles.walk(part) }
-        facts.declarations[owner].taps.append(Tap(title: titles.title ?? Self.spokenLabel(call), lines: lines(of: action)))
+        return titles.title ?? spokenLabel(call)
     }
 
     /// `Button { } label: { icon }.accessibilityLabel("Add Page")`
@@ -364,7 +425,7 @@ final class FactCollector: SyntaxVisitor {
         if let destination = call.arguments.first(where: { $0.label?.text == "destination" }) {
             finder.walk(destination)    // The trailing closure is the label here.
         } else {
-            for argument in call.arguments where argument.label?.text == "content" { finder.walk(argument) }
+            for argument in call.arguments where ["content", "rootView"].contains(argument.label?.text) { finder.walk(argument) }
             if let closure = call.trailingClosure { finder.walk(closure) }
             for closure in call.additionalTrailingClosures where closure.label.text != "label" { finder.walk(closure) }
         }
@@ -408,6 +469,16 @@ final class FactCollector: SyntaxVisitor {
 
     private static func isPrivate(_ modifiers: DeclModifierListSyntax) -> Bool {
         modifiers.contains { $0.detail == nil && ["private", "fileprivate"].contains($0.name.text) }
+    }
+
+    /// `() -> Void`, also optional, in parentheses or `@escaping`.
+    private static func isAction(_ type: TypeSyntax) -> Bool {
+        if let optional = type.as(OptionalTypeSyntax.self) { return isAction(optional.wrappedType) }
+        if let attributed = type.as(AttributedTypeSyntax.self) { return isAction(attributed.baseType) }
+        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1 { return isAction(tuple.elements.first!.type) }
+        return type.as(FunctionTypeSyntax.self).map {
+            $0.parameters.isEmpty && ["Void", "()"].contains($0.returnClause.type.trimmedDescription)
+        } ?? false
     }
 
     private static func unwrapped(_ type: TypeSyntax) -> TypeSyntax {
@@ -456,12 +527,23 @@ private final class TitleFinder: SyntaxVisitor {
     var title: String?
 
     override func visit(_ node: LabeledExprSyntax) -> SyntaxVisitorContinueKind {
-        if title == nil, node.label == nil, let text = node.expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue,
-           // `plus`, `chevron.up`: an icon, not a text.
-           text.contains(where: { !($0.isLowercase || $0.isNumber || $0 == ".") }) {
-            title = text
-        }
+        if title == nil, ["title", "label", "text", nil].contains(node.label?.text) { title = Self.text(node.expression) }
         return title == nil ? .visitChildren : .skipChildren
+    }
+
+    /// `"Hide \(name)"` is `Hide …`, `on ? "Stop" : "Start"` is `Stop / Start`.
+    private static func text(_ expression: ExprSyntax) -> String? {
+        if let literal = expression.as(StringLiteralExprSyntax.self) {
+            let text = literal.segments.map { $0.as(StringSegmentSyntax.self)?.content.text ?? "…" }.joined()
+                .replacing(/…{2,}/, with: "…")
+            // `plus`, `chevron.up`: an icon, not a text.
+            let isText = text.contains { !($0.isLowercase || $0.isNumber || $0 == "." || $0 == "…") }
+            return isText && text.contains(where: \.isLetter) ? text : nil
+        }
+        guard let parts = expression.as(SequenceExprSyntax.self)?.elements, parts.count > 1,
+              let choice = parts.dropLast().last?.as(UnresolvedTernaryExprSyntax.self),
+              let first = text(choice.thenExpression), let second = parts.last.flatMap({ text($0) }) else { return nil }
+        return "\(first) / \(second)"
     }
 }
 

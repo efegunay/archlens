@@ -78,7 +78,33 @@ struct Linker {
         }
     }
 
+    /// Buttons made by the project's own views and helpers, such as `MenuItem("Quit") { quit() }`.
+    /// shortcut: by name, so a helper with the same name in the module counts too; use the resolved call if that shows.
+    private func passedTaps() -> (Declaration, String) -> [Tap] {
+        var buttons: [String: [(label: String, title: String?)]] = [:]
+        for entry in files {
+            for declaration in entry.facts.declarations where !declaration.buttonClosures.isEmpty {
+                let isType = declaration.kind != .function
+                buttons[isType ? declaration.name.components(separatedBy: ".").last! : "\(entry.module)/\(declaration.baseName)",
+                        default: []] += declaration.buttonClosures
+            }
+        }
+        return { declaration, module in
+            let passed = declaration.handlers.flatMap { handler -> [Tap] in
+                let own = buttons[handler.callee] ?? buttons["\(module)/\(handler.callee)"] ?? []
+                // The trailing closure is the one that is not written with its label.
+                let unnamed = own.first { handler.arguments[$0.label] == nil }?.label
+                return own.compactMap { button in
+                    guard let lines = handler.arguments[button.label] ?? (button.label == unnamed ? handler.trailing : nil) else { return nil }
+                    return Tap(title: own.count > 1 ? button.title ?? handler.title : handler.title ?? button.title, lines: lines)
+                }
+            }
+            return (declaration.taps + passed).sorted { ($0.lines.start, $0.lines.end) < ($1.lines.start, $1.lines.end) }
+        }
+    }
+
     private mutating func addDeclarations() {
+        let taps = passedTaps()
         for (file, entry) in files.enumerated() {
             let facts = entry.facts
             let fileID = "file:\(facts.path)"
@@ -87,6 +113,7 @@ struct Linker {
                               parent: "module:\(entry.module)"))
             ids.append([])
             for declaration in facts.declarations {
+                let taps = taps(declaration, entry.module)
                 let qualified = (declaration.scope + [declaration.name]).joined(separator: ".")
                 let prefix = switch declaration.kind {
                 case .type: "type"
@@ -102,7 +129,7 @@ struct Linker {
                     parent: declaration.parent.map { ids[file][$0] } ?? fileID, declaration: declaration.keyword,
                     inheritedTypes: declaration.inheritedTexts.isEmpty ? nil : declaration.inheritedTexts,
                     state: declaration.state.isEmpty ? nil : declaration.state,
-                    taps: declaration.taps.isEmpty ? nil : declaration.taps, doc: declaration.doc))
+                    taps: taps.isEmpty ? nil : taps, isEntry: declaration.isEntry ? true : nil, doc: declaration.doc))
                 if declaration.kind == .type {
                     types[qualified, default: []].append(Candidate(
                         id: id, keyword: declaration.keyword, module: entry.module, file: file,
@@ -196,7 +223,15 @@ struct Linker {
         let source = use.from.map { ids[file][$0] } ?? "file:\(files[file].facts.path)"
         switch use.kind {
         case .reference:
-            linkReference(use, from: source, in: file)
+            // `model.open`, given to someone who calls it later.
+            if let function = resolveMethod(use, [], file) {
+                add(source, function.candidate.id, .references, 0.6, use.line, file)
+            } else {
+                linkReference(use, from: source, in: file)
+            }
+        case .passed:
+            guard let function = resolveFunction(use.chain, [], use.scope, file) else { return }
+            add(source, function.candidate.id, .references, function.confidence, use.line, file)
         case .call(let labels):
             let chain = use.chain.last == "init" ? Array(use.chain.dropLast()) : use.chain
             if let type = resolveType(chain, use.scope, file) {
@@ -291,7 +326,8 @@ struct Linker {
             guard let property = type.flatMap({ properties[$0]?[name] }) else { return nil }
             type = resolveType(property.chain, property.scope, property.file)?.candidate.id
         }
-        return type.flatMap { overload(functions[$0]?[use.chain.last!] ?? [], labels, file) }
+        guard let type, properties[type]?[use.chain.last!] == nil else { return nil }
+        return overload(functions[type]?[use.chain.last!] ?? [], labels, file)
     }
 
     /// Exact labels first, then calls that leave out defaulted or trailing closure parameters:
