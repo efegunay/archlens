@@ -61,6 +61,11 @@ struct Declaration {
     /// Names written to, such as `x` in `x = 1`, `self.x.y = 1` and `x.append(1)`.
     var assigned: [(name: String, line: Int)] = []
     var effects: [Effect] = []
+    var triggers: [Trigger] = []
+    var branches: [Branch] = []
+    var callbacks: [Callback] = []
+    /// A function that returns a part of a screen.
+    var isDrawing = false
     /// Types of a type's properties, or of a function's parameters and variables, by name.
     var values: [String: [String]] = [:]
     /// Functions only.

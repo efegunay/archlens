@@ -143,6 +143,40 @@ input::placeholder { color: var(--second); opacity: 1; }
 .tap:hover { background: var(--fill); }
 .tap[aria-current] { background: var(--blue); color: #fff; }
 .flowpage { overflow: auto; }
+.listing summary.start { top: 0; z-index: 2; }
+.listing summary.start > .sq { color: #fff; }
+.listing details.start { margin-bottom: 8px; }
+.listing details.start summary.group:not(.start) { top: 44px; }
+.listing details.start > .tap { padding-left: 44px; }
+.listing .teaser { margin: -8px 12px 4px 44px; color: var(--second); font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listing details.start[open] > .teaser { display: none; }
+.story { display: grid; }
+.story > li { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 260px); gap: 0 44px; padding-top: 22px; position: relative; }
+.story > li:first-child { padding-top: 0; }
+.story > li:not(:first-child)::before { content: ""; position: absolute; left: min(260px, 50%); top: 0; height: 22px; width: 2px; background: var(--blue); }
+.story > li > .pills { align-content: center; }
+.story .box { display: grid; gap: 4px; justify-items: start; align-content: start; min-width: 0; padding: 14px 18px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.story .box p { font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+.story .box p > b { margin-right: 6px; color: var(--link); }
+.story .box.begin { background: color-mix(in srgb, var(--c) 8%, var(--card)); box-shadow: inset 0 0 0 2px var(--c); }
+.story .box.begin p > b { color: color-mix(in srgb, var(--c) 78%, var(--text)); }
+.story .box.wrong { background: color-mix(in srgb, var(--orange) 7%, var(--card)); box-shadow: inset 0 0 0 1px var(--orange); grid-column: 1 / -1; }
+.story .when { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--second); overflow-wrap: anywhere; }
+.story .wrong > .when { color: var(--orange-text); }
+.story .when code { font-size: 12px; font-weight: 500; }
+.story .also { margin-top: 6px; }
+.story .cases { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+.story .cases > .box:only-child { grid-column: 1 / -1; }
+.story .cases > details { grid-column: 1 / -1; }
+.story .cases > details > .cases { margin-top: 12px; }
+.story .cases .box p { font-size: 15px; line-height: 20px; }
+.ends { display: grid; grid-template-columns: minmax(0, 250px) 32px minmax(0, 250px); gap: 12px 24px; align-items: center; }
+.ends > div { display: grid; gap: 12px; }
+.ends > .i { width: 28px; height: 28px; color: var(--link); }
+.ends .info, .ends .shows { display: grid; gap: 2px; justify-items: start; min-width: 0; padding: 12px 16px; border-radius: 12px; overflow-wrap: anywhere; }
+.ends .info { background: color-mix(in srgb, var(--blue) 10%, var(--card)); color: var(--link); }
+.ends .shows { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.ends + .ends { margin-top: 28px; }
 .flowpage .page { padding: 56px 32px 96px 20px; gap: 28px; }
 .hinted { font-size: 28px; line-height: 36px; overflow-wrap: anywhere; }
 .tap > small { flex: none; margin-left: auto; }
@@ -310,7 +344,8 @@ button.node.blue p { color: #fffffff0; }
 .does .say b { font-size: 17px; line-height: 24px; font-weight: 500; }
 .pills { display: grid; gap: 6px; align-content: start; }
 .pill { position: relative; display: flex; gap: 8px; align-items: center; min-height: 36px; padding: 4px 14px 4px 6px; border-radius: 18px; background: var(--well); font-size: 14px; line-height: 18px; }
-.pill::before { content: ""; position: absolute; right: 100%; top: 50%; width: 40px; margin-right: 4px; border-top: 2px dashed var(--wire); }
+.pill.alone::before { display: none; }
+.pill:not(.alone)::before { content: ""; position: absolute; right: 100%; top: 50%; width: 40px; margin-right: 4px; border-top: 2px dashed var(--wire); }
 .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 5; }
 .act { fill: var(--blue); }
 .who { position: absolute; top: 0; height: 56px; padding: 9px 10px; border-radius: 14px; background: var(--well); text-align: center; }
@@ -352,7 +387,9 @@ button.uml:hover { background: var(--fill); }
   .asks, .words, .risks { grid-template-columns: minmax(0, 1fr); }
   .does > li { grid-template-columns: 36px minmax(0, 1fr); }
   .pills { grid-column: 2; margin-top: 8px; }
-  .pill::before { display: none; }
+  .pill:not(.alone)::before { display: none; }
+  .story > li, .story .cases, .ends { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ends > .i { transform: rotate(90deg); }
 }
 </style>
 </head>
@@ -530,6 +567,13 @@ function load(data) {
   D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
     ({ ...tap, index, node, owner: ownerOf(node), module: moduleOf(node), line: tap.lines.start, kinds: reach(node, tap) })))
 
+  // A drag that ends is in the list of gestures, not of buttons.
+  const isDrag = tap => tap.hint?.trigger === "onEnded" && tap.node.triggers?.some(each => each.kind === "gesture" && each.lines.start <= tap.line && tap.line <= each.lines.end)
+  D.buttons = D.taps.filter(tap => !isDrag(tap))
+  D.starts = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
+    .flatMap(node => node.triggers.map(each => ({ ...each, node, owner: ownerOf(node), module: moduleOf(node), line: each.lines.start })))
+  for (const each of D.starts) Object.assign(each, startNames(each))
+
   D.changes = impact?.changeSet.changes ?? []
   D.commits = impact?.changeSet.commits ?? []
   D.changed = group(D.changes, change => change.path)
@@ -621,6 +665,54 @@ const stepsOf = step => [step, ...step.steps.flatMap(stepsOf)]
 const effectsOf = step => stepsOf(step).flatMap(each => each.effects)
 const changedIn = step => new Set(stepsOf(step).filter(each => isNew(each.mark)).map(each => each.name)).size
 const andChanged = count => count ? `, ${count} changed` : ""
+
+// MARK: What starts code
+
+/** The order and the words of the list. */
+const STARTS = {
+  button: { title: "You press a button", color: "#0071e3", path: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" },
+  screen: { title: "A screen opens", color: "#248a3d", path: "M5 5h14v14H5z" },
+  app: { title: "The app starts or goes away", color: "#c96a00", path: "M12 3v9M7 6.500a8 8 0 1 0 10 0" },
+  message: { title: "A message arrives", color: "#af52de", path: "M4 9h15l-4-4M20 15H5l4 4" },
+  timer: { title: "On a timer", color: "#5856d6", path: "M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9v4l3 2M10 2h4" },
+  gesture: { title: "You swipe or drag", color: "#e0264b", path: "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" },
+  notification: { title: "A notification arrives", color: "#6e6e73", path: "M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4" },
+}
+for (const [kind, { path }] of Object.entries(STARTS)) ICONS[`start-${kind}`] = path
+const startSquare = kind => el("span", { className: "sq", style: `--c:${STARTS[kind].color}` }, icon(`start-${kind}`))
+const GESTURES = { Drag: "drag", Pan: "drag", Swipe: "swipe", ScreenEdgePan: "swipe from the edge", Magnify: "pinch", Magnification: "pinch", Pinch: "pinch", Rotate: "turn two fingers", Rotation: "turn two fingers",
+  touchesMoved: "drag", mouseDragged: "drag", scrollWheel: "scroll", magnify: "pinch", dropDestination: "drop something", onDrop: "drop something", onMove: "move a row" }
+/** What a start is called in the list, in the title of its page and in a sentence. `guess` when the names alone say it. */
+function startNames({ kind, event, detail, node, owner, module, lines }) {
+  const place = plainName(owner.id), app = D.plain.apps.find(app => app.id === module.id)
+  const calls = app => app && (app.device ? `the ${app.name}` : app.name)
+  const same = (name, asked = `when ${lower(name)}`) => ({ name, asked, says: `${name}.` })
+  if (kind === "screen") return same(`${place} opens`, `when “${place}” opens`)
+  if (kind === "app") {
+    const does = { launch: "starts", background: "goes to the background", foreground: "comes back", quit: "quits", phase: "comes back or goes to the background" }[event], name = calls(app) ?? module.name
+    return same(`${sentence(name)} ${does}`, `when ${name} ${does}`)
+  }
+  if (kind === "message") {
+    if (event === "newConnectionHandler") return same(`Another device connects to ${place}`, `when another device connects to ${place}`)
+    // Both apps listen in the same way: they talk to each other.
+    const others = D.plain.apps.filter(other => app?.device && other.device && other.device !== app.device && D.starts.some(each => each.module.id === other.id && each.event === event))
+    return others.length === 1 ? { ...same(`A message comes from ${calls(others[0])}`), guess: true } : same(`A message comes to ${place}`, `when a message comes to ${place}`)
+  }
+  if (kind === "timer") {
+    const every = Number(detail), time = detail && !Number.isNaN(every) ? every === 1 ? "every second" : `every ${every} seconds` : "again and again"
+    const call = D.links.filter(edge => edge.from === node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function" && [edge.line, ...edge.otherLines ?? []].some(line => lines.start <= line && line <= lines.end)).sort((a, b) => a.line - b.line)[0]
+    return { name: `${sentence(time)}: ${lower(call ? plainName(call.to) : place)}`, asked: time, says: `A timer runs this ${time}.` }
+  }
+  if (kind === "gesture") { const does = GESTURES[event] ?? GESTURES[event.replace(/^(UI|NS)|(Gesture|GestureRecognizer)$/g, "")] ?? "drag"; return { name: `${sentence(does)} on ${place}`, asked: `when I ${does} on “${place}”`, says: `You ${does} on “${place}”.` } }
+  if (event === "remote") return same("A push message arrives")
+  if (event === "opened") return same("You tap a notification", "when I tap a notification")
+  if (event === "arrives") return same("A notification arrives while the app is open")
+  // `NSWorkspace.didActivateApplicationNotification`
+  const said = /\(/.test(detail ?? "") ? "" : (detail ?? "").split(".").at(-1).replace(/Notification$/, ""), words = wordsOf(said).toLowerCase()
+  return words.includes(" ") ? { name: `The system or the app says “${words}”`, asked: `when the system or the app says “${words}”`, says: `A notice arrives: “${words}”.` } : same(`A notice comes to ${place}`, `when a notice comes to ${place}`)
+}
+const startSays = each => [each.name, STARTS[each.kind].title, plainName(each.owner.id), each.owner.name, each.event, each.detail, each.module.name].filter(Boolean).join(" ").toLowerCase()
+const fits = (each, text) => !text || text.split(/\s+/).every(word => startSays(each).includes(word))
 
 const flows = new Map()
 /** What runs after a control or a function. Each is asked once. */
@@ -1020,6 +1112,58 @@ function stepList(flow, name, owner, tap) {
   return el("div", { className: "block" }, list, rows.length > 6 ? el("button", { className: "btn", style: "justify-self:start", textContent: `Show ${plural(rows.length - 6, "more step")}`,
     onclick: event => { list.append(...rows.slice(6)); event.currentTarget.remove() } }) : null)
 }
+
+const SLOW = new Set(["network", "process", "fileWrite", "fileRead"])
+/** On this page the other device has a name of its own. */
+const storyText = effect => effect.kind === "network" && /^(NW|MC|WC)/.test(effect.what) ? "Talks to the other device" : effectText(effect)
+const storyTold = effects => [...group(effects, storyText)].map(([text, [effect]]) => ({ text: SLOW.has(effect.kind) ? `${text} · may be slow` : text, kind: effect.kind }))
+const infoName = what => D.plain.words[what.split(".").at(-1)] ?? sentence(wordsOf(what.split(".").at(-1)).toLowerCase())
+/** The boxes from what starts it to the last step, with the cases side by side. */
+function storyBoxes(flow, says, kind) {
+  const { story } = flow, all = story.blocks.flatMap(block => block.step ? [block.step] : block.options.flatMap(option => option.lines)), times = group(all, line => line.id)
+  /** A function told in several pieces says what each piece does, not what all of it is for. */
+  const told = line => {
+    const purpose = purposeOf(line.id), info = [...new Set(line.effects.filter(effect => effect.kind === "state").map(effect => `“${lower(infoName(effect.what))}”`))], other = [...new Set(line.effects.filter(effect => effect.kind !== "state").map(storyText))]
+    if (purpose && !(line.effects.length && /^(Runs “|Carries out|Works on)/.test(purpose)) && times.get(line.id).length === 1 && nodes.get(line.id)?.kind === "function") return sentence(purpose).replace(/\.?$/, ".")
+    const does = [info.length && `Changes ${listed(info.length > 3 ? [...info.slice(0, 3), `${info.length - 3} more`] : info)}`, ...other].filter(Boolean)
+    return does.length ? `${sentence(listed(does.map(lower)))}.` : `${line.name}.`
+  }
+  const code = line => el("button", { className: "xcode", title: "Open in Xcode", onclick: () => openInXcode(line.path, line.line) }, line.name, line.confirmed ? null : " (guess)")
+  const mark = line => line.mark ? [" ", el("span", { className: "mark" + (isNew(line.mark) ? " now" : ""), textContent: MARK[line.mark] })] : null
+  const when = (each, also) => el("span", { className: "when" + (also ? " also" : "") }, also ? "And " : "", each.isPlain ? also ? lower(each.text) : each.text : [also ? "if " : "If ", el("code", { textContent: each.text })])
+  const body = (line, number) => [line.also.map(each => when(each, true)), el("p", {}, number ? el("b", { className: "num", textContent: number }) : null, told(line), mark(line)), code(line)].flat()
+  const letters = "abcdefghijklmnopqrstuvwxyz"
+  const option = (each, number) => el("div", { className: "box" + (each.when.isError ? " wrong" : "") }, when(each.when),
+    each.lines.length ? each.lines.slice(0, 3).flatMap((line, index) => body(line, index ? "" : number)) : el("p", { textContent: "This part stops here, without doing anything." }),
+    each.lines.length > 3 ? el("details", {}, el("summary", { textContent: `Show ${plural(each.lines.length - 3, "more step")}` }), el("div", { style: "display:grid;gap:4px;justify-items:start" }, each.lines.slice(3).flatMap(line => body(line)))) : null,
+    each.lines.length ? squares(D.effectKinds.filter(kind => each.lines.some(line => line.effects.some(effect => effect.kind === kind)))) : null)
+  let number = 0
+  const items = story.blocks.map(block => {
+    if (block.step) return el("li", {}, el("div", { className: "box" }, body(block.step, ++number)), el("div", { className: "pills" }, storyTold(block.step.effects).map(pill)))
+    const told = block.options.some(each => each.lines.length) ? ++number : 0
+    let at = 0
+    // The ways out come after the ways on.
+    const boxes = [...block.options].sort((a, b) => a.when.isError - b.when.isError).map(each => option(each, each.lines.length ? `${told}${block.options.filter(each => each.lines.length).length > 1 ? letters[at++ % 26] : ""}` : ""))
+    return el("li", {}, el("div", { className: "cases" }, boxes.slice(0, 6), boxes.length > 6 ? el("details", {}, el("summary", { textContent: `Show ${plural(boxes.length - 6, "more case")}` }), el("div", { className: "cases" }, boxes.slice(6))) : null))
+  })
+  const first = el("li", {}, el("div", { className: "box begin", style: `--c:${STARTS[kind].color}` }, el("p", {}, el("b", { textContent: "Starts" }), says), story.given.map(each => el("span", { className: "when" }, "Only ", each.isPlain ? lower(each.text) : ["if ", el("code", { textContent: each.text })])), xcode(flow.start.path, flow.start.line)),
+    el("div", { className: "pills" }, storyTold(story.start).map(pill)))
+  const list = el("ol", { className: "story" }, first, items.slice(0, 8))
+  return el("div", { className: "block" }, list, items.length > 8 ? el("button", { className: "btn", style: "justify-self:start", textContent: `Show ${plural(items.length - 8, "more step")}`, onclick: event => { list.append(...items.slice(8)); event.currentTarget.remove() } }) : null)
+}
+/** The information that changed, and the screens that show it. */
+function storyEnd(flow) {
+  const changes = flow.story.changes, kinds = storyTold(effectsOf(flow.start).filter(effect => effect.kind !== "state")).map(each => ({ ...each, text: each.text.replace(" · may be slow", "") }))
+  const some = (items, limit, draw) => [items.slice(0, limit).map(draw), items.length > limit ? el("details", {}, el("summary", { textContent: `Show ${items.length - limit} more` }), el("div", { style: "display:grid;gap:12px" }, items.slice(limit).map(draw))) : null].flat()
+  // The ones that a screen shows first.
+  const groups = [...group(changes, change => change.screens.join())].sort(([a], [b]) => !a - !b).map(([, changes]) => el("div", { className: "ends" },
+    el("div", {}, some(changes, 5, change => el("div", { className: "info" }, infoName(change.what), el("small", { className: "code", textContent: change.what.split(".").at(-1) + (change.isGuess ? " (guess)" : "") })))), icon("next"),
+    el("div", {}, changes[0].screens.length ? some(changes[0].screens, 5, id => el("div", { className: "shows" }, el("small", { className: "second", textContent: "Screen updates" }), `${plainName(id)} (${moduleOf(nodes.get(id))?.name ?? ""})`)) : el("div", { className: "shows" }, el("small", { className: "second", textContent: "No screen was found that reads it directly" })))))
+  return el("section", { className: "block" }, el("div", { style: "display:grid;gap:4px" }, el("h2", { textContent: "What changes at the end" }), note(changes.length ? "The information that changed, and the screens that show it." : "No information that a screen shows was found to change.")),
+    groups.length ? el("div", {}, groups.slice(0, 4), groups.length > 4 ? el("details", {}, el("summary", { textContent: `Show ${plural(groups.length - 4, "more group")}` }), groups.slice(4)) : null) : null,
+    kinds.length || changes.length ? el("div", { className: "marks" }, [...kinds, changes.some(change => change.screens.length) && { text: "Screen updates", kind: "state" }].filter(Boolean).map(pillOf)) : null)
+}
+const pillOf = ({ text, kind }) => el("span", { className: "pill alone" }, square(kind), text)
 
 /** Who asks whom, from top to bottom: at most 7 columns and 8 messages. */
 function sequence(flow, name, starter) {
@@ -1562,45 +1706,62 @@ const pages = {
   },
 
   flows(id, index) {
-    const node = nodes.get(id), tap = D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : D.example)
-    const bar = el("div", { className: "only" }), list = el("ul", {})
-    if (!tap && !node) return state("No buttons here.", "ArchLens found no button in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
-    if (ui.screen !== tap?.owner) ui.screen = null
-    if (tap && !matches(tap, ui.filter.trim().toLowerCase())) ui.filter = ""
-    const filter = el("input", { type: "search", placeholder: "Try “zoom” or “magnifier”", value: ui.filter, data: { "aria-label": "Find a button" } })
+    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : D.example)
+    const bar = el("div", { className: "only" }), list = el("ul", {}), current = trigger ?? tap
+    if (!current && !node) return state("Nothing that starts code was found.", "ArchLens found no button, timer or message in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
+    if (ui.screen !== current?.owner) ui.screen = null
+    if (tap && !matches(tap, ui.filter.trim().toLowerCase()) || trigger && !fits(trigger, ui.filter.trim().toLowerCase())) ui.filter = ""
+    const filter = el("input", { type: "search", placeholder: "Search: “zoom”, “pair”, “opens”…", value: ui.filter, data: { "aria-label": "Find what starts it" } })
     const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null } },
       symbol(each), el("span", { className: "say", textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : each.isIconOnly ? el("small", { textContent: "icon only" }) : null)
     // The ones outside any part first, then the parts as they are in the code.
     const parts = taps => [...group(taps, sectionName)].sort(([a], [b]) => (a ? 1 : 0) - (b ? 1 : 0)).flatMap(([section, taps]) => [section ? el("h4", { textContent: section }) : null, ...taps.map(each => entry(each))]).filter(Boolean)
     const reveal = () => setTimeout(() => { const current = list.querySelector("[aria-current]"); if (current) list.scrollTop = current.offsetTop - list.offsetTop - 160 })
+    const keep = (name, isOpen) => { localStorage[`folds ${D.root}`] = JSON.stringify({ ...folds(), [name]: isOpen }) }
+    /** Everything that starts in one way. */
+    const startGroup = (kind, count, isOpen, isWhole, teaser, ...kids) => {
+      const box = el("details", { className: "start", open: isOpen }, el("summary", { className: "group start", onclick: () => { if (isWhole) keep(`start ${kind}`, !box.open) } },
+        startSquare(kind), el("h3", { textContent: STARTS[kind].title }), el("small", { className: "num", textContent: count.toLocaleString("en") }), icon("next")), ...kids)
+      return el("li", {}, box, teaser && !isOpen ? el("p", { className: "teaser", textContent: teaser }) : null)
+    }
     const fillList = () => {
       ui.filter = filter.value
-      const found = D.taps.filter(each => (!ui.screen || each.owner === ui.screen) && matches(each, filter.value.trim().toLowerCase())), bare = found.filter(each => !labeled(each))
-      const groups = [...group(found.filter(labeled), each => each.owner)].map(([owner, taps]) => ({ owner, taps, met: meeting().get(owner.id) }))
+      const text = filter.value.trim().toLowerCase(), inScreen = each => !ui.screen || each.owner === ui.screen
+      const found = D.buttons.filter(each => inScreen(each) && matches(each, text)), bare = found.filter(each => !labeled(each)), named = found.filter(labeled)
+      const groups = [...group(named, each => each.owner)].map(([owner, taps]) => ({ owner, taps, met: meeting().get(owner.id) }))
         .sort((a, b) => (a.met?.place ?? Infinity) - (b.met?.place ?? Infinity) || plainName(a.owner.id).localeCompare(plainName(b.owner.id)))
       const kept = folds(), isWhole = !filter.value.trim() && !ui.screen, several = groups.some(each => each.met) && (D.plain.apps.length > 1 || groups.some(each => !each.met))
       const place = ({ met }) => met ? met.app.name : "Not found on the way"
       bar.hidden = !ui.screen
       bar.replaceChildren(el("span", { textContent: ui.screen ? `Only ${plainName(ui.screen.id)}` : "" }), el("button", { className: "link", textContent: "Show all", onclick: () => { ui.screen = null; fillList(); reveal() } }))
-      list.replaceChildren(...groups.map((each, index) => {
+      const buttons = groups.map((each, index) => {
         const { owner, taps } = each, isOpen = !isWhole || taps.includes(tap) || (kept[owner.id] ?? index < 3)
-        const box = el("details", { open: isOpen }, el("summary", { className: "group", onclick: () => { if (isWhole) localStorage[`folds ${D.root}`] = JSON.stringify({ ...folds(), [owner.id]: !box.open }) } },
+        const box = el("details", { open: isOpen }, el("summary", { className: "group", onclick: () => { if (isWhole) keep(owner.id, !box.open) } },
           screenSymbol(owner), el("h3", {}, plainName(owner.id), " ", el("small", { textContent: `· ${plural(taps.length, "button")}` })), icon("next")), parts(taps))
-        return el("li", {}, several && (!index || place(groups[index - 1]) !== place(each)) ? el("h2", { textContent: place(each) }) : null, box)
-      }))
-      if (!found.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: D.taps.length ? "No button like that" : "No buttons in this project" }))
-      if (bare.length) list.append(el("li", { style: "padding-top:16px" }, el("details", { open: bare.includes(tap) }, el("summary", { textContent: `${bare.length} without a name` }), bare.map(each => entry(each, true)))))
+        return [several && (!index || place(groups[index - 1]) !== place(each)) ? el("h2", { textContent: place(each) }) : null, box]
+      })
+      if (bare.length) buttons.push(el("details", { open: bare.includes(tap), style: "padding-top:16px" }, el("summary", { textContent: `${bare.length} without a name` }), bare.map(each => entry(each, true))))
+      list.replaceChildren(...found.length ? [startGroup("button", found.length, !isWhole || (kept["start button"] ?? Boolean(id && tap)), isWhole, named.slice(0, 2).map(tapName).join(" · ") + (named.length > 2 ? "…" : ""), ...buttons.flat())] : [],
+        ...Object.keys(STARTS).slice(1).flatMap(kind => {
+          const own = D.starts.filter(each => each.kind === kind && inScreen(each) && fits(each, text)), twins = group(own, each => each.name)
+          return own.length ? [startGroup(kind, own.length, !isWhole || own.includes(trigger) || (kept[`start ${kind}`] ?? true), isWhole, "", ...own.map(each => el("button", { className: "tap", onclick: () => go("flows", each.id), data: { "aria-current": each === trigger ? "true" : null } },
+            el("span", { textContent: each.name }), twins.get(each.name).length > 1 ? el("small", { className: "num", textContent: `line ${each.line}` }) : null)))] : []
+        }))
+      if (!list.children.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: "Nothing like that" }))
     }
     filter.oninput = fillList
     fillList()
-    reveal()
+    if (id) reveal()
 
-    const name = tap ? tapName(tap) : plainName(id), starter = tap ? tap.owner : D.ownerOf(node), owner = plainName(starter.id)
-    const title = head(tap ? `What happens when I use “${name}”?` : `What happens in “${name}”?`, "Everything that can happen, in order. The app decides each time which steps it needs.")
+    const name = trigger?.name ?? (tap ? tapName(tap) : plainName(id)), starter = current?.owner ?? D.ownerOf(node), owner = plainName(starter.id)
+    const title = head(trigger ? `What happens ${trigger.asked}?` : tap ? `What happens when I use “${name}”?` : `What happens in “${name}”?`,
+      trigger ? `In ${plainName(trigger.module.id)}. ${trigger.kind === "gesture" ? "" : "Nobody presses anything here. "}Here is everything it can do, and what changes at the end.${trigger.guess ? " Who sends it is a guess: both apps listen in the same way." : ""}`
+        : "Everything that can happen, in order. The app decides each time which steps it needs.")
     title.firstChild.classList.add("hinted")
-    return el("div", { className: "split" }, el("div", { className: "listing" }, el("div", {}, filter, bar), list),
-      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), (tap?.node ?? node).id, tap?.index, flow => route(flow, name, owner, tap, starter)), tap ? shotWith(tap) : null,
-        tap ? null : callers(node))))
+    const says = trigger?.says ?? (tap ? `You use “${name}” on ${owner}.` : `${name} starts.`)
+    return el("div", { className: "split" }, el("div", { className: "listing" }, el("div", {}, filter, el("h2", { textContent: "Pick what starts it" }), bar), list),
+      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), trigger?.id ?? (tap?.node ?? node).id, tap?.index, flow => route(flow, name, starter, says, trigger?.kind ?? "button")), tap ? shotWith(tap) : null,
+        current ? null : callers(node))))
   },
 
   changes() {
@@ -1675,7 +1836,7 @@ function partCard(part) {
 }
 
 /** What happens, in three ways: plain steps, who asks whom, and everything with its code. */
-function route(flow, name, owner, tap, starter) {
+function route(flow, name, starter, says, kind) {
   const all = stepsOf(flow.start), distinct = test => new Set(all.filter(test).map(step => step.name)).size, sure = distinct(step => isNew(step.mark)), near = distinct(step => step.mark === "uses")
   const mark = kind => kind ? el("span", { className: "mark" + (isNew(kind) ? " now" : ""), textContent: MARK[kind] }) : null
   const item = (step, depth) => el("li", { className: step.effects.length ? "on" : "" },
@@ -1691,7 +1852,7 @@ function route(flow, name, owner, tap, starter) {
       : el("details", { className: "sub" }, el("summary", { textContent: `Show ${plural(step.steps.length, "next step")}${andChanged(step.steps.reduce((sum, next) => sum + changedIn(next), 0))}` }),
         el("ol", { className: "route" }, step.steps.map(next => item(next, depth + 1)))))
   const views = {
-    "Step by step": () => stepList(flow, name, owner, tap),
+    "Step by step": () => storyBoxes(flow, says, kind),
     "Who asks whom": () => {
       const drawn = sequence(flow, name, starter)
       return el("div", { className: "block" }, note("Read it from top to bottom. Each column is one part of the app."), drawn,
@@ -1707,11 +1868,11 @@ function route(flow, name, owner, tap, starter) {
   }
   show(ui.view)
   return [
-    el("div", { className: "short" }, el("h3", { textContent: "In short" }), el("p", { textContent: inShort(flow) })),
     D.changes.length && sure + near ? el("div", { className: "marks" }, sure ? [mark("modified"), `${plural(sure, "step")} new or changed in ${D.range}`] : null,
       near ? [mark("uses"), `${plural(near, "step")} directly ${near === 1 ? "uses" : "use"} changed code`] : null) : null,
     flow.unbuilt.length ? notice("Some steps can be missing or wrong: part of this code was edited after its last build.") : null,
-    el("div", { className: "seg", style: "justify-self:start", data: { role: "group", "aria-label": "View" } }, tabs), body,
+    el("div", { className: "seg", style: "justify-self:start", data: { role: "group", "aria-label": "View" } }, tabs), body, storyEnd(flow),
+    el("div", { className: "short" }, el("h3", { textContent: "In short" }), el("p", { textContent: inShort(flow) })),
   ]
 }
 

@@ -210,3 +210,115 @@ private let source = """
     let edge = graph.edges.first { $0.kind == .navigates }
     #expect(edge?.from == "type:App/Model" && edge?.to == "type:App/Main" && edge?.detail == "NSHostingView")
 }
+
+@Test func findsWhatStartsCodeBesidesButtons() async throws {
+    let graph = try await graph("""
+        import SwiftUI
+        import Network
+        @main struct Deck: App {
+            @Environment(\\.scenePhase) var phase
+            init() { prepare() }
+            var body: some Scene { WindowGroup { Home().onChange(of: scenePhase) { save() } } }
+        }
+        final class Link {
+            var onEvent: (Int) -> Void = { _ in }
+            func listen(_ c: NWConnection) {
+                c.receiveMessage { data, _, _, error in
+                    self.take(data)
+                }
+                timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in self.tick() }
+                once = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { _ in self.tick() }
+                NotificationCenter.default.addObserver(self, selector: #selector(away), name: UIApplication.didEnterBackgroundNotification, object: nil)
+                NotificationCenter.default.addObserver(forName: .saved, object: nil, queue: nil) { _ in self.tick() }
+            }
+            func take(_ data: Data?) { onEvent(1) }
+            func tick() {}
+            @objc func away() { tick() }
+            func poll() async { while !Task.isCancelled { tick(); try? await Task.sleep(for: .seconds(5)) } }
+        }
+        struct Home: View {
+            var body: some View {
+                Text("").onAppear { load() }.task { await start() }
+                    .gesture(DragGesture()
+                        .onChanged { move($0) }
+                        .onEnded { drop($0) })
+            }
+        }
+        final class Page: UIViewController { override func viewDidLoad() { super.viewDidLoad() } }
+        """)
+    let found = graph.nodes.flatMap { node in (node.triggers ?? []).map { "\(node.name) \($0.kind.rawValue) \($0.event) \($0.detail ?? "")".trimmingCharacters(in: .whitespaces) } }
+    #expect(Set(found) == ["init() app launch", "Deck app phase", "listen(_:) message receiveMessage", "listen(_:) timer Timer 2", "away() app background", "listen(_:) notification posted .saved",
+                           "poll() timer sleep 5", "Home screen onAppear", "Home screen task", "Home gesture DragGesture", "viewDidLoad() screen viewDidLoad"])
+    #expect(found.count == 11, "\(found)")
+}
+
+@Test func tellsTheCasesAndWhatChanges() async throws {
+    let graph = try await graph("""
+        import SwiftUI
+        enum Event { case layout(Int), status(Int), failed }
+        @Observable final class Store {
+            var layout = 0
+            var lights = 0
+            var link = Link()
+            func open() { link.onEvent = { self.handle($0) } }
+            func handle(_ event: Event) {
+                switch event {
+                case .layout(let new):
+                    layout = new
+                    if new.isEmpty {
+                        UserDefaults.standard.set(new, forKey: "a")
+                    }
+                case .status(let new):
+                    lights = new
+                case .failed:
+                    break
+                }
+            }
+        }
+        final class Link {
+            var onEvent: (Event) -> Void = { _ in }
+            func listen(_ c: NWConnection) {
+                c.receiveMessage { data, _, _, error in
+                    guard let data else {
+                        return
+                    }
+                    self.onEvent(.layout(1))
+                }
+            }
+        }
+        struct Deck: View {
+            @Environment(Store.self) var store
+            var body: some View {
+                Text("\\(store.layout)")
+                Button("Off") { store.lights = 0 }
+            }
+        }
+        """)
+    let trigger = try #require(graph.nodes.flatMap { $0.triggers ?? [] }.first)
+    let story = try #require(Flow(from: trigger.id, in: graph)).story
+    #expect(story.blocks.count == 2)
+    let broken = try #require(story.blocks[0].options?.first)
+    #expect(broken.when.text == "If the data is missing" && broken.when.isError && broken.lines.isEmpty)
+    let options = try #require(story.blocks[1].options)
+    // A failure that stops is told too.
+    #expect(options.map(\.when.text) == ["If it is “layout”", "If it is “status”", "If it is “failed”"])
+    #expect(options[0].lines.map { $0.effects.map(\.what) } == [["Store.layout"], ["UserDefaults.set(_:forKey:)"]])
+    #expect(options[0].lines[1].also.map(\.text) == ["If the new is empty"])
+    #expect(!options[0].lines[0].confirmed)
+    // The button writes it, but only drawing reads it.
+    #expect(story.changes.map(\.what) == ["Store.layout", "Store.lights"])
+    #expect(story.changes.map(\.screens) == [["type:App/Deck"], []])
+}
+
+@Test func saysConditionsInPlainWords() {
+    func say(_ kind: Branch.Kind, _ conditions: String...) -> String? {
+        Branch(kind: kind, conditions: conditions, choice: 0, lines: LineRange(start: 1, end: 1), onlyLeaves: false).plain
+    }
+    #expect(say(.if, "!store.pairedDevices.isEmpty") == "If the paired devices are not empty")
+    #expect(say(.guard, "let hostName = record.name") == "If the host name is missing")
+    #expect(say(.if, "error != nil") == "If something goes wrong")
+    #expect(say(.guard, "isPaired", "canEdit") == "If it is not paired or it cannot edit")
+    #expect(say(.if, "case .paired = target") == "If the target is “paired”")
+    #expect(say(.case, ".ping?", ".pong?") == "If it is “ping” or “pong”")
+    #expect(say(.if, "a.b(c) > 3") == nil)
+}

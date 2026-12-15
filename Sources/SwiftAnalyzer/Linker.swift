@@ -64,9 +64,11 @@ struct Linker {
     }
 
     func graph(root: URL, analyzer: String) -> Graph {
-        Graph(metadata: Metadata(root: root.path, language: "swift", analyzer: analyzer,
-                                 filesWithSyntaxErrors: files.filter(\.facts.hasErrors).map(\.facts.path)),
-              nodes: nodes, edges: edges)
+        var graph = Graph(metadata: Metadata(root: root.path, language: "swift", analyzer: analyzer,
+                                             filesWithSyntaxErrors: files.filter(\.facts.hasErrors).map(\.facts.path)),
+                          nodes: nodes, edges: edges)
+        graph.callbacks = callbacks(edges)
+        return graph
     }
 
     // MARK: Nodes
@@ -137,6 +139,14 @@ struct Linker {
                     inheritedTypes: declaration.inheritedTexts.isEmpty ? nil : declaration.inheritedTexts,
                     state: declaration.state.isEmpty ? nil : declaration.state,
                     taps: taps.isEmpty ? nil : taps, isEntry: declaration.isEntry ? true : nil, doc: declaration.doc))
+                if !declaration.triggers.isEmpty {
+                    nodes[nodes.count - 1].triggers = declaration.triggers.enumerated().map { number, trigger in
+                        var trigger = trigger
+                        trigger.id = "trigger:\(number):\(id)"
+                        return trigger
+                    }
+                }
+                if !declaration.branches.isEmpty { nodes[nodes.count - 1].branches = declaration.branches }
                 if !declaration.members.isEmpty { nodes[nodes.count - 1].members = declaration.members }
                 if declaration.kind == .type {
                     types[qualified, default: []].append(Candidate(
@@ -216,7 +226,8 @@ struct Linker {
                 if !effects.isEmpty { found[ids[file][index]] = effects }
             }
         }
-        for index in nodes.indices { nodes[index].effects = found[nodes[index].id] }
+        let reads = reads()
+        for index in nodes.indices { (nodes[index].effects, nodes[index].reads) = (found[nodes[index].id], reads[nodes[index].id]) }
     }
 
     /// Writes to observed properties of the type around a declaration. An initializer only sets the first values.
@@ -226,6 +237,69 @@ struct Linker {
               let names = observed[type], let owner = type.split(separator: "/").last else { return [] }
         return declaration.assigned.filter { names.contains($0.name) }
             .map { Effect(kind: .state, what: "\(owner).\($0.name)", line: $0.line, source: .syntax) }
+    }
+
+    /// The lines of a screen's own drawing: what its buttons and triggers run does not draw.
+    func draws(_ index: Int, _ file: Int, at line: Int) -> Bool {
+        let declaration = files[file].facts.declarations[index]
+        guard declaration.kind != .function || declaration.isDrawing, let type = enclosingType(index, file), kinds[type] == .screen else { return false }
+        return !(declaration.taps.map(\.lines) + declaration.triggers.map(\.lines)).contains { $0.start <= line && line <= $0.end && $0 != declaration.lines }
+    }
+
+    private func reads() -> [String: [Read]] {
+        var found: [String: [Read]] = [:]
+        for (file, entry) in files.enumerated() {
+            for use in entry.facts.uses {
+                guard let from = use.from, draws(from, file, at: use.line), let type = enclosingType(from, file) else { continue }
+                // `items`, `$items`, `store.items`, `store.items.count`
+                var chain = use.chain[...], owner: String? = type
+                chain[0] = String(chain[0].drop { $0 == "$" })
+                while let name = chain.first, let current = owner {
+                    if observed[current]?.contains(name) == true, let label = current.split(separator: "/").last {
+                        let read = Read(what: "\(label).\(name)", line: use.line, source: .syntax)
+                        if found[ids[file][from]]?.contains(read) != true { found[ids[file][from], default: []].append(read) }
+                    }
+                    owner = properties[current]?[name].flatMap { resolveType($0.chain, $0.scope, $0.file)?.candidate.id }
+                    chain = chain.dropFirst()
+                }
+            }
+        }
+        return found
+    }
+
+    /// Links whoever calls a closure property to what the closure assigned to it calls.
+    func callbacks(_ edges: [Edge]) -> [Edge]? {
+        // Who calls each property that holds a closure, by its type and name.
+        var callers: [String: [(id: String, line: Int, path: String)]] = [:]
+        for (file, entry) in files.enumerated() {
+            for use in entry.facts.uses {
+                guard case .call = use.kind, let from = use.from, use.chain.count == 1, let type = enclosingType(from, file) else { continue }
+                callers["\(type)|\(use.chain[0])", default: []].append((ids[file][from], use.line, entry.facts.path))
+            }
+        }
+        var found: [String: Edge] = [:], calls: [String: [Edge]]?
+        for (file, entry) in files.enumerated() {
+            for (index, declaration) in entry.facts.declarations.enumerated() {
+                for callback in declaration.callbacks {
+                    var type = callback.receiver.isEmpty ? enclosingType(index, file) : nil
+                    if let first = callback.receiver.first {
+                        let written = declaration.values[first].map { (chain: $0, scope: declaration.scope, file: file) } ?? enclosingType(index, file).flatMap { properties[$0]?[first] }
+                        type = written.flatMap { resolveType($0.chain, $0.scope, $0.file)?.candidate.id }
+                        for name in callback.receiver.dropFirst() { type = type.flatMap { properties[$0]?[name] }.flatMap { resolveType($0.chain, $0.scope, $0.file)?.candidate.id } }
+                    }
+                    guard let type, let callers = callers["\(type)|\(callback.property)"] else { continue }
+                    if calls == nil { calls = Dictionary(grouping: edges.filter { $0.kind == .calls || $0.kind == .references }, by: \.from) }
+                    for edge in calls?[ids[file][index]] ?? [] where edge.lines.contains(where: { callback.lines.start <= $0 && $0 <= callback.lines.end }) {
+                        for caller in callers where caller.id != edge.to {
+                            if found["\(caller.id)|\(edge.to)"]?.repeated(at: caller.line, in: caller.path) == nil {
+                                found["\(caller.id)|\(edge.to)"] = Edge(from: caller.id, to: edge.to, kind: .calls, confidence: 0.6, line: caller.line, path: caller.path, detail: "callback")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return found.isEmpty ? nil : found.values.sorted { ($0.from, $0.to) < ($1.from, $1.to) }
     }
 
     // MARK: Edges
