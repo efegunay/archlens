@@ -44,6 +44,8 @@ public struct Flow: Codable, Sendable {
         public var mark: Mark?
     }
 
+    /// The same flow as a story: what is worth a line, in the order of the code, with the cases apart.
+    public var story = Story()
     /// The tapped button's text.
     public var title: String?
     public var start: Step
@@ -54,23 +56,27 @@ public struct Flow: Codable, Sendable {
     /// Follows calls from a function, or from one of a declaration's taps. With `changes`, steps say what changed in them.
     public init?(from id: String, tap index: Int? = nil, in graph: Graph, depth: Int = 6, changes: ChangeSet? = nil) {
         let nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
-        guard let start = nodes[id], index != nil || start.kind == .function else { return nil }
+        let trigger = id.hasPrefix("trigger:") ? graph.nodes.lazy.compactMap { node in node.triggers?.first { $0.id == id }.map { (node: node.id, lines: $0.lines) } }.first : nil
+        let id = trigger?.node ?? id
+        guard let start = nodes[id], index != nil || trigger != nil || start.kind == .function else { return nil }
         let tap = index.flatMap { start.taps?.indices.contains($0) == true ? start.taps![$0] : nil }
         if index != nil, tap == nil { return nil }
-        func inTap(_ line: Int) -> Bool { tap.map { $0.lines.start <= line && line <= $0.lines.end } ?? true }
+        let range = tap?.lines ?? trigger?.lines
+        func inTap(_ line: Int) -> Bool { range.map { $0.start <= line && line <= $0.end } ?? true }
 
         var calls: [String: [Edge]] = [:], implementations: [String: [Edge]] = [:]
-        for edge in graph.edges where edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) {
+        for edge in graph.edges + (graph.callbacks ?? []) where edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) {
             if edge.detail == "override" { implementations[edge.to, default: []].append(edge) } else { calls[edge.from, default: []].append(edge) }
         }
 
         // Breadth first: each function is opened where it is closest to the start.
-        struct Call { var to: String, line: Int?, confirmed: Bool, passed: Bool, implementation: Bool }
+        struct Call { var to: String, line: Int?, confirmed: Bool, passed: Bool, implementation: Bool, lines: [Int] = [] }
         func next(_ from: String) -> [Call] {
             var found: [String: Call] = [:]
             for edge in calls[from] ?? [] {
                 guard let line = from == id ? edge.lines.filter(inTap).min() : edge.line ?? 0 else { continue }
-                let call = Call(to: edge.to, line: line, confirmed: edge.source == .index, passed: edge.kind == .references, implementation: false)
+                var call = Call(to: edge.to, line: line, confirmed: edge.source == .index, passed: edge.kind == .references, implementation: false)
+                call.lines = from == id ? edge.lines.filter(inTap) : edge.lines
                 // Called and passed on: the call says more.
                 if found[edge.to]?.passed != false { found[edge.to] = call }
             }
@@ -114,7 +120,7 @@ public struct Flow: Codable, Sendable {
                 node = current.parent.flatMap { nodes[$0] }
             }
             // Of the start, only the tapped control's lines count, not the whole screen.
-            let isTap = id == start.id && tap != nil
+            let isTap = id == start.id && range != nil
             if let change = status[id], !isTap || change.lines.contains(where: inTap) { return .modified }
             return uses[id]?.contains { !isTap || $0.lines.contains(where: inTap) } == true ? .uses : nil
         }
@@ -180,7 +186,104 @@ public struct Flow: Codable, Sendable {
         self.title = tap?.title
         self.depth = depth
         self.start = build(id, nil)
-        if let tap { self.start.line = tap.lines.start }
+        if let range { self.start.line = range.start }
+
+        // MARK: The story
+
+        var story = Story()
+        typealias Case = (choice: String, kind: Branch.Kind, when: Story.Case)
+        func told(_ branch: Branch) -> Story.Case {
+            Story.Case(text: branch.plain ?? branch.conditions.joined(separator: ", "), isPlain: branch.plain != nil, isError: branch.isError)
+        }
+        func branches(_ id: String) -> [Branch] {
+            // A condition around the button itself was true when it was pressed.
+            (nodes[id]?.branches ?? []).filter { id != start.id || range == nil || inTap($0.lines.start) && inTap($0.lines.end) }
+        }
+        /// The cases around a line, the outermost first.
+        func cases(_ id: String, _ line: Int) -> [Case] {
+            let around = branches(id).filter { $0.lines.start <= line && line <= $0.lines.end }
+            // `if a { b() } else { c() }` on one line does not say which one it is.
+            return around.filter { one in !around.contains { $0.choice == one.choice && $0 != one } }
+                .sorted { ($0.lines.start, -$0.lines.end, $0.choice) < ($1.lines.start, -$1.lines.end, $1.choice) }
+                .map { ("\(id)#\($0.choice)", $0.kind, told($0)) }
+        }
+        func line(_ id: String, _ effects: [Effect], sure: Bool) -> Story.Line {
+            let node = nodes[id]!
+            return Story.Line(id: id, name: nodes.label(id), path: node.path, line: effects.first?.line ?? node.lineRange?.start, confirmed: sure, mark: mark(id), effects: effects)
+        }
+        var lines: [(cases: [Case], line: Story.Line?)] = []
+        func tell(_ from: String, _ around: [Case], sure: Bool) {
+            let isStart = from == start.id, all = isStart ? own : effects(from)
+            var items: [(at: Int, write: () -> Void)] = [], always: [Effect] = [], sometimes: [(cases: [Case], effects: [Effect])] = []
+            for effect in all {
+                let cases = cases(from, effect.line)
+                if cases.isEmpty { always.append(effect) } else if let same = sometimes.firstIndex(where: { $0.cases.map(\.when) == cases.map(\.when) && $0.cases.map(\.choice) == cases.map(\.choice) }) { sometimes[same].effects.append(effect) } else { sometimes.append((cases, [effect])) }
+            }
+            if isStart { story.start = always } else if !always.isEmpty || sometimes.isEmpty && [.added, .modified].contains(mark(from)) { lines.append((around, line(from, always, sure: sure))) }
+            for (cases, effects) in sometimes { items.append((effects[0].line, { lines.append((around + cases, line(from, effects, sure: sure))) })) }
+            for call in opened[from]! where call.to != start.id && owner[call.to] == from && (everything || matters.contains(call.to)) {
+                let places = call.lines.map { cases(from, $0) }
+                var shared = places.first ?? [], at = call.lines.min() ?? Int.max
+                for other in places.dropFirst() { shared = Array(zip(shared, other).prefix { $0.choice == $1.choice && $0.when == $1.when }.map(\.0)) }
+                // Called in several cases: it comes after them.
+                if let first = places.first, shared.count < first.count { at = call.lines.max()! }
+                items.append((at, {
+                    let before = lines.count
+                    if !everything { tell(call.to, around + shared, sure: sure && call.confirmed) }
+                    if everything, before == lines.count { lines.append((around + shared, line(call.to, [], sure: call.confirmed))) }
+                }))
+            }
+            // The ways out when something is missing or goes wrong, if they can be said in plain words.
+            if around.isEmpty, isStart || !all.isEmpty {
+                for branch in branches(from) where branch.onlyLeaves && branch.isError && branch.plain != nil && cases(from, branch.lines.start).count <= 1 {
+                    items.append((branch.lines.start, { lines.append(([("\(from)#\(branch.choice)", branch.kind, told(branch))], nil)) }))
+                }
+            }
+            for item in items.enumerated().sorted(by: { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }) { item.element.write() }
+        }
+        tell(start.id, [], sure: true)
+        // All of it in one case: said once, not around every step.
+        while story.start.isEmpty, let first = lines.first(where: { $0.line != nil })?.cases.first, lines.allSatisfy({ $0.line == nil || $0.cases.first.map { $0.choice == first.choice && $0.when == first.when } == true }) {
+            story.given.append(first.when)
+            for index in lines.indices where lines[index].line != nil { lines[index].cases.removeFirst() }
+        }
+        var last: String?
+        for (cases, line) in lines {
+            guard let first = cases.first else {
+                story.blocks.append(Story.Block(step: line))
+                last = nil
+                continue
+            }
+            if last != first.choice { story.blocks.append(Story.Block(options: [])) }
+            last = first.choice
+            let block = story.blocks.count - 1
+            var option = story.blocks[block].options!.firstIndex { $0.when == first.when }
+            if option == nil {
+                story.blocks[block].options!.append(Story.Option(when: first.when))
+                option = story.blocks[block].options!.count - 1
+            }
+            if var line {
+                line.also = cases.dropFirst().map(\.when)
+                story.blocks[block].options![option!].lines.append(line)
+            }
+        }
+
+        // What changed, and who shows it.
+        let extended = Dictionary(graph.edges.filter { $0.detail == "extension" }.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
+        var readers: [String: [(screen: String, read: Read)]] = [:]
+        for node in graph.nodes {
+            guard let reads = node.reads else { continue }
+            var type: Node? = node
+            while let current = type, current.kind == .function { type = current.parent.flatMap { nodes[$0] } }
+            guard let type else { continue }
+            for read in reads { readers[read.what, default: []].append((extended[type.id] ?? type.id, read)) }
+        }
+        var seen: Set<String> = []
+        for (effect, _) in self.effects where effect.kind == .state && seen.insert(effect.what).inserted {
+            let found = Dictionary(grouping: readers[effect.what] ?? [], by: \.screen)
+            story.changes.append(Story.Change(what: effect.what, isGuess: effect.source == .syntax || found.values.contains { $0.allSatisfy { $0.read.source == .syntax } }, screens: found.keys.sorted()))
+        }
+        self.story = story
     }
 
     /// What the flow reaches: each thing once per function, the closest to the start first.

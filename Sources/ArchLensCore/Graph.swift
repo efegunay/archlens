@@ -6,6 +6,8 @@ public struct Graph: Codable, Sendable {
     public var metadata: Metadata
     public var nodes: [Node]
     public var edges: [Edge]
+    /// From a function that calls a closure it was given to what that closure calls. Always a best guess.
+    public var callbacks: [Edge]?
 
     public init(metadata: Metadata, nodes: [Node], edges: [Edge]) {
         self.metadata = metadata
@@ -89,6 +91,11 @@ public struct Node: Codable, Sendable, Equatable {
     /// The first sentence of its documentation comment.
     public var doc: String?
     public var effects: [Effect]?
+    /// What starts code here besides taps.
+    public var triggers: [Trigger]?
+    public var branches: [Branch]?
+    /// Screens only: what they show. They are drawn again when it changes.
+    public var reads: [Read]?
     /// What a type stores: its own properties, or the cases of an enum.
     public var members: [Member]?
     /// Frameworks and modules a file imports.

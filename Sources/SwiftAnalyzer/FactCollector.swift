@@ -61,6 +61,7 @@ final class FactCollector: SyntaxVisitor {
         collector.walk(tree)
         collector.findEffects()
         collector.findButtonClosures()
+        collector.findEvents(tree)
         for (type, cases) in collector.rawValues {
             collector.facts.formulas.append(Formula(type: type, name: "rawValue", value: .table(.name("self"), cases, otherwise: nil)))
         }
@@ -531,6 +532,23 @@ final class FactCollector: SyntaxVisitor {
             }
             facts.declarations[owner].controls.removeAll { $0.tap.lines == lines }
         }
+    }
+
+    private func findEvents(_ tree: SourceFileSyntax) {
+        let finder = EventFinder(converter)
+        finder.walk(tree)
+        /// Declarations are in source order, so the last one around a place is the innermost.
+        func owner(_ at: Position) -> Int? { facts.declarations.lastIndex { $0.start <= at && at < $0.end } }
+        for (trigger, at) in finder.triggers { if let owner = owner(at) { facts.declarations[owner].triggers.append(trigger) } }
+        for (trigger, name) in finder.selected {
+            guard let owner = facts.declarations.firstIndex(where: { $0.kind == .function && $0.baseName == name }) else { continue }
+            var trigger = trigger
+            trigger.lines = facts.declarations[owner].lines
+            facts.declarations[owner].triggers.append(trigger)
+        }
+        for (branch, at) in finder.branches { if let owner = owner(at) { facts.declarations[owner].branches.append(branch) } }
+        for (callback, at) in finder.callbacks { if let owner = owner(at) { facts.declarations[owner].callbacks.append(callback) } }
+        for index in facts.declarations.indices { facts.declarations[index].isDrawing = finder.drawing.contains(facts.declarations[index].start) }
     }
 
     private func title(of call: FunctionCallExprSyntax, in label: [Syntax]) -> String? {

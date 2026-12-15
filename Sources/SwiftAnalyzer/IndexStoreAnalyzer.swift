@@ -51,9 +51,11 @@ public struct IndexStoreAnalyzer: Analyzer {
         let merger = IndexMerger(linker: linker, occurrences: occurrences, stale: stale)
         let targets = merger.definitions()
         graph.edges = merger.edges(targets)
+        graph.callbacks = linker.callbacks(graph.edges)
         let effects = merger.effects(targets)
         for index in graph.nodes.indices where effects.files.contains(graph.nodes[index].path) {
             graph.nodes[index].effects = effects.found[graph.nodes[index].id]
+            graph.nodes[index].reads = effects.reads[graph.nodes[index].id]
         }
         return graph
     }
@@ -97,7 +99,7 @@ private struct IndexMerger {
     }
 
     /// What the compiler saw each declaration do, for the files it has read.
-    func effects(_ targets: [String: String]) -> (files: Set<String>, found: [String: [Effect]]) {
+    func effects(_ targets: [String: String]) -> (files: Set<String>, found: [String: [Effect]], reads: [String: [Read]]) {
         // Observed properties by USR: they can be written from any file.
         var properties: [String: String] = [:]
         for (file, occurrences) in occurrences.merging(stale, uniquingKeysWith: { first, _ in first }) {
@@ -140,7 +142,16 @@ private struct IndexMerger {
                 }
             }
         }
-        return (Set(occurrences.keys.map { linker.files[$0].facts.path }), found.mapValues { $0.sorted { ($0.line, $0.what) < ($1.line, $1.what) } })
+        var reads: [String: [Read]] = [:]
+        for (file, occurrences) in occurrences {
+            for occurrence in occurrences where !occurrence.roles.contains(.definition) && !occurrence.roles.contains(.write) || occurrence.roles.contains(.read) {
+                guard let what = properties[occurrence.usr], let index = innermost(linker.files[file].facts.declarations, at: occurrence.position),
+                      linker.draws(index, file, at: occurrence.position.line) else { continue }
+                let id = linker.ids[file][index], read = Read(what: what, line: occurrence.position.line, source: .index)
+                if reads[id]?.contains(read) != true { reads[id, default: []].append(read) }
+            }
+        }
+        return (Set(occurrences.keys.map { linker.files[$0].facts.path }), found.mapValues { $0.sorted { ($0.line, $0.what) < ($1.line, $1.what) } }, reads)
     }
 
     private func indexEdges(_ targets: [String: String]) -> [Edge] {
