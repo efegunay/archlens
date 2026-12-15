@@ -10,7 +10,7 @@
   color-scheme: light dark;
   --bg: light-dark(#f5f5f7, #000); --card: light-dark(#fff, #1d1d1f); --well: light-dark(#f5f5f7, #2c2c2e); --fill: light-dark(#e8e8ed, #3a3a3c); --line: light-dark(#d2d2d7, #424245);
   --glass: light-dark(#ffffffb8, #28282ab8); --text: light-dark(#1d1d1f, #f5f5f7); --second: light-dark(#6e6e73, #a1a1a6); --link: light-dark(#0066cc, #2997ff); --blue: #0071e3; --indigo: light-dark(#5856d6, #7d7aff);
-  --orange: light-dark(#ff9500, #ff9f0a); --orange-text: light-dark(#b34000, #ffb340); --tile: light-dark(#dcdce1, #48484a); --wire: light-dark(#a1a1a6, #6e6e73);
+  --green: light-dark(#248a3d, #30d158); --orange: light-dark(#ff9500, #ff9f0a); --orange-text: light-dark(#b34000, #ffb340); --tile: light-dark(#dcdce1, #48484a); --wire: light-dark(#a1a1a6, #6e6e73);
   --mono: ui-monospace, "SF Mono", Menlo, monospace; --ease: cubic-bezier(.25, .1, .25, 1); --shadow: light-dark(0 2px 12px #0000000a, 0 0 0 1px #ffffff0f);
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -399,6 +399,24 @@ dl { margin: 0; }
 .part p:not(:last-child) { -webkit-line-clamp: 3; }
 .part.on { box-shadow: inset 0 0 0 2px var(--link); }
 .part.blue p { color: #fff; }
+.board .part b { white-space: normal; }
+.part.tall p:not(:last-child) { -webkit-line-clamp: 5; }
+.part, .wires path { transition: background-color .3s var(--ease), color .3s var(--ease), stroke .3s var(--ease), box-shadow .3s var(--ease); }
+.part.back { box-shadow: 0 0 0 3px var(--green); }
+.board .stamp { right: auto; top: auto; }
+.wires .green { stroke: var(--green); stroke-width: 2.5; }
+.wires text.green { fill: var(--green); stroke: var(--card); stroke-width: 8px; }
+.dot { position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 5px color-mix(in srgb, var(--link) 28%, transparent); pointer-events: none; }
+.dot.green { background: var(--green); box-shadow: 0 0 0 5px color-mix(in srgb, var(--green) 28%, transparent); }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.picks .btn[aria-pressed=true] { background: var(--blue); color: #fff; }
+.picks .btn small { color: inherit; opacity: .75; }
+.trail { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; }
+.trail > li { display: grid; gap: 2px; align-content: start; opacity: .35; transition: opacity .3s var(--ease); }
+.trail > li.on { opacity: 1; }
+.trail .nth { width: 24px; height: 24px; font-size: 13px; }
+.trail .nth.green { background: var(--green); }
+.trail p { font-size: 13px; line-height: 18px; color: var(--second); overflow-wrap: anywhere; }
 .lane { position: absolute; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line); }
 .lane > span { position: absolute; left: 18px; right: 18px; top: 12px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .lane h3, .rowname b { font-size: 15px; line-height: 20px; }
@@ -640,6 +658,7 @@ function load(data) {
   D.ownerOf = ownerOf
   D.fromNames = D.plain
   useBetter()
+  nameJobs()
   D.fileName = file => D.plain.names[`file:${file.path}`] ?? file.name
   const reach = reachOf(links)
   D.missing = new Set()
@@ -927,14 +946,15 @@ function elbow(points) {
 function board(width, height, boxes, lines, extra = []) {
   const wires = svg("svg", { class: "wires", width, height, "aria-hidden": "true" }), words = []
   wires.append(...extra)
-  for (const { points, label, at, kind = "" } of lines) {
-    const [x, y] = points.at(-1), [px, py] = points.at(-2), dx = Math.sign(x - px), dy = Math.sign(y - py), blue = kind.includes("blue") ? "blue" : null
-    wires.append(svg("path", { class: kind || null, d: elbow([...points.slice(0, -1), [x - dx * 2, y - dy * 2]]) }),
-      svg("path", { class: blue, d: `M${x - dx * 8 - dy * 5} ${y - dy * 8 - dx * 5}L${x - dx * 2} ${y - dy * 2}L${x - dx * 8 + dy * 5} ${y - dy * 8 + dx * 5}` }))
+  for (const line of lines) {
+    const { points, label, at, kind = "" } = line, [x, y] = points.at(-1), [px, py] = points.at(-2), dx = Math.sign(x - px), dy = Math.sign(y - py), blue = kind.includes("blue") ? "blue" : null
+    line.wires = [svg("path", { class: kind || null, d: elbow([...points.slice(0, -1), [x - dx * 2, y - dy * 2]]) }),
+      svg("path", { class: blue, d: `M${x - dx * 8 - dy * 5} ${y - dy * 8 - dx * 5}L${x - dx * 2} ${y - dy * 2}L${x - dx * 8 + dy * 5} ${y - dy * 8 + dx * 5}` })]
+    wires.append(...line.wires)
     if (label) words.push(svg("text", { class: blue, x: at?.[0] ?? (x + px) / 2, y: (at?.[1] ?? (y + py) / 2) + 4 }, label))
   }
   wires.append(...words)
-  return el("div", { className: "scroll" }, el("div", { className: "board", style: `width:${width}px;height:${height}px` }, wires, boxes))
+  return el("div", { className: "scroll" }, el("div", { className: "board", style: `width:${width}px;height:${height}px` }, wires, ...boxes))
 }
 
 /**
@@ -984,23 +1004,51 @@ const codeNames = part => `${part.types.slice(0, 1).map(id => nodes.get(id).name
 const partsOf = (app, layer) => D.plain.parts.filter(part => part.app === app.id && part.layer === layer)
 const LAYERS = { see: ["What you see", "screens and windows"], does: ["What it does", "the thinking behind them"], talks: ["What it talks to", "network, files, other apps"] }
 
-const partBox = (part, x, y, w, h, blue, picked) => el("button", { className: "node part" + (blue ? " blue" : "") + (part.id === picked ? " on" : ""), style: at(x, y, w, h),
+/** The line between two apps on the main path. */
+const crossing = () => { const app = id => D.plain.parts.find(part => part.id === id)?.app; return D.plain.path.find(({ from, to }) => app(from) && app(to) && app(from) !== app(to)) }
+/** The parts on the main path are called by their job; the name in the code stays below it. */
+function nameJobs() {
+  const { parts, path, apps } = D.plain, cross = crossing(), device = part => ({ phone: "your iPhone or iPad", mac: "your Mac" })[apps.find(app => app.id === part.app)?.device] ?? "the other app", at = id => parts.find(part => part.id === id)
+  const onPath = new Set(path.flatMap(link => [link.from, link.to]))
+  for (const part of parts) if (part.layer === "does" && (onPath.has(part.id) || /\/does\/Actions$/.test(part.id))) part.name = "Decides what to do"
+  if (!cross) return
+  at(cross.from).name = `Talks to ${device(at(cross.to))}`
+  at(cross.to).name = `Listens to ${device(at(cross.from))}`
+  const last = at(path.at(-1).to)
+  if (last.layer === "talks" && last.id !== cross.to) last.name = "Does the work"
+}
+/** What tells that the two apps talk: each one's code that waits for the other. */
+const talkStarts = () => {
+  const cross = crossing(), [from, to] = cross ? [cross.from, cross.to].map(id => D.plain.parts.find(part => part.id === id)) : []
+  return cross ? D.starts.filter(each => each.kind === "message" && [from.app, to.app].includes(each.module.id) && (each.guess || each.event === "newConnectionHandler" && to.types.includes(each.owner.id))) : []
+}
+/** The pieces of a part that the compared code changed itself. */
+const changedTypes = part => {
+  D.changedTypes ??= new Set(D.codeChanges.flatMap(change => { const all = []; for (let node = nodes.get(change.id); node; node = nodes.get(node.parent)) all.push(D.ownerOf(node).id, node.id); return all }))
+  return part.types.filter(id => D.changedTypes.has(id))
+}
+const stampAt = (x, y) => el("button", { className: "stamp", style: at(x - 76, y - 9, 70), textContent: "Changed", title: "See what changed", onclick: () => go("changes") })
+
+const partBox = (part, x, y, w, h, blue, picked) => el("button", { className: "node part" + (h > 130 ? " tall" : "") + (blue ? " blue" : "") + (part.id === picked ? " on" : ""), style: at(x, y, w, h),
   data: { "data-tip": part.purpose }, onclick: () => { ui.keep = true; go("how", part.id) } }, el("b", { textContent: part.name }), el("p", { textContent: part.purpose }), el("small", { className: "code", textContent: codeNames(part) }))
 
 /** Rows by what the parts are for, a column per app, the shared code below. */
-function layers(apps, { each = 1, picked } = {}) {
-  const { path } = D.plain, onPath = new Set(path.flatMap(link => [link.from, link.to])), spots = new Map(), boxes = [], lines = []
-  const left = 132, rowH = 120, rowGap = 48, top = 48, pad = 16, colGap = 96, inner = 44
+function layers(apps, { each = 1, picked, live } = {}) {
+  const { path } = D.plain, onPath = new Set(path.flatMap(link => [link.from, link.to])), spots = new Map(), boxes = [], lines = [], partBoxes = new Map()
+  const left = 132, rowGap = 48, top = 48, pad = 16, colGap = 96, inner = 44
   const colW = apps.length > 1 ? 410 : narrow() ? Math.max(280, innerWidth - 204) : 700, W = left + apps.length * colW + (apps.length - 1) * colGap, shared = D.plain.parts.filter(part => part.layer === "shared")
-  const rows = Object.keys(LAYERS).filter(layer => apps.some(app => partsOf(app, layer).length)), bottom = top + rows.length * (rowH + rowGap) - rowGap + pad
+  const rows = Object.keys(LAYERS).filter(layer => apps.some(app => partsOf(app, layer).length))
+  const pick = (app, layer) => { const all = partsOf(app, layer), must = all.filter(part => onPath.has(part.id)); return { must, shown: [...must, ...all.filter(part => !must.includes(part))].slice(0, Math.max(each, Math.min(2, must.length))) } }
+  // Two boxes next to each other in half a window need more lines.
+  const heights = rows.map(layer => apps.length > 1 && apps.some(app => pick(app, layer).shown.length > 1) ? 176 : 120), topOf = row => top + heights.slice(0, row).reduce((sum, height) => sum + height + rowGap, 0), bottom = topOf(rows.length) - rowGap + pad
   const xOf = app => left + apps.indexOf(app) * (colW + colGap)
   for (const app of apps) boxes.push(el("div", { className: "lane", style: at(xOf(app), 0, colW, bottom) }, el("span", {}, el("h3", { textContent: app.name }),
     apps.length > 1 ? more(`All ${D.plain.parts.filter(part => part.app === app.id).length} parts`, () => { ui.app = app.id; go("how") }) : el("small", { className: "code", textContent: nodes.get(app.id).name }))))
   rows.forEach((layer, row) => {
-    const y = top + row * (rowH + rowGap), [name, text] = LAYERS[layer]
+    const y = topOf(row), rowH = heights[row], [name, text] = LAYERS[layer]
     boxes.push(el("div", { className: "rowname", style: at(0, y + rowH / 2 - 20, left - 16) }, el("b", { textContent: name }), el("small", { textContent: text })))
     for (const app of apps) {
-      const all = partsOf(app, layer), must = all.filter(part => onPath.has(part.id)), shown = [...must, ...all.filter(part => !must.includes(part))].slice(0, Math.max(each, Math.min(2, must.length)))
+      const { must, shown } = pick(app, layer)
       const w = (colW - pad * 2 - inner * (shown.length - 1)) / Math.max(1, shown.length)
       // Along the path from left to right.
       shown.sort((a, b) => path.findIndex(link => link.to === a.id) - path.findIndex(link => link.to === b.id) || 0)
@@ -1008,7 +1056,9 @@ function layers(apps, { each = 1, picked } = {}) {
       shown.forEach((part, index) => {
         const spot = { x: xOf(app) + pad + index * (w + inner), y, w, h: rowH, row, app }
         spots.set(part.id, spot)
-        boxes.push(partBox(part, spot.x, y, w, rowH, onPath.has(part.id), picked))
+        const box = partBox(part, spot.x, y, w, rowH, !live && onPath.has(part.id), picked)
+        partBoxes.set(part.id, box)
+        boxes.push(box, live && changedTypes(part).length ? stampAt(spot.x + w, y) : null)
       })
     }
   })
@@ -1020,17 +1070,21 @@ function layers(apps, { each = 1, picked } = {}) {
       const y = a.y + a.h / 2, right = b.x > a.x
       // Only neighbours: a line past another box would run behind it.
       if ([...spots.values()].some(spot => spot.row === a.row && spot !== a && spot !== b && spot.x > Math.min(a.x, b.x) && spot.x < Math.max(a.x, b.x))) return
-      return lines.push({ points: [[right ? a.x + a.w : a.x, y], [right ? b.x : b.x + b.w, y]], kind, label })
+      const line = (off, other) => ({ points: [[right ? a.x + a.w : a.x, y + off], [right ? b.x : b.x + b.w, y + off]], kind, label, from, to, ...other })
+      if (a.app === b.app || !live || !talkStarts().length) return lines.push(line(0))
+      const back = line(22)
+      boxes.push(el("button", { className: "link", style: `${at(Math.min(a.x + a.w, b.x + b.w), y + 40, Math.abs(right ? b.x - a.x - a.w : a.x - b.x - b.w))};position:absolute;text-align:center;font-size:13px`, textContent: "See how ›", onclick: () => { ui.keep = true; go("how", "talk") } }))
+      return lines.push(line(-22, { label: "your tap" }), { ...back, points: back.points.reverse(), label: "the answer", from: to, to: from })
     }
     if (a.app !== b.app || Math.abs(a.row - b.row) > 1) return
     const slim = a.w < b.w ? a : b, x = slim.x + slim.w / 2, down = b.row > a.row, gap = `${a.app.id} ${Math.min(a.row, b.row)} ${x}`
     if (used.has(gap)) return
     used.add(gap)
-    lines.push({ points: [[x, down ? a.y + a.h : a.y], [x, down ? b.y : b.y + b.h]], kind, label })
+    lines.push({ points: [[x, down ? a.y + a.h : a.y], [x, down ? b.y : b.y + b.h]], kind, label, from, to })
   }
   for (const { from, to, isGuess } of path) {
     const other = spots.get(from)?.app !== spots.get(to)?.app
-    connect(from, to, "blue" + (isGuess ? " name" : ""), other ? "network" : null)
+    connect(from, to, (live ? "" : "blue") + (isGuess ? " name" : ""), other ? "network" : null)
   }
   // What else joins two rows of an app.
   for (const app of apps) rows.slice(1).forEach((_, row) => {
@@ -1041,15 +1095,98 @@ function layers(apps, { each = 1, picked } = {}) {
   let height = bottom
   const users = apps.filter(app => D.modules.some(module => module.id === app.id && [...module.uses.keys()].some(used => shared.some(part => moduleOf(nodes.get(part.types[0])) === used))))
   if (shared.length && users.length) {
-    const y = bottom + 56, names = shared.filter(part => part.name !== "Other rules").slice(0, 6)
+    const y = bottom + 56, names = shared.filter(part => part.name !== "Other rules").slice(0, narrow() ? 3 : 6)
     boxes.push(el("div", { className: "rowname", style: at(0, y + 24, left - 16) }, el("b", { textContent: "Shared" }), el("small", { textContent: "used by more than one part" })),
       el("button", { className: "band", style: at(left, y, W - left, 92), onclick: () => { ui.keep = true; go("how", "shared") } },
         el("span", {}, el("b", { textContent: users.length > 1 ? "Rules that the apps share" : "Rules the app is built on" }), el("small", { className: "code", textContent: [...new Set(shared.map(part => moduleOf(nodes.get(part.types[0])).name))].join(", ") })),
-        el("span", { className: "tags" }, names.map(part => el("span", { textContent: part.name })), shared.length > names.length ? el("span", { textContent: `${shared.length - names.length} more` }) : null)))
+        el("span", { className: "tags" }, names.map(part => el("span", { textContent: part.name })), shared.length > names.length ? el("span", { textContent: `${shared.length - names.length} more` }) : null)), live && shared.some(part => changedTypes(part).length) ? stampAt(W, y) : null)
     for (const app of users) lines.push({ points: [[xOf(app) + colW / 2, bottom], [xOf(app) + colW / 2, y]], kind: "dash", label: "uses" })
     height = y + 92
   }
-  return Object.assign(board(W, height, boxes, lines), { spots, width: W, height, guessed: lines.some(line => line.kind.includes("name")) })
+  return Object.assign(board(W, height, boxes, lines), { spots, lines, boxes: partBoxes, width: W, height, guessed: lines.some(line => line.kind.includes("name")) })
+}
+
+/** Actions worth following on a drawn map: named ones that do something outside, from different screens, first met first. */
+function actionsFor(apps, drawn) {
+  const isCross = apps.length > 1 && crossing(), first = isCross && D.plain.parts.find(part => part.id === isCross.from).app
+  const home = new Set(D.plain.parts.filter(part => drawn.lines.some(line => line.from === part.id)).flatMap(part => part.types))
+  const own = D.buttons.filter(tap => labeled(tap) && home.has(tap.owner.id) && !tapName(tap).includes("…") && (first ? tap.module.id === first : apps.some(app => app.id === tap.module.id)) && !/^(Done|OK|Cancel|Close)$/.test(tapName(tap))
+    // Signing in and own settings are not what the other app does its work for.
+    && (first ? tap.kinds.includes("network") && !tap.kinds.some(kind => kind === "keychain" || kind === "settings") : tap.kinds.some(kind => kind !== "state")))
+  return [...group(own, tap => tap.owner.id).values()].map(taps => taps.find(tap => tap.title) ?? taps[0]).sort((a, b) => !a.title - !b.title || (meeting().get(a.owner.id)?.place ?? Infinity) - (meeting().get(b.owner.id)?.place ?? Infinity)).slice(0, 5)
+}
+/** The stops of an action on a drawn map: `{ part, line, back, text }`. From the other app on it is the usual way: no code says which message it is. */
+function stopsOf(tap, flow, drawn) {
+  const steps = new Map(), partOf = id => { for (let node = nodes.get(id); node; node = nodes.get(node.parent)) { const type = D.ownerOf(node).id, part = D.plain.parts.find(part => part.types.includes(type)); if (part) return part } }
+  for (const step of stepsOf(flow.start)) { const part = partOf(step.id); if (part && drawn.spots.has(part.id)) steps.set(part, [...steps.get(part) ?? [], step]) }
+  const stops = [], line = (a, b) => drawn.lines.find(line => line.from === a && line.to === b) ?? null
+  for (const [part, own] of steps) {
+    const before = stops.findLast(stop => line(stop.part.id, part.id) || line(part.id, stop.part.id))
+    if (stops.length && !before) continue
+    stops.push({ part, from: before?.part.id, text: stops.length ? purposeOf(own[0].id) : `You use “${tapName(tap)}” on ${plainName(tap.owner.id)}.` })
+  }
+  const cross = crossing(), over = cross && stops.some(stop => stop.part.id === cross.from) && drawn.spots.has(cross.to)
+  if (over) {
+    const find = id => D.plain.parts.find(part => part.id === id), path = D.plain.path, after = path.slice(path.indexOf(cross)), way = path.slice(0, path.indexOf(cross) + 1).map(link => link.from)
+    for (const { from, to } of after) if (drawn.spots.has(to)) stops.push({ part: find(to), from, text: to === cross.to ? "Gets the message." : purposeOf(find(to).types[0]), usual: true })
+    if (talkStarts().some(each => each.guess)) for (const [index, id] of [...after.slice(1).map(link => link.from).reverse(), ...way.reverse()].entries()) {
+      const from = index ? stops.at(-1).part.id : after.at(-1).to
+      if (drawn.spots.has(id) && id !== from) stops.push({ part: find(id), from, back: true, usual: true })
+    }
+  }
+  return stops
+}
+let playing = 0
+/** A dot goes from box to box and lights them. Without `moves` the end is shown at once. */
+async function follow(drawn, trail, stops, moves) {
+  const turn = ++playing, isOver = () => turn !== playing || !drawn.isConnected, still = !moves || matchMedia("(prefers-reduced-motion: reduce)").matches
+  const color = (line, name) => line.wires.forEach((wire, index) => { wire.classList.remove("blue", "green"); wire.classList.add(name) })
+  for (const box of drawn.boxes.values()) box.classList.remove("blue", "back")
+  for (const line of drawn.lines) line.wires.forEach(wire => wire.classList.remove("blue", "green"))
+  for (const item of trail.children) item.classList.remove("on")
+  drawn.querySelectorAll(".dot").forEach(dot => dot.remove())
+  const dot = el("div", { className: "dot" }), wait = ms => new Promise(done => setTimeout(done, ms))
+  for (const [index, stop] of stops.entries()) {
+    const direct = drawn.lines.find(line => line.from === stop.from && line.to === stop.part.id), line = direct ?? drawn.lines.find(line => line.from === stop.part.id && line.to === stop.from)
+    if (!still && line) {
+      dot.classList.toggle("green", !!stop.back)
+      const d = elbow(direct ? line.points : [...line.points].reverse())
+      dot.style.offsetPath = `path("${d}")`
+      drawn.querySelector(".board").append(dot)
+      await dot.animate([{ offsetDistance: "0%" }, { offsetDistance: "100%" }], { duration: 520, easing: "cubic-bezier(.45, 0, .3, 1)", fill: "forwards" }).finished
+      if (isOver()) return dot.remove()
+      dot.remove()
+    }
+    if (line && (!stop.back || direct)) color(line, stop.back ? "green" : "blue")
+    const box = drawn.boxes.get(stop.part.id)
+    if (!stop.back) box.classList.add("blue")
+    if (stop === stops.at(-1) && stop.back) box.classList.add("back")
+    trail.children[stop.back ? trail.children.length - 1 : index].classList.add("on")
+    if (!still) { await wait(stop.back ? 120 : 480); if (isOver()) return }
+  }
+}
+/** Pick an action and watch it go through the map. */
+function journey(drawn, apps) {
+  const all = actionsFor(apps, drawn), trail = el("ol", { className: "trail" }), foot = el("div", { className: "bar" }), picks = el("div", { className: "picks" })
+  if (!all.length) return null
+  if (!all.includes(ui.follow)) ui.follow = all[0]
+  const show = async moves => {
+    const tap = ui.follow
+    for (const button of picks.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.tap === tap))
+    let flow
+    try { flow = await flowOf(tap.node.id, tap.index) } catch (error) { return trail.replaceChildren(notice(error.message)) }
+    if (tap !== ui.follow) return
+    const stops = stopsOf(tap, flow, drawn), there = stops.filter(stop => !stop.back)
+    trail.replaceChildren(...there.map((stop, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 1 }), el("b", { textContent: stop.part.name }), el("p", { textContent: stop.text }))),
+      ...there.length < stops.length ? [el("li", {}, el("span", { className: "nth green" }, "↩"), el("b", { textContent: "The answer comes back" }), el("p", { textContent: "The screen shows what is new." }))] : [])
+    foot.replaceChildren(btn("Play again", () => show(true)), more("See every step", () => openTap(tap)), ...stops.some(stop => stop.usual) ? [el("small", { textContent: "From one device to the other it is the usual way: the code does not say which message goes with which button." })] : [])
+    ui.followed = tap
+    follow(drawn, trail, stops, moves)
+  }
+  picks.append(el("span", { className: "second", textContent: "Follow" }), ...all.map(tap => Object.assign(el("button", { className: "btn", onclick: () => { ui.follow = tap; show(true) } }, tapName(tap), el("small", { textContent: plainName(tap.owner.id) })), { tap })))
+  // Picking a box draws the page again; the dot does not start over then.
+  setTimeout(() => show(ui.followed !== ui.follow))
+  return { picks, below: el("div", { className: "block" }, trail, foot) }
 }
 
 /** The product in three tiles: what you touch, what works, what it changes. */
@@ -1875,15 +2012,14 @@ const pages = {
   how(id) {
     const { apps, parts } = D.plain, part = parts.find(part => part.id === id)
     if (part?.app && ui.app !== part.app && !mainApps().some(app => app.id === part.app)) ui.app = part.app
-    const one = apps.find(app => app.id === ui.app) ?? (apps.length === 1 ? apps[0] : null), drawn = one ? layers([one], { each: 2, picked: id }) : layers(mainApps(), { picked: id })
+    const one = apps.find(app => app.id === ui.app) ?? (apps.length === 1 ? apps[0] : null), shown = one ? [one] : mainApps(), drawn = layers(shown, { each: one ? 2 : 1, picked: id, live: true }), trip = journey(drawn, shown)
     const tabs = apps.length > 1 ? el("div", { className: "seg", style: "flex-wrap:wrap;justify-self:start", data: { role: "group", "aria-label": "Show" } }, [null, ...apps].map(app =>
       el("button", { textContent: app ? app.name : "Together", data: { "aria-pressed": String((app?.id ?? null) === (one?.id ?? null)) }, onclick: () => { ui.app = app?.id ?? null; go("how") } }))) : null
     const row = part => el("li", {}, el("button", { className: "row", onclick: () => { ui.keep = false; go("how", part.id) } }, named(part.name, codeNames(part), part.purpose), el("small", { className: "num", textContent: plural(part.types.length, "piece") })))
     const listed = one ? Object.entries(LAYERS).map(([layer, [title, text]]) => ({ title, text, list: partsOf(one, layer) })).filter(({ list }) => list.length) : []
-    return el("div", { className: "page" }, el("div", { className: "block" }, head("How does it work?", "From what you see at the top to what it talks to at the bottom. Pick a box to look inside."), tabs),
-      el("section", { className: "card block" }, drawn, el("div", { className: "key" }, D.plain.path.length ? el("span", {}, el("i", { style: "--c:var(--blue)" }), "The main way from your tap to the result") : null,
-        drawn.guessed ? el("span", {}, GUESS) : null)),
-      part ? partCard(part) : id === "shared" ? card(cardHead("Shared.", "Rules and details that the apps use. They have no screens."), ...rows(parts.filter(part => part.layer === "shared"), 8, row)) : null,
+    return el("div", { className: "page" }, el("div", { className: "block" }, head("How does it work?", trip ? "Pick something you do and watch it go through the app. Pick a box to look inside." : "From what you see at the top to what it talks to at the bottom. Pick a box to look inside."), tabs),
+      el("section", { className: "card block" }, trip?.picks, drawn, trip?.below, drawn.guessed ? el("div", { className: "key" }, el("span", {}, GUESS)) : null),
+      id === "talk" ? talkCard() : part ? partCard(part) : id === "shared" ? card(cardHead("Shared.", "Rules and details that the apps use. They have no screens."), ...rows(parts.filter(part => part.layer === "shared"), 8, row)) : null,
       listed.map(({ title, text, list }) => card(cardHead(`${title}.`, sentence(text)), ...rows(list, 6, row))),
       el("div", { className: "bar" }, more("All files, as a map", () => zoom(null))))
   },
@@ -2081,12 +2217,23 @@ const pages = {
 }
 
 /** What is in a part and what it works with. */
+const startRow = each => { const isTap = each.index != null; return el("li", {}, el("button", { className: "row", onclick: () => isTap ? openTap(each) : go("flows", each.id) },
+  el("span", { className: "bar", style: "gap:12px;flex-wrap:nowrap" }, startSquare(isTap ? "button" : each.kind), isTap ? `You use “${listName(each)}” on ${plainName(each.owner.id)}` : each.name), el("span", { className: "link", textContent: "Follow ›" }))) }
+/** How the two apps reach each other. */
+function talkCard() {
+  const [from, to] = [crossing().from, crossing().to].map(id => D.plain.apps.find(app => app.id === D.plain.parts.find(part => part.id === id).app))
+  return el("section", { className: "card block", id: "picked" }, cardHead("How they talk.", `The ${from.name} sends what you do. The ${to.name} does it and sends back what to show. Each one waits for the other here:`),
+    ...rows(talkStarts(), 8, startRow), note("Who sends it is a guess: both apps listen in the same way."))
+}
 function partCard(part) {
+  const changed = changedTypes(part), starts = [...D.starts, ...D.buttons.filter(labeled)].filter(each => part.types.includes(each.owner.id))
   const near = [...group(D.plain.links.filter(link => link.from === part.id || link.to === part.id), link => link.from === part.id ? link.to : link.from)]
     .map(([id, links]) => ({ part: D.plain.parts.find(part => part.id === id), count: links.reduce((sum, link) => sum + link.count, 0) })).filter(({ part }) => part.layer !== "shared").sort((a, b) => b.count - a.count).slice(0, 5)
   return el("section", { className: "card block", id: "picked" }, cardHead(`${part.name}.`, part.purpose),
+    changed.length ? el("div", { className: "changed" }, el("span", {}, el("b", { textContent: `The last change touched ${changed.length > 3 ? plural(changed.length, "piece") : listed(changed.map(plainName))}.` })), more("See it", () => go("changes"))) : null,
     near.length ? el("div", { className: "bar", style: "gap:8px" }, el("span", { className: "second", textContent: "Works with" }), near.map(({ part }) => btn(part.name, () => { ui.keep = true; go("how", part.id) }))) : null,
-    ...rows(part.types, 8, id => el("li", {}, el("button", { className: "row", onclick: () => go("file", nodes.get(id).path) }, named(plainName(id), nodes.get(id).name, part.types.length > 1 ? purposeOf(id) : null), el("span", { className: "link", textContent: "Open ›" })))))
+    ...rows(part.types, 8, id => el("li", {}, el("button", { className: "row", onclick: () => go("file", nodes.get(id).path) }, named(plainName(id), nodes.get(id).name, part.types.length > 1 ? purposeOf(id) : null), el("span", { className: "link", textContent: "Open ›" })))),
+    starts.length ? el("div", {}, el("h3", { textContent: "What starts something here" }), ...rows(starts, 5, startRow)) : null)
 }
 
 /** What happens, in three ways: plain steps, who asks whom, and everything with its code. */
