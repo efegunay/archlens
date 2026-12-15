@@ -121,7 +121,7 @@ button.node.blue:hover { background: #0077ed; }
 button.row:hover { color: var(--link); }
 .cols { columns: 2; column-gap: 48px; }
 .cols > li { break-inside: avoid; }
-.split { display: grid; grid-template-columns: 288px minmax(0, 1fr); height: 100vh; }
+.split { display: grid; grid-template-columns: clamp(240px, 24vw, 340px) minmax(0, 1fr); height: 100vh; }
 .listing { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
 .listing > .key { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 12px 12px 16px 24px; border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; }
 .listing > .key i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -131,7 +131,14 @@ button.row:hover { color: var(--link); }
 .listing > ul { overflow: auto; padding: 0 12px 32px; min-height: 0; }
 input[type=search] { width: 100%; height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--fill); }
 input::placeholder { color: var(--second); opacity: 1; }
-.listing h3 { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 16px 12px 4px; font-size: 12px; line-height: 16px; color: var(--second); letter-spacing: 0; }
+.listing h2 { padding: 20px 12px 0; font: 600 13px/18px -apple-system, system-ui; letter-spacing: 0; color: var(--second); }
+.listing li:first-child > h2 { padding-top: 4px; }
+.listing summary.group { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; width: auto; min-height: 44px; margin: 0; padding: 8px 12px; background: var(--bg); color: var(--text); cursor: pointer; list-style: none; }
+.listing summary.group::-webkit-details-marker { display: none; }
+.listing summary.group h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.listing summary.group small { color: var(--second); font-weight: 400; white-space: nowrap; letter-spacing: 0; }
+.listing summary.group > .i { width: 14px; height: 14px; color: var(--second); transform: rotate(0deg); transition: transform .2s var(--ease); }
+.listing details[open] > summary.group > .i { transform: rotate(90deg); }
 .tap { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 12px; border-radius: 10px; font-size: 14px; }
 .tap:hover { background: var(--fill); }
 .tap[aria-current] { background: var(--blue); color: #fff; }
@@ -142,12 +149,12 @@ input::placeholder { color: var(--second); opacity: 1; }
 .tap[aria-current] > small { color: #ffffffd9; }
 .sym { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--fill); font-size: 12px; color: var(--second); }
 .sym img { width: 18px; height: 18px; }
-:root[data-theme=dark] .tap:not([aria-current]) .sym img, :root[data-theme=dark] .row .sym img { filter: invert(1); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) :is(.tap:not([aria-current]), .row) .sym img { filter: invert(1); } }
+:root[data-theme=dark] .tap:not([aria-current]) .sym img, :root[data-theme=dark] :is(.row, .group) .sym img { filter: invert(1); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) :is(.tap:not([aria-current]), .row, .group) .sym img { filter: invert(1); } }
 .sym:empty { background: none; }
 .sym.missing { background: none; box-shadow: inset 0 0 0 1px var(--orange); color: var(--orange-text); }
-.tap[aria-current] .sym { background: #fff; }
-.listing h4 { margin: 0; padding: 10px 12px 2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--second); }
+.tap[aria-current] .sym:not(:empty) { background: #fff; }
+.listing h4 { margin: 0; padding: 10px 12px 2px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--second); }
 .shot { position: relative; margin: 0; justify-self: start; max-width: 100%; border-radius: 18px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
 .shot img { display: block; width: 100%; }
 .spot { position: absolute; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 45%, transparent); }
@@ -218,7 +225,6 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .state .meter { width: 280px; }
 .state .code { padding: 12px 20px; border-radius: 14px; background: var(--card); }
 
-@media (max-width: 1120px) { .split { grid-template-columns: 240px minmax(0, 1fr); } }
 @media (max-width: 760px) {
   body { height: auto; display: block; }
   h1 { font-size: 32px; line-height: 36px; }
@@ -386,6 +392,7 @@ const ICONS = {
   home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", how: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", phone: "M7 2h10v20H7zM11 18.500h2", person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0", apps: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
   flows: "M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 8h8", changes: "M4 20h16M5 15 15 5l4 4L9 19H5z", tour: "M5 21V4h13l-3 4.5L18 13H5",
+  next: "M8 4l8 8-8 8",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5", arrow: "M4 12h16M14 6l6 6-6 6", out: "M7 17 17 7M9 7h8v8",
   warn: "M12 3 2 20h20zM12 10v4M12 17h.01", app: "M3 4h18v12H3zM9 20h6M12 16v4",
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500 19 19M5 19l1.500-1.500M17.500 6.500 19 5",
@@ -908,6 +915,61 @@ function screenMap(app, picked) {
       onclick: () => { ui.keep = true; go("screens", id) } }, el("b", { textContent: plainName(id) }), el("p", { textContent: purposeOf(id) })))
   return map
 }
+
+/** The symbol that says how a screen opens. */
+const WAYS = { WindowGroup: "macwindow", MenuBarExtra: "menubar.rectangle", Window: "macwindow", Settings: "gearshape", NavigationLink: "arrow.right.square", navigationDestination: "arrow.right.square",
+  sheet: "rectangle.on.rectangle", fullScreenCover: "rectangle.on.rectangle", popover: "rectangle.on.rectangle", Tab: "rectangle.split.3x1", inside: "square.grid.2x2" }
+/**
+ * Every screen in the order in which a person meets it: what an app opens first with the pieces on it, then what that opens, and so on.
+ * One app after the other. What nothing was found to show is not in it.
+ */
+function meeting() {
+  if (D.meeting) return D.meeting
+  const met = D.meeting = new Map(), line = (a, b) => (a.line ?? 0) - (b.line ?? 0), owner = id => D.ownerOf(nodes.get(id)).id, withTaps = new Set(D.taps.map(tap => tap.owner.id))
+  const isShown = id => nodes.get(id).kind === "screen" || withTaps.has(id), isType = id => ["type", "screen"].includes(nodes.get(id)?.kind)
+  const opens = group([...ways()].sort(line), edge => owner(edge.from)), opened = new Set(ways().map(edge => edge.to))
+  const uses = group(D.links.filter(edge => ["calls", "references"].includes(edge.kind) && nodes.has(edge.from) && nodes.has(edge.to))
+    .map(edge => ({ from: owner(edge.from), to: owner(edge.to), line: edge.line })).filter(edge => edge.from !== edge.to && isType(edge.to)).sort(line), edge => edge.from)
+  for (const app of D.plain.apps) {
+    const own = [...nodes.values()].filter(node => isType(node.id) && moduleOf(node)?.id === app.id), passed = new Set()
+    // Shared code can name the screens of another app too: those belong to the other one.
+    const isOther = id => { const module = moduleOf(nodes.get(id))?.id; return module !== app.id && D.plain.apps.some(each => each.id === module) }
+    let start
+    const follow = next => {
+      while (next.length) {
+        const later = [], last = []
+        const visit = (id, way) => {
+          if (met.has(id) || passed.has(id) || isOther(id)) return
+          passed.add(id)
+          if (isShown(id)) { start ??= id; met.set(id, { app, way, isStart: id === start, place: met.size }) }
+          const popups = (opens.get(id) ?? []).map(edge => ({ id: edge.to, way: edge.detail })), apart = new Set(popups.map(each => each.id))
+          later.push(...popups)
+          for (const { to } of uses.get(id) ?? []) {
+            if (apart.has(to)) continue
+            // A view used by a screen is a piece of it and comes before anything that the screen opens. A controller is a screen of its own.
+            if (isShown(to) && isShown(id) && !/Controller$/.test(nodes.get(to).name)) visit(to, "inside")
+            else if (isShown(to)) later.push({ id: to })
+            else last.push({ id: to })   // Such as a coordinator: the screens that it shows come one step later.
+          }
+        }
+        for (const { id, way } of next) visit(id, way)
+        next = [...later, ...last]
+      }
+    }
+    const edges = ways().filter(edge => moduleOf(nodes.get(edge.from))?.id === app.id && nodes.get(edge.from).kind !== "screen")
+    follow(edges.filter(edge => SCENES.includes(edge.detail)).sort((a, b) => SCENES.indexOf(a.detail) - SCENES.indexOf(b.detail) || line(a, b)).map(edge => ({ id: edge.to, way: edge.detail })))
+    follow(own.filter(node => node.isEntry || /(App|Scene)Delegate$/.test(node.name)).map(node => ({ id: node.id })))
+    // A storyboard says nothing here: go on with what opens something and is not opened itself, the busiest first.
+    follow([...opens.keys()].filter(id => moduleOf(nodes.get(id))?.id === app.id && !opened.has(id)).sort((a, b) => opens.get(b).length - opens.get(a).length).map(id => ({ id })))
+  }
+  return met
+}
+const screenSymbol = owner => {
+  const found = meeting().get(owner.id)
+  return symbol({ icon: found?.isStart ? "house" : /settings|preferences/i.test(owner.name) ? "gearshape" : WAYS[found?.way] ?? "rectangle" })
+}
+/** Which groups the person opened or closed, by project. */
+const folds = () => { try { return JSON.parse(localStorage[`folds ${D.root}`] ?? "{}") } catch { return {} } }
 
 // MARK: What a press does
 
@@ -1514,10 +1576,18 @@ const pages = {
     const fillList = () => {
       ui.filter = filter.value
       const found = D.taps.filter(each => (!ui.screen || each.owner === ui.screen) && matches(each, filter.value.trim().toLowerCase())), bare = found.filter(each => !labeled(each))
-      const groups = [...group(found.filter(labeled), each => each.owner)].sort((a, b) => plainName(a[0].id).localeCompare(plainName(b[0].id)))
+      const groups = [...group(found.filter(labeled), each => each.owner)].map(([owner, taps]) => ({ owner, taps, met: meeting().get(owner.id) }))
+        .sort((a, b) => (a.met?.place ?? Infinity) - (b.met?.place ?? Infinity) || plainName(a.owner.id).localeCompare(plainName(b.owner.id)))
+      const kept = folds(), isWhole = !filter.value.trim() && !ui.screen, several = groups.some(each => each.met) && (D.plain.apps.length > 1 || groups.some(each => !each.met))
+      const place = ({ met }) => met ? met.app.name : "Not found on the way"
       bar.hidden = !ui.screen
       bar.replaceChildren(el("span", { textContent: ui.screen ? `Only ${plainName(ui.screen.id)}` : "" }), el("button", { className: "link", textContent: "Show all", onclick: () => { ui.screen = null; fillList(); reveal() } }))
-      list.replaceChildren(...groups.map(([owner, taps]) => el("li", {}, el("h3", { textContent: `${plainName(owner.id)}${D.plain.apps.length > 1 ? `, ${plainName(taps[0].module.id)}` : ""}` }), parts(taps))))
+      list.replaceChildren(...groups.map((each, index) => {
+        const { owner, taps } = each, isOpen = !isWhole || taps.includes(tap) || (kept[owner.id] ?? index < 3)
+        const box = el("details", { open: isOpen }, el("summary", { className: "group", onclick: () => { if (isWhole) localStorage[`folds ${D.root}`] = JSON.stringify({ ...folds(), [owner.id]: !box.open }) } },
+          screenSymbol(owner), el("h3", {}, plainName(owner.id), " ", el("small", { textContent: `· ${plural(taps.length, "button")}` })), icon("next")), parts(taps))
+        return el("li", {}, several && (!index || place(groups[index - 1]) !== place(each)) ? el("h2", { textContent: place(each) }) : null, box)
+      }))
       if (!found.length) list.append(el("li", { className: "second", style: "padding:12px", textContent: D.taps.length ? "No button like that" : "No buttons in this project" }))
       if (bare.length) list.append(el("li", { style: "padding-top:16px" }, el("details", { open: bare.includes(tap) }, el("summary", { textContent: `${bare.length} without a name` }), bare.map(each => entry(each, true)))))
     }
