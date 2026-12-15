@@ -2246,7 +2246,7 @@ async function intro() {
   box.replaceChildren(stage, run)
   box.scrollTop = 0
 
-  const pace = 1.15, end = stops.length - 1, wallStop = wall && stops[end - 2]
+  const pace = .75, end = stops.length - 1, wallStop = wall && stops[end - 2]
   let W, H, titleHeight, shown = -1, moving = false
   const measure = () => {
     W = box.clientWidth; H = innerHeight; titleHeight = title.offsetHeight
@@ -2283,7 +2283,7 @@ async function intro() {
     if (!box.open) return
     const want = clamp(box.scrollTop / (pace * H), 0, end), goal = still.matches ? Math.round(want) : want
     // A mouse wheel jumps; the picture follows it softly.
-    shown = still.matches || shown < 0 || Math.abs(goal - shown) < .0005 ? goal : shown + (goal - shown) * .16
+    shown = still.matches || shown < 0 || Math.abs(goal - shown) < .0005 ? goal : shown + (goal - shown) * .28
     draw(shown)
     moving = shown !== goal
     if (moving) requestAnimationFrame(tick)

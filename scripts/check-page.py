@@ -104,7 +104,7 @@ if (!$("intro").open) await intro()
 await until(() => $("intro").querySelector(".title"))
 const intros = $("intro").querySelectorAll(".tell").length + 1
 for (let i = 0; i < intros; i++) {
-  $("intro").scrollTop = i * 1.15 * innerHeight
+  $("intro").scrollTop = i * .75 * innerHeight
   await wait(700)
   const says = [...$("intro").querySelectorAll("h1, h2, .tell p")].filter(node => getComputedStyle(node).visibility === "visible" && node.getClientRects().length).map(node => node.innerText).join(" ")
   if (!says || /undefined|NaN|\[object|\bnull\b/.test(says)) bad.add(`intro stop ${i} says "${says}"`)
