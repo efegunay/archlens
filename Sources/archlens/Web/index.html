@@ -303,6 +303,12 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .seen { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
 .seen > aside { position: sticky; top: 20px; }
 .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px; }
+.relay { display: grid; grid-template-columns: minmax(0, 1fr) 236px minmax(0, 1fr); align-items: center; padding-top: 20px; border-top: 1px solid var(--line); }
+.relay .box { background: var(--well); border-radius: 18px; padding: 18px 20px; min-width: 0; }
+.relay .hold { position: relative; display: grid; justify-items: center; gap: 6px; padding: 0 22px; text-align: center; }
+.relay .hold::before, .relay .hold::after { content: "→"; position: absolute; top: 8px; font-size: 20px; color: var(--second); }
+.relay .hold::before { left: 12px; } .relay .hold::after { right: 12px; }
+@media (max-width: 1100px) { .relay { grid-template-columns: minmax(0, 1fr); gap: 16px; } .relay .hold::before, .relay .hold::after { content: "↓"; } }
 .ways h3 { margin-bottom: 14px; }
 .way { position: relative; display: grid; gap: 14px; }
 .way .way { margin: 14px 0 0 22px; padding-left: 26px; }
@@ -593,7 +599,7 @@ const svg = (tag, attributes, text = "") => {
 const ICONS = {
   version: "M6 3v18M6 21a0 0 0 0 0 0 0M18 6a2.500 2.500 0 1 0 0 .01M18 8.500c0 5-12 3-12 8M6 6a2.500 2.500 0 1 0 0 .01",
   home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", how: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", phone: "M7 2h10v20H7zM11 18.500h2", person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0", apps: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
-  map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
+  queue: "M4 6h16M4 12h16M4 18h16", map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
   flows: "M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 8h8", changes: "M4 20h16M5 15 15 5l4 4L9 19H5z", tour: "M5 21V4h13l-3 4.5L18 13H5",
   next: "M8 4l8 8-8 8",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5", arrow: "M4 12h16M14 6l6 6-6 6", out: "M7 17 17 7M9 7h8v8",
@@ -737,8 +743,12 @@ function load(data) {
   // A drag that ends is in the list of gestures, not of buttons.
   const isDrag = tap => tap.hint?.trigger === "onEnded" && tap.node.triggers?.some(each => each.kind === "gesture" && each.lines.start <= tap.line && tap.line <= each.lines.end)
   D.buttons = D.taps.filter(tap => !isDrag(tap))
-  D.starts = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
+  const triggers = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
     .flatMap(node => node.triggers.map(each => ({ ...each, node, owner: ownerOf(node), module: moduleOf(node), line: each.lines.start })))
+  // Python has its own page for these.
+  if (D.python) NAMES.screens = "How it starts"
+  D.starts = D.python ? [] : triggers
+  D.launches = D.python ? triggers : []
   for (const each of D.starts) Object.assign(each, startNames(each))
 
   D.changes = impact?.changeSet.changes ?? []
@@ -2096,6 +2106,54 @@ function said(subject) {
 }
 const dayOf = iso => new Date(iso).toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" })
 const timeOf = iso => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })
+// MARK: How is it started? (Python)
+
+/** A program, its command and what it is for. Opens its file. */
+function program(path, command, text) {
+  const [run, options] = (command ?? path).split(/ (?=--)(.*)/s)
+  return el("button", { className: "row", onclick: () => go("file", path) }, el("span", {}, el("b", { textContent: plainName(`file:${path}`) }),
+    text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: run }),
+    options ? [el("br"), el("small", { className: "second", textContent: `Options: ${options.split(" ").join(", ")}` })] : null))
+}
+
+/** Queues that carry work from one program to another, not the ones that every program takes from and puts back into. */
+function lines() {
+  const files = uses => [...new Set(uses.map(use => fileOf(nodes.get(use.id))?.path).filter(Boolean))]
+  const found = (D.graph.queues ?? []).map(queue => {
+    const to = files(queue.readers), all = files(queue.writers)
+    return { name: queue.name, from: all.filter(path => !to.includes(path)), to, back: all.filter(path => to.includes(path)) }
+  }).filter(line => line.from.length && line.to.length)
+  return [...group(found, line => JSON.stringify([line.from, [...line.to].sort()])).values()].map(same => ({ ...same[0], names: same.map(line => line.name), back: same.flatMap(line => line.back) }))
+}
+
+function launchPage() {
+  const commandOf = path => D.launches.find(each => each.kind === "script" && each.node.path === path)?.detail
+  const carried = lines(), inLine = new Set(carried.flatMap(line => [...line.from, ...line.to]))
+  const imported = new Set(D.graph.edges.filter(edge => edge.detail === "import").map(edge => edge.to))
+  const scripts = D.launches.filter(each => each.kind === "script" && each.event !== "django" && !inLine.has(each.node.path))
+  const alone = scripts.filter(each => each.node.kind !== "file" || !imported.has(each.node.id)), shared = scripts.filter(each => !alone.includes(each))
+  const web = D.launches.filter(each => each.kind === "web"), server = D.launches.find(each => each.event === "django"), called = D.launches.filter(each => ["timer", "message"].includes(each.kind) || each.event === "task")
+  const list = (items, limit) => rows(items, limit, each => el("li", {}, program(each.node.path, each.detail, each.node.doc)))
+  const box = (title, paths) => el("div", { className: "box" }, el("h3", { textContent: title }), ...rows(paths, 4, path => el("li", {}, program(path, commandOf(path)))))
+  const ways = [scripts.length + inLine.size ? "by hand" : null, web.length ? "from the web" : null, carried.length ? "by work in a queue" : null, called.length ? "by another program" : null].filter(Boolean)
+  if (!ways.length) return state("Nothing starts this code by itself.", "ArchLens found no script, web address or queue. This looks like code that other projects use.",
+    el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
+  return el("div", { className: "page" }, head("How is it started?", `${sentence(ways.length > 1 ? `${ways.slice(0, -1).join(", ")} and ${ways.at(-1)}` : ways[0])}. Pick one to see its file.`),
+    carried.length ? card(cardHead("Programs that work together.", "One fills a list of jobs, the others take jobs from it. They run at the same time and never call each other."),
+      ...carried.map(line => el("div", { className: "relay" }, box("Start this to add jobs", line.from),
+        el("div", { className: "hold" }, el("span", { className: "sq big", style: "--c:#af52de" }, icon("queue")), el("b", { textContent: "Jobs wait here" }), line.names.map(name => el("small", { className: "code", textContent: name })),
+          line.back.length ? el("small", { className: "second", textContent: "Workers can put a job back." }) : null),
+        box(line.to.length > 1 ? "One or more of these do the jobs" : "Start this to do the jobs", line.to)))) : null,
+    alone.length ? card(cardHead("Scripts you run yourself.", "You start these in Terminal."), ...list(alone, 8)) : null,
+    web.length ? card(cardHead("Web addresses.", server ? "The code runs when someone opens one of these." : "The code runs when someone opens one of these on the server."),
+      ...rows(web, 8, each => el("li", {}, el("button", { className: "row", onclick: () => go("file", each.node.path) }, el("span", {}, el("b", { className: "code", textContent: each.detail }), el("br"),
+        el("span", { className: "second", textContent: each.node.kind === "file" ? "Comes from outside this project" : each.node.doc ?? each.node.name })), el("small", { className: "code second", textContent: base(each.node.path) })))),
+      server ? note("To start the website on this Mac: python manage.py runserver") : null) : null,
+    called.length ? card(cardHead("Started by something else.", "You do not run these. Another program or service calls them."), ...rows(called, 8, each => el("li", {}, program(each.node.path, null,
+        each.event === "lambda" ? "AWS Lambda calls it. The code does not say when." : each.kind === "timer" ? "Runs on a timer." : each.kind === "message" ? "Runs when a message arrives." : "A Celery worker runs it when it is asked for.")))) : null,
+    shared.length ? folded(`Show ${plural(shared.length, "helper")} that can also run alone`, card(note("Other files use these. They also have a part that runs when you start them, often to try them out."), ...list(shared, 12))) : null)
+}
+
 const codeCount = files => files.filter(path => path.endsWith(D.python ? ".py" : ".swift")).length
 
 /** The commits compared, and their files. */
@@ -2378,8 +2436,9 @@ const pages = {
   },
 
   screens(id) {
+    if (D.python) return launchPage()
     const node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node)
-    if (!D.views) return state("No screens here.", D.python ? "ArchLens does not look for screens in Python projects yet." : "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
+    if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
       el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
     const maps = D.plain.apps.map(screenWays).filter(Boolean), drawn = new Set(maps.flatMap(map => map.ids))
     const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test)

@@ -17,8 +17,10 @@ public struct PythonAnalyzer: Analyzer {
         }
         var linker = Linker(files)
         linker.link()
-        return Graph(metadata: Metadata(root: root.path, language: "python", analyzer: name, filesWithSyntaxErrors: files.filter(\.hasErrors).map(\.path)),
+        var graph = Graph(metadata: Metadata(root: root.path, language: "python", analyzer: name, filesWithSyntaxErrors: files.filter(\.hasErrors).map(\.path)),
                      nodes: linker.nodes, edges: linker.edges)
+        graph.queues = linker.queues.isEmpty ? nil : linker.queues
+        return graph
     }
 
     /// The Python files of a project, without its virtual environments.

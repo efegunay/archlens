@@ -2,6 +2,8 @@
 public struct Trigger: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case screen, app, message, timer, gesture, notification
+        /// Python: someone runs a file, opens a web address, or something is put in a queue.
+        case script, web, queue
     }
 
     /// `Flow` takes it as a start.
@@ -9,7 +11,7 @@ public struct Trigger: Codable, Sendable, Equatable {
     public var kind: Kind
     /// What the code calls it: `onAppear`, `receiveMessage`, `DragGesture`.
     public var event: String
-    /// A timer's seconds, or the name of a notification, as written.
+    /// A timer's seconds, the name of a notification or queue, a web address, or the command that runs a script.
     public var detail: String?
     /// The code it runs.
     public var lines: LineRange

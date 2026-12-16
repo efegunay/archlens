@@ -8,6 +8,8 @@ public struct Graph: Codable, Sendable {
     public var edges: [Edge]
     /// From a function that calls a closure it was given to what that closure calls. Always a best guess.
     public var callbacks: [Edge]?
+    /// Where programs leave work for each other, by name. They do not call each other.
+    public var queues: [Queue]?
 
     public init(metadata: Metadata, nodes: [Node], edges: [Edge]) {
         self.metadata = metadata
@@ -21,6 +23,24 @@ public struct Graph: Codable, Sendable {
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(self)
     }
+}
+
+public struct Queue: Codable, Sendable, Equatable {
+    public struct Use: Codable, Sendable, Equatable {
+        /// The function, or the file for code outside functions.
+        public var id: String
+        public var line: Int
+        /// False when only the name of the variable says which queue it is.
+        public var confirmed: Bool
+
+        public init(id: String, line: Int, confirmed: Bool) { (self.id, self.line, self.confirmed) = (id, line, confirmed) }
+    }
+
+    public var name: String
+    public var writers: [Use]
+    public var readers: [Use]
+
+    public init(name: String, writers: [Use] = [], readers: [Use] = []) { (self.name, self.writers, self.readers) = (name, writers, readers) }
 }
 
 public struct Metadata: Codable, Sendable {

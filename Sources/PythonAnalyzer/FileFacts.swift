@@ -38,6 +38,33 @@ struct FileFacts {
         var line: Int
     }
 
+    /// What starts a declaration, as its decorators or base class say.
+    struct Start {
+        var kind: Trigger.Kind
+        var event: String
+        var detail: String?
+        var on: Int
+    }
+
+    /// `path("report/", views.report)` in Django.
+    struct Route {
+        var pattern: String
+        var target: [String]?
+        /// The file of `include("app.urls")`.
+        var included: [String]?
+        var lines: LineRange
+    }
+
+    struct QueueUse {
+        /// The name of the queue itself, else the variable it is in.
+        var name: String?
+        var variable: String
+        var isAttribute: Bool
+        var isRead: Bool
+        var from: Int?
+        var line: Int
+    }
+
     struct Use {
         /// `a.b().c` is a, b, (), c.
         var chain: [String]
@@ -51,8 +78,19 @@ struct FileFacts {
     var lineCount = 0
     var hasErrors = false
     var doc: String?
-    /// It has an `if __name__ == "__main__"`.
-    var isEntry = false
+    /// From the first `if __name__ == "__main__"` to the end of the last one.
+    var main: LineRange?
+    /// Calls outside functions and that check: they run when the file does.
+    var loose: LineRange?
+    /// The words that `argparse` takes: `--workers`.
+    var arguments: [String] = []
+    var starts: [Start] = []
+    var routes: [Route] = []
+    /// `name = "products"` in a Scrapy spider, by the class.
+    var spiderNames: [Int: String] = [:]
+    var queues: [QueueUse] = []
+    /// The queue in a variable or attribute; nil when it holds another kind of queue.
+    var queueNames: [String: String?] = [:]
     var declarations: [Declaration] = []
     var imports: [Import] = []
     var uses: [Use] = []
@@ -66,6 +104,7 @@ struct FactCollector {
     private(set) var facts: FileFacts
     /// Names that a function takes from the file with `global`.
     private var shared: [Int: Set<String>] = [:]
+    private var isInMain = false
 
     static func collect(path: String, tree: PythonTree) -> FileFacts {
         var collector = FactCollector(facts: FileFacts(path: path))
@@ -90,12 +129,19 @@ struct FactCollector {
         case "global_statement", "nonlocal_statement":
             if let from { shared[from, default: []].formUnion(node.children.map(\.text)) }
         case "if_statement":
-            if from == nil, let condition = node["condition"]?.text, condition.contains("__name__"), condition.contains("__main__") { facts.isEntry = true }
-            node.children.forEach { visit($0, in: from) }
+            if from == nil, let condition = node["condition"]?.text, condition.contains("__name__"), condition.contains("__main__") {
+                facts.main = LineRange(start: facts.main?.start ?? node.line, end: node.endLine)
+                isInMain = true
+                node.children.forEach { visit($0, in: from) }
+                isInMain = false
+            } else { node.children.forEach { visit($0, in: from) } }
         case "assignment":
             if let left = node["left"] {
                 let made = node["type"].flatMap { chain($0.children.first ?? $0) } ?? node["right"].flatMap(madeBy)
                 bind(left, to: made, value: node["right"], in: from)
+                if let made, made.last?.hasSuffix("Queue") == true, let variable = chain(left)?.last {
+                    facts.queueNames[variable] = .some(node["right"]?["arguments"].flatMap(firstText))
+                }
             }
             visit(node["type"], in: from)
             visit(node["right"], in: from)
@@ -125,6 +171,7 @@ struct FactCollector {
         case "call":
             guard let function = node["function"] else { return }
             use(function, isCall: true, in: from)
+            look(at: node, in: from)
             visit(node["arguments"], in: from)
         case "identifier", "attribute": use(node, isCall: false, in: from)
         case "keyword_argument": visit(node["value"], in: from)
@@ -142,7 +189,10 @@ struct FactCollector {
                                         scope: scope, parent: parent, doc: node["body"].flatMap(doc)))
         // A function in a function is a name of that function only.
         if let parent, !facts.declarations[parent].isClass { facts.declarations[parent].locals.insert(name) }
-        for decorator in whole.children where decorator.type == "decorator" { visit(decorator, in: index) }
+        for decorator in whole.children where decorator.type == "decorator" {
+            visit(decorator, in: index)
+            if let call = decorator.children.first { start(index, by: call) }
+        }
         if isClass {
             for base in node["superclasses"]?.children ?? [] where base.type != "comment" {
                 if base.type != "keyword_argument" {
@@ -174,6 +224,72 @@ struct FactCollector {
             .map { $0.trimmingCharacters(in: .whitespaces) }.drop(while: \.isEmpty).prefix { !$0.isEmpty }.joined(separator: " ")
         guard !words.isEmpty else { return nil }
         return words.range(of: ". ").map { String(words[..<$0.lowerBound]) + "." } ?? words
+    }
+
+    // MARK: What starts code
+
+    /// The first text in some arguments, also inside a call: `rkey("jobs")`. Without the parts that are worked out later.
+    private func firstText(_ node: Syntax) -> String? {
+        if node.type == "string" {
+            let text = node.children.filter { $0.type == "string_content" }.map(\.text).joined().trimmingCharacters(in: CharacterSet(charactersIn: ": "))
+            return text.isEmpty ? nil : text
+        }
+        return node.children.lazy.compactMap(firstText).first
+    }
+
+    /// The whole text of an argument that is nothing else.
+    private func text(_ node: Syntax?) -> String? {
+        guard let node, ["string", "concatenated_string"].contains(node.type) else { return nil }
+        return node.type == "string" ? node.children.filter { $0.type == "string_content" }.map(\.text).joined() : node.children.compactMap { text($0) }.joined()
+    }
+
+    private static let methods: Set<String> = ["get", "post", "put", "delete", "patch", "head", "options"]
+
+    private mutating func start(_ index: Int, by node: Syntax) {
+        guard let chain = chain(node.type == "call" ? node["function"] ?? node : node), let last = chain.last else { return }
+        let arguments = node["arguments"]?.children ?? [], first = text(arguments.first { $0.type != "keyword_argument" }), name = facts.declarations[index].name
+        func add(_ kind: Trigger.Kind, _ event: String, _ detail: String?) { facts.starts.append(.init(kind: kind, event: event, detail: detail, on: index)) }
+        if chain.count > 1, let first, last == "route" || last == "websocket" || last == "api_route" || Self.methods.contains(last) && first.hasPrefix("/") {
+            // `methods=["POST"]`
+            let written = arguments.first { $0.type == "keyword_argument" && $0["name"]?.text == "methods" }?["value"]?.children.compactMap { text($0) }
+            let methods = Self.methods.contains(last) ? [last.uppercased()] : written ?? []
+            add(.web, last, (methods.isEmpty || methods == ["GET"] ? "" : methods.joined(separator: ", ") + " ") + (first.hasPrefix("/") ? first : "/" + first))
+        } else if last == "scheduled_job" || last == "repeat_every" { add(.timer, last, nil)
+        } else if last == "shared_task" || last == "task" || last == "periodic_task" { add(.queue, "task", name)
+        } else if last == "command", chain.count > 1 { add(.script, "command", first ?? name.replacingOccurrences(of: "_", with: "-"))
+        } else if last == "message_handler" || last == "event" && chain.count > 1 { add(.message, last, nil) }
+    }
+
+    private static let reads: Set<String> = ["get", "get_nowait", "consume"], writes: Set<String> = ["put", "lput", "put_nowait"]
+    private static let redisReads: Set<String> = ["blpop", "brpop", "lpop", "rpop"], redisWrites: Set<String> = ["lpush", "rpush"]
+
+    private mutating func look(at call: Syntax, in from: Int?) {
+        guard let function = call["function"], let chain = chain(function), let last = chain.last else { return }
+        let arguments = call["arguments"]?.children.filter { $0.type != "comment" } ?? []
+        if from == nil, !isInMain { facts.loose = LineRange(start: facts.loose?.start ?? call.line, end: max(facts.loose?.end ?? 0, call.endLine)) }
+        if chain.count > 1 {
+            let variable = chain[chain.count - 2], isRead = Self.reads.contains(last)
+            if isRead || Self.writes.contains(last), variable != "()" {
+                facts.queues.append(.init(variable: variable, isAttribute: chain.count > 2, isRead: isRead, from: from, line: call.line))
+            } else if Self.redisReads.contains(last) || Self.redisWrites.contains(last), let name = arguments.first.flatMap(firstText) {
+                facts.queues.append(.init(name: name, variable: variable, isAttribute: false, isRead: Self.redisReads.contains(last), from: from, line: call.line))
+            } else if last == "add_argument", let name = arguments.compactMap({ text($0) }).last {
+                let holder = from.flatMap { facts.declarations[$0].instances[variable] ?? nil } ?? facts.instances[variable] ?? nil
+                // Browsers take arguments with the same words.
+                if holder?.last == "ArgumentParser" { facts.arguments.append(name) }
+            }
+        }
+        if from == nil, ["path", "re_path", "url"].contains(last), arguments.count > 1, let pattern = text(arguments[0]) {
+            var route = FileFacts.Route(pattern: pattern, lines: LineRange(start: call.line, end: call.endLine))
+            if arguments[1].type == "call", arguments[1]["function"]?.text == "include" {
+                let included = arguments[1]["arguments"]?.children.first
+                route.included = (text(included) ?? included.flatMap { self.chain($0)?.joined(separator: ".") })?.split(separator: ".").map(String.init)
+            } else {
+                // `Home.as_view()`
+                route.target = self.chain(arguments[1]).map { Array($0.prefix { $0 != "as_view" && $0 != "()" }) }
+            }
+            facts.routes.append(route)
+        }
     }
 
     // MARK: Names
@@ -222,6 +338,7 @@ struct FactCollector {
             }
             if facts.declarations[from].isClass {
                 add(Member(name: name, type: made.map(Self.written)), to: from, value: value)
+                if name == "name", let text = text(value) { facts.spiderNames[from] = text }
             } else {
                 facts.declarations[from].locals.insert(name)
             }

@@ -6,6 +6,7 @@ import Foundation
 struct Linker {
     private(set) var nodes: [Node] = []
     private(set) var edges: [Edge] = []
+    private(set) var queues: [Queue] = []
 
     private let files: [FileFacts]
     private let byPath: [String: Int]
@@ -69,6 +70,8 @@ struct Linker {
             linkClasses(file)
             for use in files[file].uses { link(use, file) }
         }
+        findQueues()
+        addTriggers()
     }
 
     // MARK: Nodes
@@ -106,7 +109,7 @@ struct Linker {
         for (file, facts) in files.enumerated() {
             let fileID = "file:\(facts.path)"
             var node = Node(id: fileID, kind: .file, name: (facts.path as NSString).lastPathComponent, path: facts.path, lineRange: LineRange(start: 1, end: facts.lineCount),
-                            parent: "module:\(modules[file])", isEntry: facts.isEntry ? true : nil, doc: facts.doc)
+                            parent: "module:\(modules[file])", isEntry: facts.main == nil ? nil : true, doc: facts.doc)
             let imported = Set(facts.imports.filter { $0.level == 0 }.map { ($0.loads ?? $0.module).joined(separator: ".") })
             node.imports = imported.isEmpty ? nil : imported.sorted()
             nodes.append(node)
@@ -125,6 +128,90 @@ struct Linker {
                 nodes.append(node)
             }
         }
+    }
+
+    // MARK: What starts code
+
+    private mutating func findQueues() {
+        // `obj.jobs = Queue("jobs")` in a helper names the attribute for every file.
+        var shared: [String: Set<String>] = [:]
+        for facts in files { for (variable, name) in facts.queueNames { if let name { shared[variable, default: []].insert(name) } } }
+        var found: [String: Queue] = [:]
+        for (file, facts) in files.enumerated() where !Self.isTest(facts.path) {
+            for use in facts.queues {
+                let own = facts.queueNames[use.variable], isSure = use.name != nil || own != nil
+                guard let name = use.name ?? (own != nil ? own! : use.isAttribute && shared[use.variable]?.count == 1 ? shared[use.variable]!.first : nil) else { continue }
+                let place = Queue.Use(id: use.from.map { ids[file][$0] } ?? "file:\(facts.path)", line: use.line, confirmed: isSure)
+                let list = use.isRead ? \Queue.readers : \Queue.writers
+                if found[name]?[keyPath: list].contains(where: { $0.id == place.id }) != true { found[name, default: Queue(name: name)][keyPath: list].append(place) }
+            }
+        }
+        queues = found.values.sorted { $0.name < $1.name }
+    }
+
+    private mutating func addTriggers() {
+        let places = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
+        func add(_ kind: Trigger.Kind, _ event: String, _ detail: String?, to id: String, lines: LineRange? = nil) {
+            guard let place = places[id], let lines = lines ?? nodes[place].lineRange else { return }
+            var trigger = Trigger(kind: kind, event: event, detail: detail, lines: lines)
+            trigger.id = "trigger:\(nodes[place].triggers?.count ?? 0):\(id)"
+            nodes[place].triggers = (nodes[place].triggers ?? []) + [trigger]
+        }
+        let imported = Set(edges.filter { $0.detail == "import" }.map(\.to))
+        for (file, facts) in files.enumerated() where !Self.isTest(facts.path) {
+            let fileID = "file:\(facts.path)", name = (facts.path as NSString).lastPathComponent
+            for start in facts.starts {
+                let detail = start.event == "command" ? "python \(facts.path) \(start.detail ?? "")" : start.detail
+                add(start.kind, start.event, detail, to: ids[file][start.on])
+            }
+            let hasCommands = facts.starts.contains { $0.event == "command" }
+            if facts.path.contains("management/commands/"), let command = top[file]["Command"] {
+                let handle = method("handle", of: Place(file: file, index: command)).map(id) ?? ids[file][command]
+                add(.script, "command", "python manage.py \(name.dropLast(3))", to: handle)
+            } else if let main = facts.main, !hasCommands {
+                add(.script, name == "manage.py" ? "django" : "main", (["python \(facts.path)"] + facts.arguments).joined(separator: " "), to: fileID, lines: main)
+            } else if let loose = facts.loose, !hasCommands, facts.main == nil, !imported.contains(fileID), facts.routes.isEmpty, facts.starts.isEmpty, !Self.isLoaded(facts.path) {
+                add(.script, "file", "python \(facts.path)", to: fileID, lines: loose)
+            }
+            for (index, declaration) in facts.declarations.enumerated() {
+                if declaration.isClass, declaration.bases.contains(where: { $0.last?.hasSuffix("Spider") == true }), let spider = facts.spiderNames[index] {
+                    let first = ["start_requests", "start", "parse"].compactMap { method($0, of: Place(file: file, index: index)) }.first
+                    add(.script, "scrapy", "scrapy crawl \(spider)", to: first.map(id) ?? ids[file][index])
+                }
+                if declaration.parent == nil, !declaration.isClass, declaration.name == "lambda_handler" { add(.message, "lambda", nil, to: ids[file][index]) }
+            }
+        }
+        for (address, route, file) in addresses() {
+            let detail = "/" + address
+            if let chain = route.target, let found = resolve(chain, from: nil, file), case .declaration(let place) = found.meaning {
+                add(.web, "path", detail, to: id(place))
+            } else { add(.web, "path", detail, to: "file:\(files[file].path)", lines: route.lines) }
+        }
+        for queue in queues { for reader in queue.readers { add(.queue, "get", queue.name, to: reader.id) } }
+    }
+
+    /// Files that a framework or a tool loads, so running them by hand does nothing.
+    private static func isLoaded(_ path: String) -> Bool {
+        ["__init__.py", "settings.py", "urls.py", "wsgi.py", "asgi.py", "admin.py", "apps.py", "models.py", "setup.py", "conftest.py"].contains((path as NSString).lastPathComponent) || path.contains("migrations/")
+    }
+
+    /// Every web address of Django's `urlpatterns`, with what comes before it through `include`.
+    private func addresses() -> [(address: String, route: FileFacts.Route, file: Int)] {
+        var included: Set<Int> = [], found: [(address: String, route: FileFacts.Route, file: Int)] = []
+        func target(_ route: FileFacts.Route, _ file: Int) -> Int? {
+            guard let name = route.included, let module = module(name, level: 0, from: file), case .file(let other) = module.meaning else { return nil }
+            return other
+        }
+        for file in files.indices { for route in files[file].routes { if let other = target(route, file), other != file { included.insert(other) } } }
+        func walk(_ file: Int, _ before: String, _ depth: Int) {
+            for route in files[file].routes {
+                // `^login/$` is login/.
+                let address = before + route.pattern.replacing(/^\^|\$$/, with: "")
+                if route.included == nil { found.append((address, route, file)) } else if depth < 5, let other = target(route, file) { walk(other, address, depth + 1) }
+            }
+        }
+        for file in files.indices where !included.contains(file) && !Self.isTest(files[file].path) { walk(file, "", 0) }
+        return found
     }
 
     // MARK: Edges

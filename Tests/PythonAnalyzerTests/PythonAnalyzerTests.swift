@@ -128,3 +128,21 @@ private final class Project {
     #expect(Impact(of: changes, in: graph, depth: 3).affected.map(\.id).contains("function:b.py/user()"))
     #expect(try SummaryRequest(Impact(of: changes, in: graph, depth: 3), graph: graph, git: git)?.files == ["a.py"])
 }
+
+@Test func findsWhatStartsCode() async throws {
+    let graph = try await Project([
+        "load.py": "import argparse\nfrom names import key\nparser = argparse.ArgumentParser()\nparser.add_argument('--store')\ndef start():\n    jobs = HotQueue(key('jobs'), redis_client=r)\n    jobs.put(1)\n    {}.get('jobs')\nif __name__ == '__main__':\n    start()\n",
+        "names.py": "def key(name): return f'shop:{name}'\n",
+        "work.py": "class Worker:\n    def run(self):\n        self.jobs = HotQueue('jobs')\n        self.jobs.get()\n        self.seen.get(1)\n        self.driver.get('https://example.com')\nWorker().run()\n",
+        "site/urls.py": "from django.urls import include, path\nurlpatterns = [path('shop/', include('shop.urls')), path('admin/', admin.site.urls)]\n",
+        "shop/urls.py": "from . import views\nurlpatterns = [path('', views.home), path('cart/', views.Cart.as_view())]\n",
+        "shop/views.py": "def home(request): pass\nclass Cart(View): pass\n",
+        "api.py": "@app.route('/buy', methods=['POST'])\ndef buy(): pass\n@app.get('/price')\ndef price(): pass\n@cache.get('x')\ndef other(): pass\n",
+        "tests/test_a.py": "if __name__ == '__main__': run()\n",
+    ]).graph()
+    let found = graph.nodes.flatMap { node in (node.triggers ?? []).map { "\($0.kind.rawValue) \($0.detail ?? "") in \(node.id)" } }
+    #expect(Set(found) == ["script python load.py --store in file:load.py", "script python work.py in file:work.py", "queue jobs in function:work.py/Worker.run()",
+                           "web /shop/ in function:shop/views.py/home()", "web /shop/cart/ in type:shop/views.py/Cart", "web /admin/ in file:site/urls.py",
+                           "web POST /buy in function:api.py/buy()", "web /price in function:api.py/price()"])
+    #expect(graph.queues == [Queue(name: "jobs", writers: [.init(id: "function:load.py/start()", line: 7, confirmed: true)], readers: [.init(id: "function:work.py/Worker.run()", line: 4, confirmed: true)])])
+}
