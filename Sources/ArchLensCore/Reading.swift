@@ -3,16 +3,13 @@ import Foundation
 /// A project as Claude tells it after reading it. Nothing in it is checked yet: `Comparison` does that.
 public struct Reading: Codable, Sendable, Equatable {
     /// How much of the code Claude reads.
-    /// shortcut: `team` is not built yet; it will give the same `Reading`.
     public enum Level: Int, Codable, Sendable, CaseIterable {
         /// ArchLens's map, and the files Claude asks for.
         case map = 1
         /// The code, without the map.
         case alone
-        /// Several Claudes, one for each piece of a large project.
+        /// Several Claudes at the same time, one for each piece; another one puts their notes together.
         case team
-
-        public var isReady: Bool { self != .team }
     }
 
     /// Where the code shows it, as Claude says.

@@ -430,7 +430,7 @@ private let longCode = code.mapValues { $0 + "\n" + String(repeating: "// words 
 
         try Data(code["App/Store.swift"]!.replacing("\"cart\"", with: "\"basket\"").utf8).write(to: root.appending(path: "App/Store.swift"))
         let offer = AloneOffer(try await scan(root), root: root, cache: cache)
-        #expect(!offer.isUpToDate && offer.notes.batches == [["App/Store.swift"]] && offer.notes.estimate.requests == 2)
+        #expect(!offer.isUpToDate && offer.notes.batches == [["App/Store.swift"]] && offer.estimate.requests == 2)
         try await readAlone(offer, cache: cache, claude: claude) { _ in }
         let second = try #require(cache.read()), all = sent(directory)
         #expect(second.isUpdate && second.sent == ["App/Store.swift"] && all.count == 4)
@@ -493,4 +493,122 @@ private let longCode = code.mapValues { $0 + "\n" + String(repeating: "// words 
 @Test func knowsWhenThePlanIsUsedUp() {
     for text in ["Claude AI usage limit reached|1766000000", "You've hit your limit · resets 3pm", "You've hit your session limit", "5-hour limit reached"] { #expect(Claude.isLimit(text)) }
     for text in ["Not logged in", "Claude did not finish within 5 seconds."] { #expect(!Claude.isLimit(text)) }
+}
+
+// MARK: Level 3
+
+@Test func splitsAProjectIntoEqualPieces() {
+    let big = Notes.batchLimit, files = Dictionary(uniqueKeysWithValues: (0..<40).map { ("Folder\($0 / 10)/\($0).swift", big / 5) })
+    let book = Notes(files: files, hashes: [:], known: [:], source: { _ in nil })
+    let first = (0..<10).map { "Folder0/\($0).swift" }, pieces = book.pieces([("App: Screens", first), ("Again", first)])
+    // Every file in exactly one piece, and the parts stay together.
+    #expect(pieces.flatMap(\.files).sorted() == files.keys.sorted())
+    #expect(pieces.count == 4 && pieces.contains { $0.name == "App: Screens" && $0.files == first.sorted() } && Set(pieces.map(\.name)).count == 4)
+    // A part that is too large is split, and there are never more than 12.
+    let one = book.pieces([("All", Array(files.keys))])
+    #expect(one.count == 4 && one.map(\.name).sorted() == ["All", "All 2", "All 3", "All 4"] && one.allSatisfy { $0.files.count == 10 })
+    let huge = Notes(files: Dictionary(uniqueKeysWithValues: (0..<500).map { ("F\($0)/a.py", big) }), hashes: [:], known: [:], source: { _ in nil })
+    #expect(huge.pieces([]).count == 12 && huge.pieces([]).flatMap(\.files).count == 500)
+    #expect(book.estimate(pieces, helpers: 4).seconds < book.estimate().seconds && book.estimate(pieces, helpers: 4).requests == book.estimate().requests)
+    #expect(Notes(files: [:], hashes: [:], known: [:], source: { _ in nil }).pieces([]).isEmpty)
+}
+
+/// In place of claude for a team: writes down when each one starts and ends. `when` runs for the request that has the file.
+private func fakeTeam(_ directory: URL, file: String = "none", when: String = "") throws -> Claude {
+    _ = try fakeAlone(directory)
+    let script = directory.appending(path: "claude-team")
+    try Data("""
+        #!/bin/sh
+        cd "\(directory.path)"
+        cat > "team-$$"
+        if grep -q "^Your notes about all" "team-$$"; then echo lead >> order; cat result.json; exit; fi
+        echo start >> order
+        if grep -q "^=== \(file)" "team-$$"; then \(when.isEmpty ? ":" : when); fi
+        sleep 1
+        echo end >> order
+        cat all.json
+        """.utf8).write(to: script)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    return Claude(command: script.path, timeout: .seconds(20))
+}
+private func order(_ directory: URL) throws -> [String] { try String(contentsOf: directory.appending(path: "order"), encoding: .utf8).split(separator: "\n").map(String.init) }
+/// One piece for each file, whatever their size.
+private func team(_ root: URL, _ cache: ReadingCache, helpers: Int = 3) async throws -> AloneOffer {
+    let offer = AloneOffer(try await scan(root), root: root, cache: cache, helpers: helpers)
+    return AloneOffer(offer, pieces: offer.notes.files.keys.sorted().map { .init(name: $0, files: [$0]) })
+}
+private actor Seen {
+    var all: [ReadingProgress] = []
+    func add(_ progress: ReadingProgress) { all.append(progress) }
+}
+
+@Test func aTeamReadsAtTheSameTime() async throws {
+    try await project { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .team, in: directory), seen = Seen()
+        try await readAlone(try await team(root, cache), cache: cache, claude: try fakeTeam(directory)) { await seen.add($0) }
+        // All three start before the first one ends, and the lead comes last.
+        #expect(try order(directory) == ["start", "start", "start", "end", "end", "end", "lead"])
+        let record = try #require(cache.read()), last = try #require(await seen.all.last)
+        #expect(record.level == .team && record.requests == 4 && record.sent.count == 3 && record.cost == 2 && record.tokensIn == 40)
+        #expect(last.pieces?.allSatisfy { $0.state == .done && $0.read == 1 && $0.links == 1 } == true && last.done == 3 && last.total == 4)
+        #expect(Comparison(record.reading, graph: try await scan(root), source: projectSource(root)).matched == 1)
+
+        // Level 2 has nothing left to read, and keeps a result of its own.
+        let alone = ReadingCache(root: root, level: .alone, in: directory), offer = AloneOffer(try await scan(root), root: root, cache: alone)
+        #expect(alone.read() == nil && offer.notes.unread.isEmpty && !offer.isUpToDate && offer.estimate.requests == 1)
+        #expect(AloneOffer(try await scan(root), root: root, cache: cache).isUpToDate)
+        #expect(AloneOffer(try await scan(root), root: root, cache: cache, fresh: true).notes.unread.count == 3)
+    }
+}
+
+@Test func aTeamNeverHasMoreThanItsHelpers() async throws {
+    try await project { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .team, in: directory)
+        try await readAlone(try await team(root, cache, helpers: 2), cache: cache, claude: try fakeTeam(directory)) { _ in }
+        var now = 0, most = 0
+        for line in try order(directory) { now += line == "start" ? 1 : line == "end" ? -1 : 0; most = max(most, now) }
+        #expect(most == 2)
+    }
+}
+
+@Test func aTeamGoesOnFromWhatIsMissing() async throws {
+    try await project { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .team, in: directory), seen = Seen()
+        let broken = try fakeTeam(directory, file: "App/Net.swift", when: #"echo '{"result": "Overloaded", "is_error": true}'; exit 1"#)
+        do {
+            try await readAlone(try await team(root, cache), cache: cache, claude: broken) { await seen.add($0) }
+            Issue.record("should fail")
+        } catch { #expect(error.localizedDescription.contains("Overloaded") && error.localizedDescription.contains("2 of 3 files")) }
+        // The others finished, and the lead did not start without all notes.
+        let lines = try order(directory)
+        #expect(cache.read() == nil && cache.notes().keys.sorted() == ["App/Cart.swift", "App/Store.swift"] && !lines.contains("lead"))
+        #expect(await seen.all.last?.pieces?.map(\.state) == [.done, .failed, .done])
+        let rest = try await team(root, cache)
+        #expect(rest.notes.unread == ["App/Net.swift"] && rest.estimate.requests == 2)
+        try await readAlone(rest, cache: cache, claude: try fakeTeam(directory)) { _ in }
+        #expect(cache.read()?.sent == ["App/Net.swift"])
+    }
+}
+
+@Test func aTeamStopsWhenThePlanIsUsedUp() async throws {
+    try await project { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .team, in: directory)
+        let claude = try fakeTeam(directory, file: "App/", when: #"echo '{"result": "You have hit your limit", "is_error": true}' | sed 's/You have/You/'; exit 1"#)
+        await #expect(throws: Problem.self) { try await readAlone(try await team(root, cache, helpers: 1), cache: cache, claude: claude) { _ in } }
+        // No second one is started to hear the same.
+        #expect(try order(directory) == ["start"])
+    }
+}
+
+@Test func aTeamIsNotToldWhoReadsWhat() async throws {
+    try await project { root in
+        var graph = try await scan(root)
+        for index in graph.nodes.indices where ![.file].contains(graph.nodes[index].kind) { graph.nodes[index].name = graph.nodes[index].kind == .module ? graph.nodes[index].name : "GRAPHNAME\(index)" }
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .team, in: directory), offer = AloneOffer(graph, root: root, cache: cache)
+        #expect(offer.pieces.flatMap(\.files).sorted() == ["App/Cart.swift", "App/Net.swift", "App/Store.swift"])
+        try await readAlone(AloneOffer(offer, pieces: offer.pieces.flatMap { $0.files.map { .init(name: "PIECENAME", files: [$0]) } }), cache: cache, claude: try fakeTeam(directory)) { _ in }
+        let sent = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).filter { $0.lastPathComponent.hasPrefix("team-") }.map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(sent.count == 4)
+        for text in sent { for word in ["GRAPH", "PIECENAME", "ArchLens", "topsecretvalue", "Secrets.swift"] { #expect(!text.contains(word)) } }
+    }
 }

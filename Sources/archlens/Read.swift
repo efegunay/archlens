@@ -32,11 +32,17 @@ struct ReadingRecord: Codable, Sendable {
 struct ReadingCache: Sendable {
     let file: URL
 
-    /// The notes of level 2, also when it was stopped halfway.
+    /// The notes of levels 2 and 3, also when it was stopped halfway.
     let notesFile: URL
+    let level: Reading.Level
 
+    /// Level 2 and 3 share the notes, and what the person left out.
+    static func other(of cache: ReadingCache) -> ReadingCache { ReadingCache(folder: cache.file.deletingLastPathComponent(), level: cache.level == .team ? .alone : .team) }
     init(root: URL, level: Reading.Level = .map, in directory: URL = .cachesDirectory.appending(path: "ArchLens")) {
-        let folder = DescriptionCache(root: root, in: directory).file.deletingLastPathComponent()
+        self.init(folder: DescriptionCache(root: root, in: directory).file.deletingLastPathComponent(), level: level)
+    }
+    private init(folder: URL, level: Reading.Level) {
+        self.level = level
         file = folder.appending(path: level == .map ? "reading.json" : "reading-\(level.rawValue).json")
         notesFile = folder.appending(path: "notes.json")
     }
@@ -124,45 +130,107 @@ func read(_ offer: ReadingOffer, cache: ReadingCache, claude: Claude = Claude(ti
     }
 }
 
-/// What level 2 would send, to look at before saying yes. ArchLens's links stay out: from the graph only the list of files is used.
+/// What level 2 or 3 would send, to look at before saying yes. ArchLens's links stay out: the graph only gives the list of files, and for a team who reads which.
 struct AloneOffer: Sendable {
+    /// Claudes at the same time, for a team.
+    static let helpers = 5
+
+    let level: Reading.Level
     let plan: ReadingPlan
     let notes: Notes
+    /// One for level 2.
+    let pieces: [Notes.Piece]
+    let helpers: Int
     let skipping: [String]
     let hasResult: Bool
     /// The result is about exactly this code.
     let isUpToDate: Bool
 
-    /// `skipping`: nil leaves out the same as the last time.
-    init(_ graph: Graph, root: URL, cache: ReadingCache, skipping: [String]? = nil) {
+    /// `skipping`: nil leaves out the same as the last time. `fresh` reads files again that have notes.
+    init(_ graph: Graph, root: URL, cache: ReadingCache, skipping: [String]? = nil, helpers: Int = Self.helpers, fresh: Bool = false) {
         let source = projectSource(root), old = cache.read()
-        self.skipping = skipping ?? old?.skipped ?? []
+        level = cache.level
+        self.skipping = skipping ?? old?.skipped ?? ReadingCache.other(of: cache).read()?.skipped ?? []
         plan = ReadingPlan(graph, withMap: false, skipping: self.skipping, source: source)
-        notes = Notes(files: plan.files, hashes: plan.hashes, known: cache.notes(), source: source)
+        notes = Notes(files: plan.files, hashes: plan.hashes, known: fresh ? [:] : cache.notes(), source: source)
+        pieces = level == .team ? Self.split(graph, notes) : [Notes.Piece(name: "", files: notes.files.keys.sorted())]
+        self.helpers = level == .team ? helpers : 1
         hasResult = old != nil
-        isUpToDate = old?.hashes == plan.hashes
+        isUpToDate = !fresh && old?.hashes == plan.hashes
     }
 
+    /// The same with other pieces.
+    init(_ offer: AloneOffer, pieces: [Notes.Piece]) {
+        (level, plan, notes, self.pieces, helpers, skipping, hasResult, isUpToDate) = (offer.level, offer.plan, offer.notes, pieces, offer.helpers, offer.skipping, offer.hasResult, offer.isUpToDate)
+    }
+
+    /// By ArchLens's parts: a file belongs to the part with most of its lines.
+    static func split(_ graph: Graph, _ notes: Notes) -> [Notes.Piece] {
+        let nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) }), plain = Plain(graph)
+        let apps = Dictionary(plain.apps.map { ($0.id, $0.name) }) { first, _ in first }
+        var lines: [String: [Int: Int]] = [:]
+        for (index, part) in plain.parts.enumerated() {
+            for node in part.types.compactMap({ nodes[$0] }) { lines[node.path, default: [:]][index, default: 0] += (node.lineRange.map { $0.end - $0.start } ?? 0) + 1 }
+        }
+        let partOf = lines.mapValues { $0.max { ($0.value, $1.key) < ($1.value, $0.key) }!.key }, files = Dictionary(grouping: partOf.keys, by: { partOf[$0]! })
+        return notes.pieces(plain.parts.enumerated().map { index, part in ((part.app.flatMap { apps[$0] } ?? "Shared") + ": " + part.name, files[index] ?? []) })
+    }
+
+    var estimate: Notes.Estimate { notes.estimate(pieces, helpers: helpers) }
     /// The first request, exactly.
-    var text: String { notes.batches.first.map { Notes.instructions + "\n\n" + notes.request($0).text } ?? Notes.storyInstructions + "\n\n" + notes.story() }
+    var text: String { pieces.lazy.compactMap { notes.batches(of: $0).first }.first.map { Notes.instructions + "\n\n" + notes.request($0).text } ?? Notes.storyInstructions + "\n\n" + notes.story() }
 }
 
 /// Where a reading is.
 struct ReadingProgress: Encodable, Sendable {
+    /// One Claude of a team.
+    struct Piece: Encodable, Sendable {
+        enum State: String, Encodable { case waiting, reading, done, failed }
+        var name: String
+        var files: Int
+        /// Files with notes.
+        var read: Int
+        /// Uses of other files that it wrote down.
+        var links = 0
+        var state = State.waiting
+        /// The first file of what it reads now.
+        var now: String?
+    }
     var running = false
     var level = Reading.Level.map
     var text = ""
     /// Requests that are done, of `total`. Zero when nobody knows how many there will be.
     var done = 0
     var total = 0
+    /// Only for a team.
+    var pieces: [Piece]?
+    /// When it should be ready, in seconds since 1970.
+    var ends: Double?
     var problem: String?
 }
 
-/// One Claude reads all code, batch by batch, then tells the project from its notes. Keeps the notes of each batch as it arrives,
-/// so a problem or a stop loses only the running request. Call it only when the person has seen `offer` and said yes.
-func readAlone(_ offer: AloneOffer, cache: ReadingCache, claude: Claude = Claude(timeout: .seconds(1200)), progress: @Sendable (ReadingProgress) async -> Void) async throws {
-    let start = ContinuousClock.now, batches = offer.notes.batches, isUpdate = offer.hasResult && batches.joined().count * 2 <= offer.plan.files.count
-    var notes = offer.notes, requests = 0, sentCharacters = 0, codeCharacters = 0, sent: [String] = [], tokens: (into: Int, out: Int)?, cost: Double?
+/// What the Claudes of one reading share.
+private actor Reader {
+    let offer: AloneOffer, cache: ReadingCache, claude: Claude, show: @Sendable (ReadingProgress) async -> Void
+    private(set) var notes: Notes
+    private(set) var progress: ReadingProgress
+    private(set) var requests = 0, sentCharacters = 0, codeCharacters = 0, sent: [String] = [], tokens: (into: Int, out: Int)?, cost: Double?
+    private(set) var problem: (any Error)?
+    /// The plan is used up, or the notes cannot be kept: another request would be wasted.
+    private(set) var isOver = false
+
+    init(_ offer: AloneOffer, cache: ReadingCache, claude: Claude, show: @escaping @Sendable (ReadingProgress) async -> Void) {
+        (self.offer, self.cache, self.claude, self.show, notes) = (offer, cache, claude, show, offer.notes)
+        let estimate = offer.estimate
+        progress = ReadingProgress(running: true, level: offer.level, total: estimate.requests, ends: Date.now.timeIntervalSince1970 + Double(estimate.seconds))
+        if offer.level == .team {
+            progress.pieces = offer.pieces.map { piece in
+                let left = offer.notes.batches(of: piece).joined().count
+                return ReadingProgress.Piece(name: piece.name, files: piece.files.count, read: piece.files.count - left, links: Self.links(piece, offer.notes), state: left == 0 ? .done : .waiting)
+            }
+        }
+    }
+    private static func links(_ piece: Notes.Piece, _ notes: Notes) -> Int { piece.files.reduce(0) { $0 + (notes.known[$1]?.uses.count ?? 0) } }
 
     func ask(_ text: String, _ instructions: String) async throws -> String {
         try Task.checkCancellation()
@@ -173,41 +241,101 @@ func readAlone(_ offer: AloneOffer, cache: ReadingCache, claude: Claude = Claude
         if let more = report.total_cost_usd { cost = (cost ?? 0) + more }
         return report.result ?? ""
     }
-    func show(_ text: String, _ done: Int) async { await progress(ReadingProgress(running: true, level: .alone, text: text, done: done, total: batches.count + 1)) }
-    do {
-        for (index, batch) in batches.enumerated() {
-            let folder = batch[0].contains("/") ? (batch[0] as NSString).deletingLastPathComponent : "the first folder"
-            await show("Reading part \(index + 1) of \(batches.count): \(folder)", index)
-            var left = batch, problem: String?
-            for attempt in 0...1 {
-                let request = notes.request(left, problem: problem)
-                guard !request.hashes.isEmpty else { break }
-                let answer = try await ask(request.text, Notes.instructions)
-                sent += request.hashes.keys.filter { !sent.contains($0) }.sorted()
-                codeCharacters += request.characters
-                do {
-                    left = try notes.take(answer, for: request)
-                    try cache.add(notes.known)
-                    guard !left.isEmpty else { break }
-                    problem = "There are no usable notes for \(left.count) files."
-                } catch let error as Reading.Invalid { problem = error.localizedDescription }
-                if attempt == 1 { throw Problem("Claude’s notes about \(folder) could not be used: \(problem ?? "")") }
+    func sentCode(_ request: Notes.Request) {
+        sent += request.hashes.keys.filter { !sent.contains($0) }.sorted()
+        codeCharacters += request.characters
+    }
+    func keep(_ written: [String: FileNote]) throws {
+        notes.add(written)
+        do { try cache.add(written) } catch { isOver = true; throw error }
+    }
+    func say(_ text: String, done: Int? = nil) async {
+        progress.text = text
+        if let done { progress.done = done }
+        await show(progress)
+    }
+    func begin(_ index: Int, _ batch: [String]) async {
+        progress.pieces?[index].state = .reading
+        progress.pieces?[index].now = batch[0]
+        if let count = progress.pieces?.count(where: { $0.state == .reading }) { progress.text = count == 1 ? "One Claude is reading" : "\(count) Claudes are reading" }
+        await show(progress)
+    }
+    func end(_ index: Int, isLast: Bool) async {
+        let piece = offer.pieces[index]
+        progress.done += 1
+        progress.pieces?[index].read = piece.files.count { notes.known[$0] != nil }
+        progress.pieces?[index].links = Self.links(piece, notes)
+        if isLast { progress.pieces?[index].state = .done; progress.pieces?[index].now = nil }
+        await show(progress)
+    }
+    func fail(_ index: Int, _ error: any Error) async {
+        if problem == nil { problem = error }
+        if Claude.isLimit(error.localizedDescription) { isOver = true }
+        progress.pieces?[index].state = .failed
+        await show(progress)
+    }
+}
+
+/// Claude reads all code, piece by piece: alone, or as a team with some pieces at the same time. Then one Claude tells the project from the notes.
+/// Keeps the notes of each request as they arrive, so a problem or a stop loses only the running ones. Call it only when the person has seen `offer` and said yes.
+func readAlone(_ offer: AloneOffer, cache: ReadingCache, claude: Claude = Claude(timeout: .seconds(1200)), progress: @escaping @Sendable (ReadingProgress) async -> Void) async throws {
+    let start = ContinuousClock.now, reader = Reader(offer, cache: cache, claude: claude, show: progress), unread = offer.notes.unread.count
+
+    @Sendable func read(_ index: Int) async {
+        // Its own copy: it knows its own notes, and the ones from before.
+        var notes = offer.notes
+        let batches = notes.batches(of: offer.pieces[index])
+        do {
+            for (number, batch) in batches.enumerated() {
+                guard await !reader.isOver else { return }
+                let folder = batch[0].contains("/") ? (batch[0] as NSString).deletingLastPathComponent : "the first folder"
+                if offer.level == .alone { await reader.say("Reading part \(number + 1) of \(batches.count): \(folder)") }
+                await reader.begin(index, batch)
+                var left = batch, problem: String?
+                for attempt in 0...1 {
+                    let request = notes.request(left, problem: problem)
+                    guard !request.hashes.isEmpty else { break }
+                    let answer = try await reader.ask(request.text, Notes.instructions)
+                    await reader.sentCode(request)
+                    do {
+                        left = try notes.take(answer, for: request)
+                        try await reader.keep(notes.known.filter { request.hashes[$0.key] != nil })
+                        guard !left.isEmpty else { break }
+                        problem = "There are no usable notes for \(left.count) files."
+                    } catch let error as Reading.Invalid { problem = error.localizedDescription }
+                    if attempt == 1 { throw Problem("Claude’s notes about \(folder) could not be used: \(problem ?? "")") }
+                }
+                await reader.end(index, isLast: number == batches.count - 1)
             }
+        } catch { await reader.fail(index, error) }
+    }
+
+    do {
+        // The largest first. A problem in one piece does not stop the others.
+        var waiting = offer.pieces.indices.filter { !offer.notes.batches(of: offer.pieces[$0]).isEmpty }.sorted { offer.notes.batches(of: offer.pieces[$0]).count > offer.notes.batches(of: offer.pieces[$1]).count }[...]
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<offer.helpers { if let index = waiting.popFirst() { group.addTask { await read(index) } } }
+            while await group.next() != nil { if !Task.isCancelled, await !reader.isOver, let index = waiting.popFirst() { group.addTask { await read(index) } } }
         }
-        await show("Putting the notes together", batches.count)
+        try Task.checkCancellation()
+        if let problem = await reader.problem { throw problem }
+
+        await reader.say("Putting the notes together", done: offer.estimate.requests - 1)
+        let notes = await reader.notes
         var problem: String?, reading: Reading?
         for attempt in 0...1 where reading == nil {
-            do { reading = try Reading(answer: try await ask(notes.story(problem: problem), Notes.storyInstructions)) } catch let error as Reading.Invalid {
+            do { reading = try Reading(answer: try await reader.ask(notes.story(problem: problem), Notes.storyInstructions)) } catch let error as Reading.Invalid {
                 problem = error.localizedDescription
                 if attempt == 1 { throw Problem("Claude’s answer could not be used: \(error.localizedDescription)") }
             }
         }
         // What was really read: a file can change while Claude reads the others.
-        let hashes = offer.plan.hashes.merging(notes.known.compactMapValues(\.hash)) { $1 }
-        try cache.write(ReadingRecord(level: .alone, date: .now, seconds: Double((ContinuousClock.now - start).components.seconds), hashes: hashes, sent: sent, characters: codeCharacters,
-                                      sentCharacters: sentCharacters, requests: requests, tokensIn: tokens?.into, tokensOut: tokens?.out, cost: cost, skipped: offer.skipping, isUpdate: isUpdate, reading: reading!))
+        let hashes = offer.plan.hashes.merging(notes.known.compactMapValues(\.hash)) { $1 }, tokens = await reader.tokens
+        try cache.write(ReadingRecord(level: offer.level, date: .now, seconds: Double((ContinuousClock.now - start).components.seconds), hashes: hashes, sent: await reader.sent, characters: await reader.codeCharacters,
+                                      sentCharacters: await reader.sentCharacters, requests: await reader.requests, tokensIn: tokens?.into, tokensOut: tokens?.out, cost: await reader.cost, skipped: offer.skipping,
+                                      isUpdate: offer.hasResult && unread * 2 <= offer.plan.files.count, reading: reading!))
     } catch {
-        let all = notes.files.values.count { $0 > 0 }, kept = all - notes.unread.count
+        let notes = await reader.notes, all = notes.files.values.count { $0 > 0 }, kept = all - notes.unread.count
         let why = error is CancellationError ? "Stopped." : Claude.isLimit(error.localizedDescription) ? "Your Claude plan’s limit is reached. \(error.localizedDescription)" : error.localizedDescription
         throw Problem(why + (kept > 0 ? " The notes about \(kept) of \(all) files are kept: start again to go on from there." : ""))
     }
@@ -218,15 +346,21 @@ extension Reading.Level: ExpressibleByArgument {}
 struct Read: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Let Claude read the code and draw the map. ArchLens checks every link.",
-        discussion: "Shows what would be sent to Anthropic and asks first. Level 1 sends ArchLens's map and the files Claude asks for, up to a limit. Level 2 sends all code in pieces, without the map. Uses the claude command and your Claude plan.")
+        discussion: "Shows what would be sent to Anthropic and asks first. Level 1 sends ArchLens's map and the files Claude asks for, up to a limit. Level 2 sends all code in pieces, without the map. Level 3 does that with several Claudes at the same time. Uses the claude command and your Claude plan.")
 
     @OptionGroup var project: ProjectOptions
 
-    @Option(help: "How much Claude reads. 1: the map, and the files it needs. 2: all code, without the map. 3 is coming.")
+    @Option(help: "How much Claude reads. 1: the map, and the files it needs. 2: all code, without the map. 3: the same with a team, faster.")
     var level = Reading.Level.map
 
-    @Option(help: ArgumentHelp("Level 2: do not send this file, or this folder with a slash at the end. Can be repeated.", valueName: "path"))
+    @Option(help: ArgumentHelp("Levels 2 and 3: do not send this file, or this folder with a slash at the end. Can be repeated.", valueName: "path"))
     var skip: [String] = []
+
+    @Option(help: "Level 3: how many Claudes read at the same time, 1 to 8.")
+    var helpers = AloneOffer.helpers
+
+    @Flag(help: "Levels 2 and 3: read every file again, also the ones Claude has notes about.")
+    var fresh = false
 
     @Flag(help: "Show what would be sent, and send nothing.")
     var dryRun = false
@@ -235,13 +369,13 @@ struct Read: AsyncParsableCommand {
     var out: String?
 
     func validate() throws {
-        guard level.isReady else { throw ValidationError("Level \(level.rawValue) is coming. Use --level 1 or 2.") }
-        guard skip.isEmpty || level == .alone else { throw ValidationError("--skip is for level 2.") }
+        guard skip.isEmpty && !fresh || level != .map else { throw ValidationError("--skip and --fresh are for levels 2 and 3.") }
+        guard (1...8).contains(helpers) else { throw ValidationError("--helpers goes from 1 to 8.") }
     }
 
     func run() async throws {
         let cache = ReadingCache(root: project.root, level: level), graph = try await project.scan()
-        if level == .alone { return try await runAlone(cache, graph) }
+        if level != .map { return try await runAlone(cache, graph) }
         let offer = ReadingOffer(graph, root: project.root, old: cache.read(), level: level), plan = offer.plan
         guard !offer.isUpToDate else { return print("Nothing changed since Claude read it. There is nothing to send.") }
         if let changed = offer.changed { print("Only what changed (\(changed.count + offer.deleted.count)):\n" + (changed + offer.deleted).map { "  \($0)" }.joined(separator: "\n")) }
@@ -272,8 +406,9 @@ struct Read: AsyncParsableCommand {
     }
 
     private func runAlone(_ cache: ReadingCache, _ graph: Graph) async throws {
-        let offer = AloneOffer(graph, root: project.root, cache: cache, skipping: skip.isEmpty ? nil : skip), estimate = offer.notes.estimate, batches = offer.notes.batches
+        let offer = AloneOffer(graph, root: project.root, cache: cache, skipping: skip.isEmpty ? nil : skip, helpers: helpers, fresh: fresh), estimate = offer.estimate, batches = offer.pieces.flatMap { offer.notes.batches(of: $0) }
         guard !offer.isUpToDate else { return print("Nothing changed since Claude read it. There is nothing to send.") }
+        if level == .team { print("\(offer.pieces.count) pieces, \(min(helpers, offer.pieces.count)) at the same time:\n" + offer.pieces.map { "  \($0.name), \($0.files.count) files" }.joined(separator: "\n")) }
         for (index, batch) in batches.enumerated() { print("Part \(index + 1) of \(batches.count):\n" + batch.map { "  \($0)" }.joined(separator: "\n")) }
         print("""
             \(batches.joined().count) of \(offer.plan.files.count) files are sent, \(estimate.characters.formatted()) characters of code, in \(estimate.requests) requests. ArchLens's links are not sent.
@@ -288,7 +423,7 @@ struct Read: AsyncParsableCommand {
         }
         guard try isAllowed() else { return print("Nothing was sent.") }
         try await readAlone(offer, cache: cache) { step in
-            print(step.text)
+            print(step.text + (step.total > 0 ? " (\(step.done) of \(step.total) requests done)" : ""))
             fflush(stdout)
         }
         try show(cache, graph)

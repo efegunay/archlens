@@ -597,7 +597,6 @@ button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
 .levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .level { position: relative; display: grid; gap: 14px; align-content: start; }
 .level.on { box-shadow: inset 0 0 0 2.5px var(--blue); }
-.level.soon > :not(.vtag) { opacity: .62; }
 .level .vtag { position: absolute; right: 24px; top: 26px; background: var(--fill); color: var(--second); }
 .level .vtag.now { background: var(--blue); color: #fff; }
 .level h2 { font-size: 21px; line-height: 26px; }
@@ -605,6 +604,10 @@ button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
 .level dl > div { display: flex; justify-content: space-between; gap: 16px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 14px; line-height: 20px; }
 .level dt { color: var(--second); } .level dd { margin: 0; text-align: right; }
 .uses { display: inline-flex; gap: 4px; } .uses i { width: 16px; height: 8px; border-radius: 4px; background: var(--fill); } .uses i.on { background: var(--blue); }
+.lead { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px 20px; align-items: center; } .lead .meter { grid-column: 1 / -1; } .lead > b { font-size: 15px; font-weight: 600; }
+.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.mate { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 16px; border-radius: 16px; background: var(--well); font-size: 13px; line-height: 18px; } .mate b { font-size: 14px; font-weight: 600; } .mate > span { color: var(--second); } .mate .meter { grid-column: 1 / -1; } .mate > small { grid-column: 1 / -1; } .mate .code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mate.reading { box-shadow: 0 0 0 1.5px var(--blue); } .mate.done > span { color: var(--green); } .mate.done .meter i { background: var(--green); } .mate.failed > span { color: var(--orange-text); }
 .folders { display: grid; gap: 8px; padding-top: 12px; max-height: 420px; overflow: auto; }
 .folder { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; } .folder > input { margin-top: 4px; }
 .folder summary small, .folder label small { margin-left: 10px; color: var(--second); } .folder summary .code { overflow-wrap: anywhere; }
@@ -2130,15 +2133,16 @@ function drawer() {
 const readingTime = () => `about ${Math.max(1, Math.round(D.reading.budget / 100000))} min`
 const minutes = seconds => `about ${Math.max(1, Math.round(seconds / 60))} min`
 const kilobytes = characters => `${Math.max(1, Math.round(characters / 1000)).toLocaleString("en")} KB`
-/** Level 2: what would be sent, with a choice of the files. The numbers come from ArchLens again after each change. */
+/** Levels 2 and 3: what would be sent, with a choice of the files. The numbers come from ArchLens again after each change. */
 function aloneOffer(start) {
   const without = new Set(reader.offer.files.filter(file => file.state === "skipped").map(file => file.path)), all = reader.offer.files
-  const text = el("p", { className: "second" }), see = el("pre", { tabIndex: 0, hidden: true })
+  const text = el("p", { className: "second" }), see = el("pre", { tabIndex: 0, hidden: true }), team = el("ul", { className: "rows" }), { level } = D.reading
   const folderOf = path => path.slice(0, path.lastIndexOf("/") + 1)
   const show = () => {
-    const { files, estimate } = reader.offer, send = files.filter(file => file.state === "send"), known = files.filter(file => file.state === "known").length
-    text.textContent = (send.length ? `The code of ${plural(send.length, "file")}, ${kilobytes(estimate.characters)}, in ${plural(estimate.requests, "request")}, one after the other, with the names of the other files. Nothing that ArchLens found is sent.${known ? ` Claude already has notes about ${plural(known, "other file")}.` : ""}`
+    const { files, estimate, pieces, helpers } = reader.offer, send = files.filter(file => file.state === "send"), known = files.filter(file => file.state === "known").length
+    text.textContent = (send.length ? `The code of ${plural(send.length, "file")}, ${kilobytes(estimate.characters)}, in ${plural(estimate.requests, "request")}, ${pieces.length > 1 ? `up to ${helpers} at the same time` : "one after the other"}, with the names of the other files. Nothing that ArchLens found is sent.${known ? ` Claude already has notes about ${plural(known, "other file")}.` : ""}`
       : `Claude has notes about all ${plural(known, "file")}. It only puts them together, in one request.`) + ` It takes ${minutes(estimate.seconds)} and roughly ${Math.round((estimate.tokensIn + estimate.tokensOut) / 1000).toLocaleString("en")},000 tokens. It goes to Anthropic and counts toward your Claude plan.`
+    team.replaceChildren(...pieces.map(piece => el("li", { className: "bar spread" }, el("span", { textContent: piece.name }), el("small", { className: "num", textContent: `${plural(piece.files, "file")}, ${kilobytes(piece.characters)}` }))))
     see.textContent = reader.offer.text
     start.disabled = !reader.offer.hasClaude || !(send.length + known) || reader.offer.isUpToDate
   }
@@ -2153,8 +2157,8 @@ function aloneOffer(start) {
       const folders = new Set([...new Set(all.map(file => folderOf(file.path)))].filter(folder => folder && all.every(file => !file.path.startsWith(folder) || without.has(file.path))))
       const skip = [...folders, ...[...without].filter(path => !folders.has(folderOf(path)))]
       try {
-        const offer = await askReader(`preview?level=2${(skip.length ? skip : [""]).map(path => `&skip=${encodeURIComponent(path)}`).join("")}`)
-        if (own !== round || D.reading.level !== 2 || reader.progress) return
+        const offer = await askReader(`preview?level=${level}${(skip.length ? skip : [""]).map(path => `&skip=${encodeURIComponent(path)}`).join("")}`)
+        if (own !== round || D.reading.level !== level || reader.progress) return
         reader.offer = offer
         show()
       } catch (error) { if (own === round) text.textContent = error.message }
@@ -2169,29 +2173,43 @@ function aloneOffer(start) {
       el("div", { className: "choose" }, files.map((file, i) => el("label", { title: file.path }, boxes[i], el("span", { textContent: base(file.path) }), el("small", { textContent: { known: "read before", long: "too long", skipped: "" }[file.state] ?? kilobytes(file.characters) }))))))
   })
   show()
-  return [text, el("details", {}, el("summary", { textContent: "Choose the files" }), el("div", { className: "folders" }, choose)), see]
+  return [text, el("div", { className: "stack", style: "gap:12px" }, level === 3 ? el("details", {}, el("summary", { textContent: "Who reads what" }), team) : null, el("details", {}, el("summary", { textContent: "Choose the files" }), el("div", { className: "folders" }, choose))), see]
 }
 
+/** From the estimate at the start, so it is rough. */
+const timeLeft = ({ ends }) => { if (!ends) return ""; const left = ends - Date.now() / 1000; return left > 90 ? `About ${Math.round(left / 60)} min left. ` : left > 0 ? "About a minute left. " : "Almost ready. " }
+/** The lead on top, and a card for each Claude of the team. */
+function teamProgress({ text, done, total, pieces, ends }) {
+  const words = { waiting: "Waiting", reading: "Reading", done: "Done", failed: "Stopped by a problem" }, leading = pieces.every(piece => piece.state === "done")
+  return el("div", { className: "block", style: "gap:20px" },
+    el("div", { className: "lead" }, el("div", { data: { "aria-live": "polite" } }, el("small", { textContent: "Lead Claude" }), el("h3", { textContent: leading ? text : `Waiting for the notes. ${text}.` })), el("b", { className: "num", textContent: timeLeft({ ends }).trim() }), btn("Stop", () => askReader("stop", { method: "POST" }).catch(() => {})),
+      el("div", { className: `meter ${leading ? "busy" : ""}`, data: { role: "progressbar", "aria-label": "All requests", "aria-valuenow": done, "aria-valuemax": total } }, el("i", leading ? {} : { style: `width:${Math.max(2, done / total * 100)}%` }))),
+    el("div", { className: "team" }, pieces.map(piece => el("div", { className: `mate ${piece.state}` }, el("b", { textContent: piece.name }), el("span", { className: "num", textContent: piece.state === "done" ? `✓ ${plural(piece.links, "link")}` : words[piece.state] }),
+      el("div", { className: "meter", data: { role: "progressbar", "aria-label": piece.name, "aria-valuenow": piece.read, "aria-valuemax": piece.files } }, el("i", { style: `width:${piece.read / piece.files * 100}%` })),
+      el("small", { className: "num", textContent: `${piece.read} of ${plural(piece.files, "file")}` }), el("small", { className: "code", title: piece.now ?? "", textContent: piece.now ? `${base(piece.now)}…` : "" })))),
+    note("You can look around; keep ArchLens running. If you stop, what the team read so far is kept."))
+}
 /** What would be sent and the button that sends it. Nothing is sent before that. */
 function sending() {
   const box = el("section", { className: "card block", id: "reader" }), { record, stale } = D.reading
   box.draw = () => {
     const { offer, progress, problem, loading } = reader, { level } = D.reading, name = record ? "Update it" : `Start level ${level}`, start = el("button", { className: "btn first", textContent: name, disabled: !offer?.hasClaude, onclick: startReading })
-    const [facts, files, see] = offer && level === 2 ? aloneOffer(start) : [offer ? el("p", { className: "second", textContent: `${offer.changed ? `The last result and what changed in ${plural(offer.changed.length, "file")}` : "ArchLens’s map, with the names in your code"}: ${kilobytes(offer.text.length)}. Then the code of the files Claude asks for, at most ${kilobytes(offer.budget)}. At most ${offer.requests} requests, and each one sends everything before it again. It goes to Anthropic and counts toward your Claude plan.` }) : null, null, el("pre", { textContent: offer?.text ?? "", tabIndex: 0, hidden: true })]
+    const [facts, files, see] = offer && level > 1 ? aloneOffer(start) : [offer ? el("p", { className: "second", textContent: `${offer.changed ? `The last result and what changed in ${plural(offer.changed.length, "file")}` : "ArchLens’s map, with the names in your code"}: ${kilobytes(offer.text.length)}. Then the code of the files Claude asks for, at most ${kilobytes(offer.budget)}. At most ${offer.requests} requests, and each one sends everything before it again. It goes to Anthropic and counts toward your Claude plan.` }) : null, null, el("pre", { textContent: offer?.text ?? "", tabIndex: 0, hidden: true })]
     box.replaceChildren(...[
       problem ? notice(problem) : null,
-      progress ? el("div", { className: "block", style: "gap:10px", data: { "aria-live": "polite" } }, el("h3", { textContent: progress.text }), progress.total ? el("div", { className: "meter", data: { role: "progressbar", "aria-valuenow": progress.done, "aria-valuemax": progress.total } }, el("i", { style: `width:${Math.max(2, progress.done / progress.total * 100)}%` })) : el("div", { className: "meter busy" }, el("i")),
-        note(`${progress.total ? `${progress.done} of ${progress.total} requests done. ` : ""}This takes some minutes. You can look around; keep ArchLens running.${progress.level === 2 ? " If you stop, what Claude read so far is kept." : ""}`), el("div", { className: "bar" }, btn("Stop", () => askReader("stop", { method: "POST" }).catch(() => {})))) : null,
+      progress?.pieces ? teamProgress(progress) : null,
+      progress && !progress.pieces ? el("div", { className: "block", style: "gap:10px", data: { "aria-live": "polite" } }, el("h3", { textContent: progress.text }), progress.total ? el("div", { className: "meter", data: { role: "progressbar", "aria-valuenow": progress.done, "aria-valuemax": progress.total } }, el("i", { style: `width:${Math.max(2, progress.done / progress.total * 100)}%` })) : el("div", { className: "meter busy" }, el("i")),
+        note(`${progress.total ? `${progress.done} of ${progress.total} requests done. ` : ""}${timeLeft(progress)}This takes some minutes. You can look around; keep ArchLens running.${progress.level > 1 ? " If you stop, what Claude read so far is kept." : ""}`), el("div", { className: "bar" }, btn("Stop", () => askReader("stop", { method: "POST" }).catch(() => {})))) : null,
       loading ? note("Finding what would be sent…") : null,
-      offer?.isUpToDate ? note("Nothing changed since Claude read it. There is nothing to send.") : null,
-      offer && !offer.isUpToDate ? el("div", { className: "block" },
+      offer?.isUpToDate && !progress ? note("Nothing changed since Claude read it. There is nothing to send.") : null,
+      offer && !progress && !offer.isUpToDate ? el("div", { className: "block" },
         el("div", { className: "stack", style: "gap:6px" }, el("h3", { textContent: "Before anything is sent…" }),
           facts,
           offer.leftOut.length ? el("p", { className: "second", textContent: `Never sent, because the names sound secret: ${offer.leftOut.map(base).join(", ")}.` }) : null),
         offer.hasClaude ? null : notice("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again."),
         files,
         see,
-        el("div", { className: "bar", style: "gap:12px" }, btn(level === 2 ? "See the first request" : "See what is sent", event => { see.hidden = !see.hidden; event.target.textContent = see.hidden ? level === 2 ? "See the first request" : "See what is sent" : "Hide it" }), start)) : null,
+        el("div", { className: "bar", style: "gap:12px" }, btn(level > 1 ? "See the first request" : "See what is sent", event => { see.hidden = !see.hidden; event.target.textContent = see.hidden ? level > 1 ? "See the first request" : "See what is sent" : "Hide it" }), start)) : null,
       !offer && !progress && !loading ? el("div", { className: "bar" }, record ? el("span", { textContent: `${plural(stale, "file")} changed since Claude read the code. The ticks are for the code as it is now.` }) : null, btn(record ? "See what would be sent" : "Try again", offerReading)) : null,
     ].filter(Boolean))
   }
@@ -2201,21 +2219,21 @@ function sending() {
 }
 
 function levelPage() {
-  const { characters, budget, files, alone, levels, level: chosen } = D.reading, share = Math.round(budget / Math.max(1, characters) * 100)
+  const { characters, budget, files, alone, team, levels, level: chosen } = D.reading, share = Math.round(budget / Math.max(1, characters) * 100)
   const level = (number, title, text, facts, used) => {
-    const ready = number < 3, result = levels[number], on = number === chosen
-    return el("section", { className: `card level ${!ready ? "soon" : on ? "on" : ""}`, data: { "aria-disabled": ready ? null : "true" } },
-      ready && number > 1 ? null : el("span", { className: `vtag ${ready ? "now" : ""}`, textContent: ready ? "Recommended" : "Coming soon" }), el("small", { textContent: `Level ${number}` }), el("h2", { textContent: title }), el("p", { className: "second", textContent: text }),
+    const result = levels[number], on = number === chosen
+    return el("section", { className: `card level ${on ? "on" : ""}` },
+      number > 1 ? null : el("span", { className: "vtag now", textContent: "Recommended" }), el("small", { textContent: `Level ${number}` }), el("h2", { textContent: title }), el("p", { className: "second", textContent: text }),
       el("dl", {}, facts.map(([name, value]) => el("div", {}, el("dt", { textContent: name }), el("dd", { textContent: value }))),
         el("div", {}, el("dt", { textContent: "Plan usage" }), el("dd", {}, el("span", { className: "uses", data: { role: "img", "aria-label": `${used} of 5` } }, [1, 2, 3, 4, 5].map(each => el("i", { className: each <= used ? "on" : "" }))))),
         result ? el("div", {}, el("dt", { textContent: "Result" }), el("dd", { textContent: `${result.checks.links.filter(({ verdict }) => verdict === "match").length} of ${plural(result.checks.links.length, "link")} ticked, ${readAt(result.record.date)}` })) : null),
-      ready ? el("div", { className: "bar", style: "gap:12px" }, result ? btn("Show the result", () => { chooseLevel(number); go("how") }) : null, on ? null : btn(`Choose level ${number}`, () => { chooseLevel(number); render() })) : null)
+      el("div", { className: "bar", style: "gap:12px" }, result ? btn("Show the result", () => { chooseLevel(number); go("how") }) : null, on ? null : btn(`Choose level ${number}`, () => { chooseLevel(number); render() })))
   }
   return el("div", { className: "page" }, head("Let Claude read the code", "Claude explains the whole app and fills these pages. ArchLens checks every link in the code and ticks the ones it found too."),
     el("div", { className: "levels" },
       level(1, "Reads the map, opens what it needs", "Claude starts from ArchLens’s map and asks for the files it wants to see.", [["Time", readingTime()], ["Code sent", `at most ${share}% of ${plural(files, "file")}`], ["Next time", "changed files only"]], 1),
       level(2, "Reads the code on its own", "Claude does not see ArchLens’s map, so a tick is a second opinion.", [["Time", minutes(alone.seconds)], ["Code sent", `all of ${plural(files, "file")}, ${kilobytes(characters)}`], ["Next time", "changed files only"]], 3),
-      level(3, "A team of Claudes", "Each one reads a piece of a large project, then they put it together.", [["Time", "longer"], ["Code sent", "all of it"], ["Next time", "changed files only"]], 5)),
+      level(3, "A team of Claudes", "Like level 2, but several read at the same time, and a lead puts their notes together.", [["Time", minutes(team.seconds)], ["Code sent", `all of ${plural(files, "file")}, ${kilobytes(characters)}`], ["Next time", "changed files only"]], 3)),
     sending())
 }
 
@@ -2320,7 +2338,7 @@ function claudeHow(picked) {
       el("h3", { textContent: plural(files.length, "file") }), ...rows(files, 6, file => el("li", {}, el("button", { className: "row", onclick: () => go("file", file.path) }, named(D.fileName(file), file.name), el("small", { className: "num", textContent: plural(file.lines, "line") })))))) : null,
     note(`Claude can be wrong. A tick says that ArchLens found the link in the code, not that the sentence is right. ${record.level === 1 ? "Level 1 starts from ArchLens’s map, so many ticks are expected." : "At this level Claude did not see ArchLens’s map: both found it on their own."}`),
     stale || reader.progress || reader.problem ? sending() : null,
-    card(cardHead("What Claude read.", `Level ${record.level}, ${readAt(record.date)}, ${Math.max(1, Math.round(record.seconds / 60))} min. ${record.level === 2 ? `The code of ${plural(record.sent.length, "file")}, ${kilobytes(record.characters)}, in ${plural(record.requests, "request")}, without ArchLens’s map${record.isUpdate ? ". The notes about the other files are from before" : ""}.` : `ArchLens’s map${record.isUpdate ? " of the changed files" : ""} and the code of ${plural(record.sent.length, "file")}, ${kilobytes(record.characters)}.`}`),
+    card(cardHead("What Claude read.", `Level ${record.level}, ${readAt(record.date)}, ${Math.max(1, Math.round(record.seconds / 60))} min. ${record.level > 1 ? `The code of ${plural(record.sent.length, "file")}, ${kilobytes(record.characters)}, in ${plural(record.requests, "request")}, without ArchLens’s map${record.isUpdate ? ". The notes about the other files are from before" : ""}.` : `ArchLens’s map${record.isUpdate ? " of the changed files" : ""} and the code of ${plural(record.sent.length, "file")}, ${kilobytes(record.characters)}.`}`),
       ...rows(record.sent, 4, path => el("li", {}, el("span", { className: "row" }, el("span", { className: "code", textContent: path }))))))
 }
 function claudeFlows(index = 0) {

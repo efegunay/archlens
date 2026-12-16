@@ -28,7 +28,7 @@ struct Serve: AsyncParsableCommand {
         let language = try await project.scan().metadata.language    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
-        let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root), readings = [Reading.Level.map, .alone].map { ReadingCache(root: project.root, level: $0) }
+        let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root), readings = Reading.Level.allCases.map { ReadingCache(root: project.root, level: $0) }
         // With an index of the person's own choice, the copy would not be used. Python has no build.
         let fresh = project.indexStore == nil && language == "swift" ? FreshIndex(project) : nil
         let server = MapServer(port: port, map: { since in
@@ -90,9 +90,9 @@ struct Serve: AsyncParsableCommand {
             }
         }, reading: { action, id, level, skipped in
             switch action {
-            case "preview" where level == 2:
-                let offer = AloneOffer(try await project.scan(), root: project.root, cache: readings[1], skipping: skipped)
-                return try JSONEncoder().encode(AlonePreview(id: await shown.offer(.alone) { try await readAlone(offer, cache: readings[1]) { await shown.reading($0) } }, offer))
+            case "preview" where level == 2 || level == 3:
+                let cache = readings[level - 1], offer = AloneOffer(try await project.scan(), root: project.root, cache: cache, skipping: skipped)
+                return try JSONEncoder().encode(AlonePreview(id: await shown.offer(offer.level) { try await readAlone(offer, cache: cache) { await shown.reading($0) } }, offer))
             case "preview":
                 let offer = ReadingOffer(try await project.scan(), root: project.root, old: readings[0].read())
                 return try JSONEncoder().encode(ReadingPreview(id: await shown.offer(.map) { try await read(offer, cache: readings[0]) { await shown.reading(ReadingProgress(running: true, text: $0)) } }, offer))
@@ -307,7 +307,7 @@ private struct ReadingPreview: Encodable {
     }
 }
 
-/// The same for level 2.
+/// The same for levels 2 and 3.
 private struct AlonePreview: Encodable {
     struct File: Encodable {
         var path: String
@@ -320,12 +320,18 @@ private struct AlonePreview: Encodable {
     /// Every file that can be sent, also the ones left out by the person.
     var files: [File]
     var estimate: Notes.Estimate
+    /// Who reads what, for a team.
+    var pieces: [Piece]
+    var helpers: Int
+    struct Piece: Encodable { var name: String, files: Int, characters: Int }
     var leftOut: [String]
     var isUpToDate: Bool
     var hasClaude = Claude.isInstalled
 
     init(id: String, _ offer: AloneOffer) {
-        (self.id, text, leftOut, isUpToDate, estimate) = (id, offer.text, offer.plan.leftOut, offer.isUpToDate, offer.notes.estimate)
+        (self.id, text, leftOut, isUpToDate, estimate) = (id, offer.text, offer.plan.leftOut, offer.isUpToDate, offer.estimate)
+        helpers = min(offer.helpers, offer.pieces.count)
+        pieces = offer.level == .team ? offer.pieces.map { piece in Piece(name: piece.name, files: piece.files.count, characters: piece.files.reduce(0) { $0 + (offer.plan.files[$1] ?? 0) }) } : []
         let unread = Set(offer.notes.unread), long = Set(offer.notes.tooLarge)
         files = (offer.plan.files.map { File(path: $0.key, characters: $0.value, state: long.contains($0.key) ? "long" : unread.contains($0.key) ? "send" : "known") }
             + offer.plan.skipped.map { File(path: $0, characters: 0, state: "skipped") }).sorted { $0.path < $1.path }
@@ -338,8 +344,9 @@ struct ReadingPage: Encodable {
     var characters: Int
     var budget: Int
     var files: Int
-    /// Level 2 from the start.
+    /// Levels 2 and 3 from the start.
     var alone: Notes.Estimate
+    var team: Notes.Estimate
     var levels: [Int: Result] = [:]
 
     struct Result: Encodable {
@@ -352,7 +359,8 @@ struct ReadingPage: Encodable {
     init(_ graph: Graph, root: URL, caches: [ReadingCache]) {
         let source = projectSource(root), plan = ReadingPlan(graph, withMap: false, source: source)
         (characters, budget, files) = (plan.characters, plan.budget, plan.files.count)
-        alone = Notes(files: plan.files, hashes: plan.hashes, known: [:], source: source).estimate
+        let notes = Notes(files: plan.files, hashes: plan.hashes, known: [:], source: source)
+        (alone, team) = (notes.estimate(), notes.estimate(AloneOffer.split(graph, notes), helpers: AloneOffer.helpers))
         for record in caches.compactMap({ $0.read() }) {
             let skipped = record.skipped ?? [], now = skipped.isEmpty ? plan : ReadingPlan(graph, withMap: false, skipping: skipped, source: source), changes = now.changes(since: record.hashes)
             levels[record.level.rawValue] = Result(record: record, checks: Comparison(record.reading, graph: graph, source: source), stale: changes.changed.count + changes.deleted.count)
