@@ -2088,7 +2088,7 @@ function drawer() {
   $("drawer").replaceChildren(el("b", { textContent: "Who draws the map" }),
     el("div", { className: "seg", data: { role: "group", "aria-label": "Who draws the map" } }, [["archlens", "ArchLens"], ["claude", "Claude reads the code"]].map(([who, name]) =>
       el("button", { textContent: name, data: { "aria-pressed": String((who === "claude") === on) }, onclick: () => choose(who) }))),
-    on ? el("small", { textContent: state }) : null)
+    ...on ? [el("small", { textContent: state })] : [])
 }
 
 /** shortcut: from one measured run (325,000 characters in 110 seconds); measure more when it is far off. */
