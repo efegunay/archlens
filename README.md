@@ -48,6 +48,15 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 - `claude` runs without tools, plugins, project files or a saved session.
 - At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
 
+## Let Claude read the code
+
+“Who draws the map” on the left switches “How it works” and “What happens when…” from ArchLens's own map to one that Claude writes. `archlens read --level 1 ~/MyApp` does the same in the terminal. It is off until you ask for it, and works the same for every language.
+
+- **Level 1** sends ArchLens's map as text (paths, names, comments, who calls whom), then the files Claude asks for: at most 12% of the code and 200,000 characters, in at most 4 requests. Levels 2 (the code without the map) and 3 (several Claudes) are not built yet.
+- You first see the exact text and the limit. Nothing is sent before you press Start, or answer `y`. `--dry-run` only shows it. Claude gets no tools; ArchLens reads the files itself, and only source files of the map inside the project. Tests and files whose names sound secret are never sent, and what looks like a key is cut out.
+- ArchLens then checks every link and step: **✓** it found that call too, **?** the code is there but ArchLens has no such link (often two programs that talk over a network), **!** the file or name is not in the project, **+** a link that Claude left out. A tick is about the link, not the sentence. Level 1 starts from ArchLens's map, so many ticks are expected.
+- The result is kept in `~/Library/Caches/ArchLens`. The ticks are made again for the code as it is now; after an edit only the changed files are sent again, when you ask for it.
+
 ## Better descriptions with Claude
 
 The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Claude write the sentences for parts, types, functions and properties. It is off until you ask for it, and uses the same `claude` command.

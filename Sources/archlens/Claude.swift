@@ -17,7 +17,30 @@ struct Claude: Sendable {
         (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/claude") }
     }
 
-    func answer(to text: String, instructions: String) async throws -> String {
+    /// An answer with what it took.
+    struct Report: Decodable, Sendable {
+        struct Usage: Decodable, Sendable {
+            var input_tokens: Int?
+            var cache_creation_input_tokens: Int?
+            var cache_read_input_tokens: Int?
+            var output_tokens: Int?
+        }
+        var result: String?
+        var is_error: Bool?
+        var usage: Usage?
+    }
+
+    func report(to text: String, instructions: String) async throws -> Report {
+        let answer = try await answer(to: text, instructions: instructions, format: "json")
+        guard let report = try? JSONDecoder().decode(Report.self, from: Data(answer.utf8)), report.is_error != true, report.result != nil else {
+            throw Problem("Claude could not answer: \(Self.said(answer).prefix(300))")
+        }
+        return report
+    }
+    /// The words in an answer, also when it is JSON.
+    private static func said(_ answer: String) -> String { (try? JSONDecoder().decode(Report.self, from: Data(answer.utf8)))?.result ?? answer }
+
+    func answer(to text: String, instructions: String, format: String = "text") async throws -> String {
         // An empty directory and no tools or customizations: nothing but `text` and `instructions` can be sent.
         let directory = URL.temporaryDirectory.appending(path: "archlens-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -33,7 +56,7 @@ struct Claude: Sendable {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/env")
         process.arguments = [command, "--print", "--safe-mode", "--tools", "", "--no-session-persistence",
-                             "--output-format", "text", "--system-prompt", instructions]
+                             "--output-format", format, "--system-prompt", instructions]
         process.currentDirectoryURL = directory
         process.standardInput = try file("input", text)
         process.standardOutput = output
@@ -66,7 +89,7 @@ struct Claude: Sendable {
             throw Problem("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again.")
         }
         // `claude` reports some problems, such as a missing login, as its answer.
-        let problem = try [read(errors), answer].first { !$0.isEmpty } ?? "it stopped with code \(process.terminationStatus)"
+        let problem = try [read(errors), Self.said(answer)].first { !$0.isEmpty } ?? "it stopped with code \(process.terminationStatus)"
         throw Problem("Claude could not write the summary: \(problem)")
     }
 }

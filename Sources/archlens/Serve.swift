@@ -28,7 +28,7 @@ struct Serve: AsyncParsableCommand {
         let language = try await project.scan().metadata.language    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
-        let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root)
+        let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root), readings = ReadingCache(root: project.root)
         // With an index of the person's own choice, the copy would not be used. Python has no build.
         let fresh = project.indexStore == nil && language == "swift" ? FreshIndex(project) : nil
         let server = MapServer(port: port, map: { since in
@@ -49,7 +49,8 @@ struct Serve: AsyncParsableCommand {
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
                                lineCounts: diffs.mapValues(Git.lineCounts), request: request, requestID: await shown.set(request),
                                history: try? git.history(30),
-                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePatterns).isEmpty) ?? false, pictures: .read(project.root), ides: IDE.installed(for: language)).json()
+                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePatterns).isEmpty) ?? false, pictures: .read(project.root), ides: IDE.installed(for: language),
+                               reading: ReadingPage(graph, root: project.root, record: readings.read())).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
@@ -87,6 +88,24 @@ struct Serve: AsyncParsableCommand {
             default:
                 return try JSONEncoder().encode(await shown.progress)
             }
+        }, reading: { action, id in
+            switch action {
+            case "preview":
+                let offer = ReadingOffer(try await project.scan(), root: project.root, old: readings.read())
+                return try JSONEncoder().encode(ReadingPreview(id: await shown.offer(offer), offer))
+            case "start":
+                guard let offer = await shown.acceptReading(id) else {
+                    throw Problem("This was already started, or the page is old. Reload it to see what would be sent now.")
+                }
+                Task {
+                    do {
+                        try await read(offer, cache: readings) { await shown.reading($0) }
+                        await shown.endReading(nil)
+                    } catch { await shown.endReading(error.localizedDescription) }
+                }
+            default: break
+            }
+            return try JSONEncoder().encode(await shown.readingProgress)
         }, screens: { action, id, skipped in
             switch action {
             case "preview":
@@ -173,6 +192,24 @@ private actor Shown {
         progress = DescriptionProgress(running: true, total: requests.count)
         return (offered.plan, requests)
     }
+    // And for the code that Claude reads.
+    private var offeredReading: (id: String, offer: ReadingOffer)?
+    private(set) var readingProgress = ReadingProgress()
+
+    func offer(_ offer: ReadingOffer) -> String {
+        let id = UUID().uuidString
+        offeredReading = (id, offer)
+        return id
+    }
+    func acceptReading(_ id: String?) -> ReadingOffer? {
+        guard !readingProgress.running, let offeredReading, offeredReading.id == id else { return nil }
+        self.offeredReading = nil
+        readingProgress = ReadingProgress(running: true, text: "Starting…")
+        return offeredReading.offer
+    }
+    func reading(_ text: String) { readingProgress.text = text }
+    func endReading(_ problem: String?) { readingProgress = ReadingProgress(problem: problem) }
+
     func describing(done: Int) { progress.done = done }
     func described(_ better: Better, undescribed: Int, problem: String?) {
         progress = DescriptionProgress(running: false, done: progress.done, total: progress.total, problem: problem, better: better, undescribed: undescribed)
@@ -241,6 +278,54 @@ private struct DescriptionProgress: Encodable {
     var undescribed: Int?
 }
 
+private struct ReadingProgress: Encodable {
+    var running = false
+    var text = ""
+    var problem: String?
+}
+
+/// What the page shows before Claude reads anything.
+private struct ReadingPreview: Encodable {
+    var id: String
+    /// The first request, exactly.
+    var text: String
+    /// Characters of code that can follow it, when Claude asks for them.
+    var budget: Int
+    var requests = ReadingTalk.mostRequests
+    var leftOut: [String]
+    /// Nil for a first reading.
+    var changed: [String]?
+    var isUpToDate: Bool
+    var hasClaude = Claude.isInstalled
+
+    init(id: String, _ offer: ReadingOffer) {
+        (self.id, text, leftOut, isUpToDate) = (id, offer.text, offer.plan.leftOut, offer.isUpToDate)
+        (budget, changed) = (offer.plan.budget - offer.talk.characters, offer.changed.map { $0 + offer.deleted })
+    }
+}
+
+/// Claude's map with ArchLens's ticks, as the code is now, and how large a reading would be.
+struct ReadingPage: Encodable {
+    /// All code of the project without tests, and the part of it that level 1 can send.
+    var characters: Int
+    var budget: Int
+    var files: Int
+    var record: ReadingRecord?
+    var checks: Comparison?
+    /// Files that are different since Claude read them.
+    var stale = 0
+
+    init(_ graph: Graph, root: URL, record: ReadingRecord?) {
+        let source = projectSource(root), plan = ReadingPlan(graph, withMap: false, source: source)
+        (characters, budget, files) = (plan.characters, plan.budget, plan.files.count)
+        guard let record else { return }
+        self.record = record
+        checks = Comparison(record.reading, graph: graph, source: source)
+        let changes = plan.changes(since: record.hashes)
+        stale = changes.changed.count + changes.deleted.count
+    }
+}
+
 /// What the page shows before anything is sent.
 private struct DescriptionOffer: Encodable {
     var id: String
@@ -288,6 +373,7 @@ private struct MapData: Encodable {
     var uncommitted: Bool
     var pictures: ScreenPictures
     var ides: [IDE]
+    var reading: ReadingPage
     /// In the order to show them.
     var effectKinds = Effect.Kind.allCases
     var effectWords = Dictionary(uniqueKeysWithValues: Effect.Kind.allCases.map { ($0.rawValue, $0.words) })
@@ -319,6 +405,8 @@ struct MapServer: Sendable {
     let open: @Sendable (String, Int?, String?) async throws -> Void
     /// Claude's descriptions: `preview`, `start` with the preview's id, or `progress`.
     var descriptions: @Sendable (String, String?) async throws -> Data = { _, _ in throw Problem("Not available") }
+    /// The code read by Claude: `preview`, `start` with the preview's id, or `progress`.
+    var reading: @Sendable (String, String?) async throws -> Data = { _, _ in throw Problem("Not available") }
     /// Pictures of the screens: `preview`, `start` with the preview's id and the screens to leave out, `stop` or `progress`.
     var screens: @Sendable (String, String?, [String]) async throws -> Data = { _, _, _ in throw Problem("Not available") }
     var picture: @Sendable (String) async -> Data? = { _ in nil }
@@ -403,11 +491,11 @@ struct MapServer: Sendable {
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }
-        case "GET /descriptions/preview", "GET /descriptions/progress", "POST /descriptions/start":
+        case "GET /descriptions/preview", "GET /descriptions/progress", "POST /descriptions/start", "GET /reading/preview", "GET /reading/progress", "POST /reading/start":
             let isStart = target.hasPrefix("POST")
             guard !isStart || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
             do {
-                return Self.response("200 OK", "application/json", try await descriptions(isStart ? "start" : target.hasSuffix("preview") ? "preview" : "progress", value("id")))
+                return Self.response("200 OK", "application/json", try await (target.prefix { $0 != "?" }.contains("/reading/") ? reading : descriptions)(isStart ? "start" : target.hasSuffix("preview") ? "preview" : "progress", value("id")))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }
