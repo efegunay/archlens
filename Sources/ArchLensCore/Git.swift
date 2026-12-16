@@ -1,5 +1,40 @@
 import Foundation
 
+/// What happened to a project lately, to choose a commit from.
+public struct History: Encodable, Sendable {
+    public struct Entry: Encodable, Sendable {
+        public var id: String
+        public var author: String
+        /// ISO 8601, with the author's time zone.
+        public var date: String
+        public var subject: String
+        /// Written with Claude, as the author or a `Co-Authored-By` says.
+        public var ai: Bool
+        /// Only the files of the project, when it is a part of a repository.
+        public var files: [String]
+    }
+
+    /// A branch with commits that `HEAD` does not have.
+    public struct Branch: Encodable, Sendable {
+        public var name: String
+        public var tip: String
+        /// The entry it starts from.
+        public var base: String
+        public var count: Int
+        public var author: String
+        public var date: String
+        public var subject: String
+        /// The entry that brought its work in as one commit.
+        public var mergedAs: String?
+    }
+
+    /// Newest first. Of a merge only the side it was merged into.
+    public var commits: [Entry]
+    /// What the oldest of them is compared with.
+    public var before: String
+    public var branches: [Branch]
+}
+
 /// Reads a repository; never writes to it.
 public struct Git: Sendable {
     public struct Failure: LocalizedError {
@@ -15,6 +50,7 @@ public struct Git: Sendable {
 
     /// The full id of `name`, such as a branch or `HEAD~3`.
     public func commit(_ name: String) throws -> String {
+        if name == Self.emptyTree { return name }
         // `--end-of-options`: a name that starts with a dash is not an option.
         do {
             return try text("rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}")
@@ -31,21 +67,53 @@ public struct Git: Sendable {
     }
 
     public func commits(since base: String) throws -> [Commit] {
-        try log(base == Self.emptyTree ? "HEAD" : "\(base)..HEAD", "--", ".")
-    }
-
-    /// The last commits, newest first. Of a merge only the side it was merged into.
-    public func recent(_ count: Int) throws -> [Commit] { try log("--first-parent", "-n", "\(count)", "HEAD") }
-
-    private func log(_ arguments: String...) throws -> [Commit] {
         let format = "%h%x1f%an%x1f%s%x1f%(trailers:key=Co-Authored-By,valueonly,separator=%x1e)"
-        return try text(["log", "--format=" + format] + arguments).split(separator: "\n").map { line in
+        return try text("log", "--format=" + format, base == Self.emptyTree ? "HEAD" : "\(base)..HEAD", "--", ".").split(separator: "\n").map { line in
             let parts = line.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
             return Commit(id: parts[0], author: parts[1], subject: parts[2],
                           coAuthors: parts[3].split(separator: "\u{1e}").map {
                               $0.prefix { $0 != "<" }.trimmingCharacters(in: .whitespaces)
                           })
         }
+    }
+
+    /// The last commits, and the branches that start from one of them.
+    public func history(_ count: Int) throws -> History {
+        let format = "%x1d%h%x1f%an%x1f%aI%x1f%s%x1f%(trailers:key=Co-Authored-By,valueonly,separator=%x1e)"
+        let commits = try text("-c", "core.quotePath=false", "log", "--first-parent", "--name-only", "--no-renames", "--relative", "-n", "\(count)", "--format=" + format, "HEAD")
+            .split(separator: "\u{1d}").map { block in
+                let lines = block.split(separator: "\n").map(String.init)
+                let parts = lines[0].split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
+                return History.Entry(id: parts[0], author: parts[1], date: parts[2], subject: parts[3],
+                                     ai: (parts[1] + parts[4]).localizedCaseInsensitiveContains("claude"), files: Array(lines.dropFirst()))
+            }
+        guard let oldest = commits.last?.id else { throw Failure(message: "There are no commits yet.") }
+        return History(commits: commits, before: (try? commit(oldest + "^")) ?? Self.emptyTree, branches: try branches(from: commits))
+    }
+
+    private func branches(from commits: [History.Entry]) throws -> [History.Branch] {
+        let upstream = try? text("rev-parse", "--symbolic-full-name", "@{upstream}").trimmingCharacters(in: .whitespacesAndNewlines)
+        // shortcut: the 40 newest, three git processes each; read all in one when a project needs more.
+        let refs = try text("for-each-ref", "--contains=" + commits[commits.count - 1].id, "--no-merged=HEAD", "--sort=-committerdate", "--count=40",
+                            "--format=%(refname)%1f%(objectname)%1f%(symref)", "refs/heads", "refs/remotes")
+        // The same branch here and on the server is one.
+        var seen: Set<String> = []
+        return try refs.split(separator: "\n").map { $0.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init) }
+            .filter { $0[2].isEmpty && $0[0] != upstream }
+            .sorted { $0[0].hasPrefix("refs/heads/") && !$1[0].hasPrefix("refs/heads/") }
+            .compactMap { ref in
+                guard seen.insert(ref[1]).inserted else { return nil }
+                let base = try text("merge-base", "HEAD", ref[1])
+                guard let start = commits.firstIndex(where: { base.hasPrefix($0.id) }) else { return nil }
+                let own = try text("log", "--format=%h%x1f%an%x1f%aI%x1f%s", "HEAD..\(ref[1])").split(separator: "\n")
+                    .map { $0.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init) }
+                let subjects = Set(own.map { $0[3] })
+                let files = Set(try text("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--no-ext-diff", "--relative", "HEAD...\(ref[1])").split(separator: "\n").map(String.init))
+                // A squash merge keeps a subject and adds the number of the pull request. One without all files took only a part of the branch.
+                let merged = commits[..<start].first { subjects.contains($0.subject.replacing(/\ \(#\d+\)$/, with: "")) && files.isSubset(of: $0.files) }
+                return History.Branch(name: ref[0].split(separator: "/").dropFirst(ref[0].hasPrefix("refs/heads/") ? 2 : 3).joined(separator: "/"),
+                                      tip: own[0][0], base: commits[start].id, count: own.count, author: own[0][1], date: own[0][2], subject: own[0][3], mergedAs: merged?.id)
+            }
     }
 
     /// Files that differ between `base` and the working tree, new untracked ones included.

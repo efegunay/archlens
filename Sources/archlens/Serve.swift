@@ -47,7 +47,7 @@ struct Serve: AsyncParsableCommand {
             let plain = Plain(graph, readme: readme), plan = project.plan(graph, plain), written = cache.read()
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
-                               recent: (try? git.recent(15)) ?? [],
+                               history: try? git.history(30),
                                uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false, pictures: .read(project.root)).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
@@ -292,7 +292,7 @@ private struct MapData: Encodable {
     var request: SummaryRequest?
     var requestID: String?
     /// To choose what to compare with.
-    var recent: [Commit]
+    var history: History?
     var uncommitted: Bool
     var pictures: ScreenPictures
     /// In the order to show them.

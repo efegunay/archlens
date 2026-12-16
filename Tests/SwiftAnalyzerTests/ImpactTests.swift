@@ -255,9 +255,41 @@ private let app = """
     try repository.commit("aside")
     try repository.git("checkout", "-q", "-")
     try repository.git("merge", "-q", "--no-ff", "-m", "merge", "side")
-    let recent = try git.recent(15)
-    #expect(recent.map(\.subject) == ["merge", "two", "one"])
+    let history = try git.history(30)
+    #expect(history.commits.map(\.subject) == ["merge", "two", "one"])
+    #expect(history.commits.map(\.files) == [["App/C.swift"], ["App/B.swift"], ["App/A.swift"]])
     // The second one is what the last commit is compared with.
-    #expect(try git.beforeLastCommit().hasPrefix(recent[1].id))
-    #expect(try git.recent(1).count == 1)
+    #expect(try git.beforeLastCommit().hasPrefix(history.commits[1].id))
+    // Nothing comes before the first commit, and that can be compared with too.
+    #expect(try git.commits(since: git.commit(history.before)).count == 4)
+    #expect(try git.commit(git.history(1).before).hasPrefix(history.commits[1].id))
+    // "side" is merged.
+    #expect(history.branches.isEmpty)
+}
+
+@Test func historyHasTheSideBranches() throws {
+    let repository = try Repository(), git = Git(root: repository.root)
+    func add(_ name: String, _ title: String) throws {
+        try repository.write("App/\(name).swift", "func \(name.lowercased())() {}")
+        try repository.commit(title)
+    }
+    try add("A", "one")
+    try add("B", "two")
+    try repository.git("checkout", "-q", "-b", "fix/done")
+    try add("C", "fix: three")
+    try repository.git("checkout", "-q", "-b", "half")
+    try add("D", "not merged")
+    try repository.git("checkout", "-q", "-b", "open", "HEAD~2")
+    try add("E", "open")
+    try repository.git("checkout", "-q", "-b", "current", "open~1")
+    try add("C", "fix: three (#7)\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+
+    let history = try git.history(30), branches = history.branches.sorted { $0.name < $1.name }
+    #expect(history.commits.map(\.ai) == [true, false, false])
+    #expect(branches.map(\.name) == ["fix/done", "half", "open"])
+    #expect(branches.map(\.count) == [1, 2, 1])
+    #expect(branches.map(\.base) == Array(repeating: history.commits[1].id, count: 3))
+    #expect(branches.map(\.mergedAs) == [history.commits[0].id, nil, nil])
+    // A branch from before the oldest commit has nowhere to start.
+    #expect(try git.history(1).branches.isEmpty)
 }

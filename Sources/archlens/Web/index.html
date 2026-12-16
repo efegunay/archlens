@@ -353,7 +353,6 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 .answer { display: grid; gap: 8px; padding: 20px; margin-bottom: 8px; border-radius: 20px; background: var(--well); }
 .answer p { white-space: pre-wrap; max-width: 72ch; }
 .btn:disabled { opacity: .5; cursor: default; }
-.range { max-width: min(360px, 100%); }
 pre { margin: 0; max-height: 40vh; overflow: auto; padding: 16px; border-radius: 14px; background: var(--well); font: 12px/18px var(--mono); letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .meter.busy i { width: 40%; animation: busy 1.2s infinite alternate var(--ease); }
 @keyframes busy { to { transform: translateX(150%); } }
@@ -487,6 +486,72 @@ button.uml:hover { background: var(--fill); }
 }
 .motion-dot { position: absolute; top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 5px color-mix(in srgb, var(--link) 28%, transparent); pointer-events: none; z-index: 3; }
 .way .stem { transform-origin: top; }
+/* Which version? */
+#versionPick { margin-top: 14px; }
+.vchip { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 12px; background: color-mix(in srgb, var(--orange) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 45%, transparent); transition: background-color .2s var(--ease); }
+.vchip:hover { background: color-mix(in srgb, var(--orange) 22%, transparent); }
+.vchip[aria-current] { box-shadow: inset 0 0 0 2px var(--orange); }
+.vchip i { width: 10px; height: 10px; border-radius: 50%; background: var(--orange); flex: none; }
+.vchip span { display: grid; line-height: 18px; }
+.vchip small { font-size: 12px; color: var(--second); }
+.vchip b { font-weight: 500; font-size: 14px; }
+.vpage { gap: 28px; }
+.vswitch { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--second); cursor: pointer; }
+.vquicks { gap: 8px; }
+.vquicks > small { margin-right: 4px; }
+.vquick { min-height: 32px; padding: 0 14px; font-size: 13px; }
+.vbody { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.vbody > .card { padding: 28px 20px 40px; }
+.vpick { position: sticky; top: 24px; display: grid; gap: 14px; justify-items: start; }
+.vpick h2 { font-size: 26px; line-height: 30px; }
+.vends { display: grid; gap: 6px; width: 100%; font-size: 14px; }
+.vends li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; }
+.vstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; padding: 12px 0; border-block: 1px solid var(--line); }
+.vstats div { display: grid; }
+.vstats b { font: 600 24px/28px -apple-system, "SF Pro Display", system-ui; color: var(--orange-text); }
+.vgraph { position: relative; }
+.vtree { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 1; }
+.vtree .trunk { stroke: var(--wire); stroke-width: 3; fill: none; stroke-linecap: round; }
+.vtree .side { stroke: var(--tile); stroke-width: 2.5; fill: none; }
+.vtree .side.merged { stroke: color-mix(in srgb, var(--green) 45%, var(--tile)); }
+.vtree .side.open { stroke-dasharray: 5 5; stroke: var(--wire); }
+.vtree .tip { fill: var(--card); stroke: var(--wire); stroke-width: 2; }
+.vtree .range { stroke: var(--orange); stroke-width: 6; fill: none; stroke-linecap: round; transition: d .25s var(--ease); }
+.vtree .dot { fill: var(--card); stroke: var(--wire); stroke-width: 2.5; transition: fill .2s var(--ease), stroke .2s var(--ease); }
+.vtree .dot.in { fill: var(--orange); stroke: var(--orange); }
+.vtree .dot.now { fill: var(--card); stroke: var(--blue); stroke-width: 3; }
+.vtree .front { fill: var(--link); filter: drop-shadow(0 0 6px var(--link)); transition: opacity .3s; }
+.vrow { position: absolute; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 12px; border-radius: 12px; z-index: 2; }
+.vgraph.growing .vrow { opacity: 0; transform: translateY(8px); transition: opacity .3s var(--ease), transform .3s var(--ease); }
+.vgraph.growing .vrow.on { opacity: 1; transform: none; }
+button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
+.vrow .vtext { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; line-height: 20px; }
+.vrow .vtitle { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vrow .vtitle > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vrow small { font-size: 12px; }
+.vrow .id { color: var(--second); font-size: 12px; }
+.vrow.day span { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--second); align-self: end; padding-bottom: 6px; }
+.vrow.now b { font-size: 17px; }
+.vrow.branch { color: var(--second); font-size: 13px; }
+.vrow.branch .code { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vrow.branch .vtext > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vtag { display: inline-block; padding: 0 7px; border-radius: 7px; font-size: 11px; line-height: 17px; font-weight: 500; letter-spacing: 0; white-space: nowrap; flex: none; }
+.vtag.kind { background: var(--well); color: var(--second); }
+.vrow.in .vtag.kind { background: color-mix(in srgb, var(--orange) 22%, transparent); color: var(--orange-text); }
+.vtag.merged { color: var(--green); box-shadow: inset 0 0 0 1px currentColor; }
+.vtag.open { color: var(--second); box-shadow: inset 0 0 0 1px currentColor; }
+.vband { position: absolute; left: 0; right: 0; top: 0; border-radius: 16px; background: color-mix(in srgb, var(--orange) 10%, transparent); transition: height .25s var(--ease); z-index: 0; }
+.vband span { position: absolute; right: 12px; top: 10px; font-size: 12px; font-weight: 500; color: var(--orange-text); }
+.vline { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--orange); z-index: 3; transition: top .25s var(--ease); outline: 0; cursor: ns-resize; touch-action: none; }
+.vline.held { transition: none; }
+.vline .grip { position: absolute; left: 8px; top: -15px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--orange); color: #1d1d1f; font-weight: 700; box-shadow: 0 2px 8px #0003; }
+.vline:focus-visible .grip { outline: 3px solid color-mix(in srgb, var(--blue) 60%, transparent); }
+.vline .older { position: absolute; right: 12px; top: -10px; font-size: 12px; color: var(--second); background: var(--card); padding: 0 6px; }
+.changed-from { display: inline-flex; align-items: center; gap: 8px; }
+.changed-from i { width: 10px; height: 10px; border-radius: 50%; background: var(--orange); }
+@media (max-width: 900px) { .vbody { grid-template-columns: minmax(0, 1fr); } .vpick { position: static; } }
+@media (max-width: 760px) { .vrow .id { display: none; } }
+:root[data-motion="off"] .vpage * { transition: none !important; }
 </style>
 </head>
 <body>
@@ -495,6 +560,7 @@ button.uml:hover { background: var(--fill); }
   <div class="project"><b id="project"></b><small id="root"></small></div>
   <button class="find" id="find"></button>
   <nav aria-label="Pages"></nav>
+  <div id="versionPick"></div>
   <footer>
     <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><small class="live" id="live" hidden></small><button class="link">Why some are guesses</button></div>
     <button class="btn" id="theme"></button>
@@ -525,6 +591,7 @@ const svg = (tag, attributes, text = "") => {
   return node
 }
 const ICONS = {
+  version: "M6 3v18M6 21a0 0 0 0 0 0 0M18 6a2.500 2.500 0 1 0 0 .01M18 8.500c0 5-12 3-12 8M6 6a2.500 2.500 0 1 0 0 .01",
   home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", how: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", phone: "M7 2h10v20H7zM11 18.500h2", person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0", apps: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
   flows: "M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 8h8", changes: "M4 20h16M5 15 15 5l4 4L9 19H5z", tour: "M5 21V4h13l-3 4.5L18 13H5",
@@ -676,6 +743,9 @@ function load(data) {
 
   D.changes = impact?.changeSet.changes ?? []
   D.commits = impact?.changeSet.commits ?? []
+  // What each pick is compared with: the commit under it.
+  D.bases = D.history ? [...D.history.commits.map(commit => commit.id), D.history.before] : []
+  pick.count = D.picked = D.bases.findIndex(id => impact?.changeSet.base.startsWith(id))
   D.changed = group(D.changes, change => change.path)
   // A deleted file is in no module any more.
   const inTests = change => D.fileAt.get(change.path)?.module.test ?? /Tests\//.test(change.path)
@@ -1893,18 +1963,9 @@ function shotWith(tap) {
   return id ? card(el("h3", { textContent: "Where it is" }), shot(id, tap), note("Made-up values. Pick another button on the picture to see what it does.")) : null
 }
 
-const short = (text, limit = 30) => text.length > limit ? `${text.slice(0, limit)}…` : text
-/** What to compare with. Reloads the page, so the address keeps it. */
+/** What is compared, and the way to pick something else. */
 function rangeMenu() {
-  const { recent } = D, now = D.impact?.changeSet.base ?? ""
-  const options = recent.map(({ id }, index) => ({ id, text: index === 0 ? "My uncommitted work"
-    : index === 1 ? `Last commit: ${short(recent[0].subject)}` : `Last ${index} commits, from: ${short(recent[index - 1].subject)}` }))
-  if (!options.some(option => now.startsWith(option.id))) options.unshift({ id: "", text: !now ? "Choose what to compare" : recent.length === 1 ? "Everything so far" : `Since ${now.slice(0, 7)}` })
-  return recent.length ? el("select", { className: "btn range", data: { "aria-label": "Compare with" }, onchange: event => {
-    const query = new URLSearchParams(location.search)
-    event.target.value ? query.set("since", event.target.value) : query.delete("since")
-    location.search = query
-  } }, options.map(({ id, text }) => el("option", { value: id, textContent: text, selected: id ? now.startsWith(id) : !options.some(option => option.id && now.startsWith(option.id)) }))) : null
+  return D.history ? el("button", { className: "btn changed-from", onclick: () => go("version"), title: "Pick another version" }, el("i"), `${pickName(pick.count)} · Change`) : null
 }
 
 // MARK: Pages
@@ -1996,7 +2057,242 @@ const places = () => el("div", { className: "places" }, D.tour.filter(step => ["
   el("section", { className: `card block${kind === "risky" ? " care" : ""}` }, cardHead(`${title.en}.`, text.en), el("ul", { className: "rows" }, items.map(({ path, name, note }) =>
     el("li", {}, el("button", { className: "row", onclick: () => go("file", path) }, named(D.fileName({ path, name }), name, note.en))))))))
 
+// MARK: Which version?
+// The history of the branch as a tree. Pick a commit: it and everything newer show as Changed on every page.
+// The tree grows as you scroll, like the intro. A click or a key shows all of it; reduced motion shows all at once.
+
+/** How many of the newest commits are compared. 0 is only the work not committed yet, -1 is a commit that is not in the list. */
+const pick = { count: -1, branches: true }
+/** What git compares the first commit with. */
+const NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+const pickName = count => count < 0 ? D.impact?.changeSet.base === NOTHING ? "Everything so far" : D.impact ? `Since ${D.impact.changeSet.base.slice(0, 7)}` : "Choose what to compare"
+  : count === 0 ? "Only unsaved work" : count === 1 ? "The last commit" : `The last ${count} commits`
+/** Loads the map again when another version was picked. The address keeps it. */
+function usePick() {
+  if (pick.count === D.picked) return false
+  const query = new URLSearchParams(location.search)
+  query.set("since", D.bases[pick.count])
+  location.replace(`?${query}${location.hash}`)
+  return true
+}
+const KINDS = { feat: "New", fix: "Fix", test: "Tests", chore: "Setup", docs: "Docs", refactor: "Cleanup", wip: "Unfinished" }
+/** "feat(ui): polish SwiftUI (#130)" → kind "New", text "Polish SwiftUI", number "#130". */
+function said(subject) {
+  const [, kind, text] = subject.match(/^(\w+)(?:\([^)]*\))?!?:\s*(.*)$/) ?? [, "", subject]
+  const [, rest, number] = text.match(/^(.*?)\s*\((#\d+)\)$/) ?? [, text, ""]
+  return { kind: KINDS[kind] ?? null, text: sentence(rest), number }
+}
+const dayOf = iso => new Date(iso).toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" })
+const timeOf = iso => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })
+const swiftCount = files => files.filter(path => path.endsWith(".swift")).length
+
+/** The commits compared, and their files. */
+function picked() {
+  const commits = D.history.commits.slice(0, Math.max(0, pick.count)), files = [...new Set(commits.flatMap(commit => commit.files))]
+  return { commits, files, swift: swiftCount(files), ai: commits.filter(commit => commit.ai).length, before: D.history.commits[pick.count] }
+}
+
+/** The sidebar note: what the pages compare now. On every page, a click away from the tree. */
+function versionChip() {
+  const holder = $("versionPick")
+  if (!D?.history) return
+  holder.replaceChildren(el("button", { className: "vchip", onclick: () => go("version"), title: "Pick another version" },
+    el("i", { data: { "aria-hidden": "true" } }), el("span", {}, el("small", { textContent: "Changed means" }), el("b", { textContent: pickName(pick.count) }))))
+  if (location.hash.startsWith("#version")) holder.firstChild.setAttribute("aria-current", "page")
+}
+
+function versionPage() {
+  const title = head("Which version?", "This is how the code got here, newest on top. Pick a commit: it and everything after it show as Changed on every page.")
+  if (!D.history) return el("div", { className: "page" }, title, notice(D.impactError ?? "There are no commits yet."))
+  const T = 22, LANE = 22, ROW = { now: 76, day: 44, main: 62, branch: 50 }
+  const main = D.history.commits, branches = pick.branches ? D.history.branches : [], rowOf = new Map()
+  // A commit can be written long before it lands, so none counts as older than the one under it.
+  const landed = new Map()
+  for (const commit of main.toReversed()) landed.set(commit.id, Math.max(new Date(commit.date), ...landed.values()))
+  // The rows top to bottom: now, then commits and side branches by time, with a line for each day. A branch is above its start.
+  const items = [...branches.map(branch => ({ kind: "branch", branch, date: Math.max(new Date(branch.date), landed.get(branch.base)) })),
+    ...main.map((commit, index) => ({ kind: "main", commit, index, date: landed.get(commit.id) }))]
+    .sort((a, b) => b.date - a.date)
+  const rows = [{ kind: "now" }]
+  for (const item of items) {
+    if (!rows.at(-1).date || dayOf(item.date) !== dayOf(rows.at(-1).date)) rows.push({ kind: "day", date: item.date })
+    rows.push(item)
+  }
+  let y = 0
+  for (const row of rows) { row.top = y; row.h = ROW[row.kind]; row.y = y + (row.kind === "day" ? row.h - 8 : row.h / 2); y += row.h }
+  const H = y
+  for (const row of rows) rowOf.set(row.commit?.id ?? row.branch, row)
+  // Side branches: each gets a lane that no other uses at the same height.
+  const lanes = []
+  const spans = branches.map(branch => {
+    const base = rowOf.get(branch.base), tip = rowOf.get(branch), into = rowOf.get(branch.mergedAs)
+    return { branch, base, tip, into, top: Math.min(tip.y, into?.y ?? Infinity), bottom: base.y }
+  }).sort((a, b) => a.top - b.top)
+  for (const span of spans) {
+    let lane = lanes.findIndex(end => end < span.top - 20)
+    if (lane < 0) lane = lanes.push(0) - 1
+    lanes[lane] = span.bottom
+    span.x = T + LANE * (lane + 1)
+  }
+  const W = T + LANE * (lanes.length + 1)
+
+  // The drawing.
+  const draw = svg("svg", { class: "vtree", width: W, height: H, viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" })
+  const defs = svg("defs", {}), clip = svg("clipPath", { id: "vgrow" }), clipRect = svg("rect", { x: -20, y: 0, width: W + 40, height: 0 })
+  clip.append(clipRect); defs.append(clip); draw.append(defs)
+  const grown = svg("g", { "clip-path": "url(#vgrow)" })
+  const nowRow = rows[0], last = rows.findLast(row => row.kind === "main")
+  grown.append(svg("path", { class: "trunk", d: `M${T} ${nowRow.y}V${last.y + 40}` }))
+  const curve = (x1, y1, x2, y2) => `C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`
+  for (const { branch, base, tip, into, x } of spans) {
+    let d = `M${T} ${base.y}${curve(T, base.y, x, base.y - 26)}V${tip.y}`
+    if (into) d += `V${into.y + 26}${curve(x, into.y + 26, T, into.y)}`
+    grown.append(svg("path", { class: `side ${into ? "merged" : "open"}`, d }))
+    if (!into) grown.append(svg("path", { class: "side open stub", d: `M${x} ${tip.y}V${tip.y - 18}` }))
+    grown.append(svg("circle", { class: "tip", cx: x, cy: tip.y, r: 4.5 }))
+  }
+  const range = svg("path", { class: "range", d: "" })
+  grown.append(range)
+  const dots = new Map()
+  for (const row of rows) if (row.kind === "main" || row.kind === "now") {
+    const dot = svg("circle", { class: row.kind === "now" ? "dot now" : "dot", cx: T, cy: row.y, r: row.kind === "now" ? 8 : 6 })
+    grown.append(dot); dots.set(row, dot)
+  }
+  const front = svg("circle", { class: "front", cx: T, cy: 0, r: 5 })
+  draw.append(grown, front)
+
+  // The rows of text next to it.
+  const band = el("div", { className: "vband" }, el("span", { textContent: "Shows as Changed" }))
+  const line = el("div", { className: "vline", tabIndex: 0, data: { role: "slider", "aria-label": "Where the changes start", "aria-valuemin": 0, "aria-valuemax": main.length } },
+    el("span", { className: "grip", textContent: "↕" }), el("span", { className: "older", textContent: "Older code: what you compare with" }))
+  const chip = (text, kind) => el("span", { className: `vtag ${kind ?? ""}`, textContent: text })
+  const rowEls = rows.map(row => {
+    const style = `top:${row.top}px;height:${row.h}px;padding-left:${W + 14}px`
+    if (row.kind === "day") return el("div", { className: "vrow day", style }, el("span", { textContent: dayOf(row.date) }))
+    if (row.kind === "now") return el("button", { className: "vrow now", style, onclick: () => choose(0) },
+      el("span", { className: "vtext" }, el("b", { textContent: "Now" }), el("span", { className: "second", textContent: `Your folder as it is. ${D.uncommitted ? "You have uncommitted work." : "No unsaved code changes."}` })))
+    if (row.kind === "branch") {
+      const { branch } = row, into = branch.mergedAs && said(main.find(commit => commit.id === branch.mergedAs).subject)
+      return el("div", { className: "vrow branch", style, title: branch.name },
+        el("span", { className: "vtext" }, el("span", {}, el("span", { className: "code", textContent: branch.name.split("/").at(-1) }),
+          into ? chip(`Merged as ${into.number || "a commit"}`, "merged") : chip("Not merged", "open")),
+          el("small", { className: "second", textContent: `Side branch, ${plural(branch.count, "commit")} · ${timeOf(branch.date)}${branch.author === "Claude" ? " · by Claude" : ""}` })))
+    }
+    const { commit, index } = row, words = said(commit.subject)
+    return el("button", { className: "vrow commit", style, onclick: () => choose(index + 1), data: { "aria-label": `Compare from ${words.text}` } },
+      el("span", { className: "vtext" }, el("span", { className: "vtitle" }, words.kind ? chip(words.kind, "kind") : null, el("span", { textContent: words.text })),
+        el("small", { className: "second" }, [timeOf(commit.date), words.number, plural(commit.files.length, "file"), commit.ai ? "with Claude" : null].filter(Boolean).join(" · "))),
+      el("span", { className: "code id", textContent: commit.id }))
+  })
+  const tree = el("div", { className: "vgraph", style: `height:${H}px` }, band, draw, ...rowEls, line)
+
+  // What is picked, on the right.
+  const side = el("aside", { className: "card vpick" })
+  function paint() {
+    const { commits, files, swift, ai, before } = picked(), edge = pick.count > 0 ? rowOf.get(main[pick.count - 1].id) : nowRow
+    const cut = edge.top + edge.h, from = D.bases[pick.count] ?? D.impact?.changeSet.base ?? ""
+    range.setAttribute("d", `M${T} ${nowRow.y}V${edge.y}`)
+    band.style.height = `${cut - 6}px`
+    band.hidden = pick.count <= 0
+    line.style.top = `${cut}px`
+    line.setAttribute("aria-valuenow", Math.max(0, pick.count))
+    line.setAttribute("aria-valuetext", pickName(pick.count))
+    for (const [row, dot] of dots) dot.classList.toggle("in", row.kind === "now" || row.index < pick.count)
+    rowEls.forEach((node, n) => node.classList.toggle("in", rows[n].kind === "main" && rows[n].index < pick.count))
+    side.replaceChildren(...[
+      el("small", { className: "second", textContent: "Changed means" }),
+      el("h2", { textContent: pickName(pick.count) }),
+      el("ul", { className: "vends" },
+        el("li", {}, el("span", { className: "second", textContent: "From" }), el("span", {}, el("span", { className: "code", textContent: from === NOTHING ? "" : from.slice(0, 7) }), " ", before ? said(before.subject).text : from === NOTHING ? "the start" : "")),
+        el("li", {}, el("span", { className: "second", textContent: "To" }), el("span", { textContent: D.uncommitted ? "Now, with your uncommitted work" : "Now, your folder" }))),
+      commits.length ? el("div", { className: "vstats" },
+        el("div", {}, el("b", { className: "num", textContent: commits.length }), el("small", { className: "second", textContent: commits.length === 1 ? "commit" : "commits" })),
+        el("div", {}, el("b", { className: "num", textContent: files.length }), el("small", { className: "second", textContent: "files" })),
+        el("div", {}, el("b", { className: "num", textContent: swift }), el("small", { className: "second", textContent: "Swift files" }))) : null,
+      ai ? note(`${ai} of ${plural(commits.length, "commit")} made with Claude.`) : null,
+      el("button", { className: "btn first", onclick: () => go("changes") }, "See what changed", icon("arrow")),
+      note("Screens, parts and steps in these files show an orange Changed mark on every page."),
+].filter(Boolean))
+    versionChip()
+  }
+  function choose(count) {
+    pick.count = Math.max(0, Math.min(main.length, count))
+    paint()
+  }
+
+  // Drag the line, or move it with the arrow keys.
+  line.addEventListener("keydown", event => {
+    const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+    choose(pick.count + (Number.isFinite(step) ? step : step > 0 ? main.length : -main.length))
+  })
+  line.addEventListener("pointerdown", event => {
+    line.setPointerCapture(event.pointerId)
+    line.classList.add("held")
+    const move = moved => {
+      const at = moved.clientY - tree.getBoundingClientRect().top
+      // The nearest gap between two commits of main.
+      const gaps = [{ count: 0, y: nowRow.top + nowRow.h }, ...main.map((commit, index) => ({ count: index + 1, y: rowOf.get(commit.id).top + rowOf.get(commit.id).h }))]
+      const best = gaps.reduce((a, b) => Math.abs(b.y - at) < Math.abs(a.y - at) ? b : a)
+      if (best.count !== pick.count) choose(best.count)
+    }
+    const up = () => { line.classList.remove("held"); line.removeEventListener("pointermove", move); line.removeEventListener("lostpointercapture", up) }
+    line.addEventListener("pointermove", move)
+    line.addEventListener("lostpointercapture", up)
+  })
+
+  const quick = (text, count) => el("button", { className: "btn vquick", textContent: text, onclick: () => choose(count) })
+  const newest = landed.get(main[0].id), today = main.filter(commit => dayOf(landed.get(commit.id)) === dayOf(newest)).length
+  const page = el("div", { className: "page vpage" },
+    el("div", { className: "bar spread", style: "align-items:end" }, title,
+      el("label", { className: "vswitch" }, el("input", { type: "checkbox", checked: pick.branches, onchange: event => { pick.branches = event.target.checked; ui.keep = true; render() } }), "Side branches")),
+    el("div", { className: "bar vquicks" }, el("small", { className: "second", textContent: "Quick picks" }),
+      quick("Only unsaved work", 0), quick("Last commit", 1), quick("Last 3", 3), quick(`All of ${new Date(newest).toLocaleDateString("en", { month: "short", day: "numeric" })}`, today)),
+    el("div", { className: "vbody" }, card(tree), side))
+
+  // The tree grows as you scroll.
+  paint()
+  requestAnimationFrame(() => grow(page, tree, rows, rowEls, clipRect, front, H))
+  return page
+}
+
+function grow(page, tree, rows, rowEls, clipRect, front, H) {
+  const scroller = $("main"), still = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off"
+  let shown = 0, done = false
+  const set = value => {
+    shown = value
+    clipRect.setAttribute("height", shown)
+    front.setAttribute("cy", shown)
+    front.style.opacity = shown >= H - 1 ? 0 : 1
+    rows.forEach((row, n) => rowEls[n].classList.toggle("on", row.top < shown - 8))
+  }
+  const target = () => {
+    const top = tree.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    return Math.min(H, scroller.clientHeight * .92 - top)
+  }
+  const all = () => { done = true; set(H); stop() }
+  const tick = () => {
+    if (done || !tree.isConnected) return stop()
+    const goal = Math.max(shown, target())
+    if (goal - shown > .5) set(shown + Math.max(2, (goal - shown) * .12))
+    if (shown >= H) return all()
+    requestAnimationFrame(tick)
+  }
+  const skip = event => { if (!event.target.closest?.(".vline")) all() }
+  function stop() {
+    removeEventListener("keydown", skip)
+    page.removeEventListener("pointerdown", skip)
+  }
+  if (still) return all()
+  tree.classList.add("growing")
+  addEventListener("keydown", skip)
+  page.addEventListener("pointerdown", skip)
+  requestAnimationFrame(tick)
+}
+
 const pages = {
+  version: versionPage,
   home() {
     const ask = (name, title, text, open) => el("button", { className: "ask", onclick: open }, icon(name), el("h2", { textContent: title }), el("p", { textContent: text }))
     return el("div", { className: "page" }, head("What is this app?", D.plain.summary),
@@ -2148,7 +2444,7 @@ const pages = {
     const title = head("What did AI change?", headline())
     if (!D.impact) return el("div", { className: "page" }, el("div", { className: "bar spread", style: "align-items:end" }, title, rangeMenu()), D.impactError ? notice(D.impactError) : null)
     const { commits, screens } = D, first = screens.slice(0, FIRST), own = screens.filter(screen => screen.changes)
-    const from = D.impact.changeSet.base, before = D.recent.find(({ id }) => from.startsWith(id))
+    const from = D.impact.changeSet.base, before = D.history?.commits.find(({ id }) => from.startsWith(id))
     const end = (word, id, text) => el("li", {}, el("span", { className: "second", textContent: word }), el("span", { className: "code", textContent: id }), el("span", { textContent: text }))
     const compared = el("div", { className: "compared" }, el("ul", {}, end("Before", from.slice(0, 7), before?.subject ?? ""),
       commits.length ? end("Now", commits[0].id, commits[0].subject + (D.uncommitted ? ", and your uncommitted work" : "")) : end("Now", "", D.uncommitted ? "Your uncommitted work" : "The same")),
@@ -2291,7 +2587,7 @@ function callers(node) {
 
 // MARK: Shell
 
-const NAMES = { home: "What is this app?", how: "How it works", screens: "What you can see", flows: "What happens when…", changes: "What did AI change?", tour: "I’m new here" }
+const NAMES = { home: "What is this app?", how: "How it works", screens: "What you can see", flows: "What happens when…", changes: "What did AI change?", version: "Which version?", tour: "I’m new here" }
 /** Pages without a place of their own in the list. */
 const UNDER = { file: "how", files: "how" }
 const go = (...parts) => {
@@ -2303,8 +2599,10 @@ function render() {
   let [page, ...picked] = location.hash.slice(1).split("/")
   try { picked = picked.map(decodeURIComponent) } catch { picked = [] }
   if (!Object.hasOwn(pages, page)) page = "home"
+  if (D && page !== "version" && usePick()) return
   document.querySelector("nav").replaceChildren(...Object.entries(NAMES).map(([id, name]) =>
     el("button", { data: { "aria-current": id === (UNDER[page] ?? page) ? "page" : null }, onclick: () => { ui.zoom = ui.app = null; go(id) } }, icon(id), name)))
+  versionChip()
   if (!D) return
   const place = $("main").scrollTop, body = pages[page](...picked)
   if (!D.index && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are guesses and some can be wrong. Build it once in Xcode and reload."))

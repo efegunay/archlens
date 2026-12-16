@@ -65,7 +65,7 @@ for (let i = 0; i < 600 && !D; i++) await wait(100)
 await wait(50)
 // It opens by itself the first time and has a map of its own; it is checked at the end.
 $("intro").close()
-for (const page of ["home", "how", "files", "screens", "flows", "changes", "build"]) await open(page)
+for (const page of ["home", "how", "files", "screens", "flows", "changes", "version", "build"]) await open(page)
 for (let i = 0; i < 8; i++) await open("tour", i + 1)
 for (const app of D.plain.apps) { ui.app = app.id; await open("how") }
 ui.app = null
