@@ -1,5 +1,5 @@
 {
-  "originHash" : "4800d66d85f9c4965bb128f7b9f0b097266a76c339f125b1ee3cea7fa22f5655",
+  "originHash" : "61f4b85260337457e175e750989ee0b6eda78374c8077818cd8c4d08ae933d76",
   "pins" : [
     {
       "identity" : "indexstore-db",
@@ -34,6 +34,15 @@
       "state" : {
         "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
         "version" : "604.0.0"
+      }
+    },
+    {
+      "identity" : "tree-sitter",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tree-sitter/tree-sitter.git",
+      "state" : {
+        "revision" : "da6fe9beb4f7f67beb75914ca8e0d48ae48d6406",
+        "version" : "0.25.10"
       }
     }
   ],

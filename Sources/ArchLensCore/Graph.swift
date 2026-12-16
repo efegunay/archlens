@@ -32,6 +32,8 @@ public struct Metadata: Codable, Sendable {
     public var filesWithSyntaxErrors: [String]
     /// Nil when the graph comes from source alone.
     public var index: IndexInfo?
+    /// What git calls the files of the language.
+    package var sourcePattern: String { language == "python" ? "*.py" : "*.swift" }
 
     public init(root: String, language: String, analyzer: String, generatedAt: Date = Date(),
                 filesWithSyntaxErrors: [String] = [], index: IndexInfo? = nil) {
@@ -205,9 +207,9 @@ public struct Edge: Codable, Sendable, Equatable {
     }
 
     public enum Source: String, Codable, Sendable {
-        /// Resolved by the compiler.
+        /// Certain: resolved by the compiler, or in Python by following the imports.
         case index
-        /// Read from the source text.
+        /// A guess from the source text.
         case syntax
     }
 

@@ -1,6 +1,7 @@
 import ArchLensCore
 import ArgumentParser
 import Foundation
+import PythonAnalyzer
 import SwiftAnalyzer
 
 struct ChangeOptions: ParsableArguments {
@@ -25,8 +26,8 @@ struct ChangeOptions: ParsableArguments {
 
     func impact(on graph: Graph, project: ProjectOptions) throws -> Impact {
         let git = Git(root: project.root)
-        let changes = try SwiftChanges.read(since: base(in: git), git: git, root: project.root, graph: graph,
-                                            excluding: project.excluded)
+        let read = graph.metadata.language == "python" ? PythonChanges.read : SwiftChanges.read
+        let changes = try read(base(in: git), git, project.root, graph, project.excluded)
         return Impact(of: changes, in: graph, depth: depth)
     }
 }

@@ -1,0 +1,357 @@
+import ArchLensCore
+import Foundation
+
+/// Turns the facts of all files into nodes, and follows names through the imports into edges.
+/// An edge is certain when imports and definitions lead to it, and a guess when the class of a value had to be worked out.
+struct Linker {
+    private(set) var nodes: [Node] = []
+    private(set) var edges: [Edge] = []
+
+    private let files: [FileFacts]
+    private let byPath: [String: Int]
+    private let directories: Set<String>
+    private var ids: [[String]] = []
+    /// Top-level functions and classes of each file; the last one of a name counts.
+    private var top: [[String: Int]] = []
+    /// What is written in each declaration.
+    private var inside: [Place: [String: Int]] = [:]
+    private var imports: [[String: FileFacts.Import]] = []
+    private var methods: [String: [Place]] = [:]
+    private var seenEdges: [String: Int] = [:]
+
+    struct Place: Hashable { var file: Int, index: Int }
+
+    /// What a name stands for.
+    private enum Meaning {
+        case file(Int)
+        case package(String)
+        case declaration(Place)
+        /// A value of a class.
+        case instance(Place)
+        /// A variable of a file.
+        case variable(Int)
+        /// Not in the project.
+        case outside
+    }
+    private typealias Found = (meaning: Meaning, isSure: Bool)
+
+    init(_ files: [FileFacts]) {
+        self.files = files
+        byPath = Dictionary(uniqueKeysWithValues: files.enumerated().map { ($1.path, $0) })
+        var directories: Set<String> = []
+        for file in files {
+            var directory = Self.directory(file.path)
+            while !directory.isEmpty, directories.insert(directory).inserted { directory = Self.directory(directory) }
+        }
+        self.directories = directories
+    }
+
+    private static func directory(_ path: String) -> String { (path as NSString).deletingLastPathComponent }
+    private static func join(_ directory: String, _ name: String) -> String { directory.isEmpty ? name : directory + "/" + name }
+
+    mutating func link() {
+        addNodes()
+        for (file, facts) in files.enumerated() {
+            var own: [String: FileFacts.Import] = [:]
+            for item in facts.imports { if let name = item.name { own[name] = item } }
+            imports.append(own)
+            var outer: [String: Int] = [:]
+            for (index, declaration) in facts.declarations.enumerated() {
+                if let parent = declaration.parent {
+                    inside[Place(file: file, index: parent), default: [:]][declaration.name] = index
+                    if facts.declarations[parent].isClass, !declaration.isClass { methods[declaration.name, default: []].append(Place(file: file, index: index)) }
+                } else { outer[declaration.name] = index }
+            }
+            top.append(outer)
+        }
+        for file in files.indices {
+            linkImports(file)
+            linkClasses(file)
+            for use in files[file].uses { link(use, file) }
+        }
+    }
+
+    // MARK: Nodes
+
+    /// The box of a file on the map: the first folder, and tests by themselves.
+    private static func modules(_ files: [FileFacts]) -> [String] {
+        let folders = files.map { file -> [Substring] in
+            let parts = directory(file.path).split(separator: "/")
+            return parts.first == "src" ? Array(parts.dropFirst()) : parts
+        }
+        // One package with everything in it says nothing: its folders do.
+        let isSingle = Set(folders.compactMap(\.first)).subtracting(["tests", "test"]).count == 1
+        return zip(files, folders).map { file, folder in
+            let name = folder.prefix(isSingle ? 2 : 1).joined(separator: "/")
+            let box = name.isEmpty ? "Main folder" : name
+            guard isTest(file.path) else { return box }
+            return name.isEmpty || ["tests", "test"].contains(name) ? "Tests" : box + " Tests"
+        }
+    }
+
+    /// As pytest and Django find them.
+    private static func isTest(_ path: String) -> Bool {
+        let parts = path.split(separator: "/"), name = parts.last ?? ""
+        return parts.dropLast().contains { $0 == "tests" || $0 == "test" } || name.hasPrefix("test_") || name.hasSuffix("_test.py") || ["tests.py", "conftest.py"].contains(name)
+    }
+
+    private mutating func addNodes() {
+        let modules = Self.modules(files)
+        for (module, members) in Dictionary(grouping: files.indices, by: { modules[$0] }).sorted(by: { $0.key < $1.key }) {
+            var common = Self.directory(files[members[0]].path).split(separator: "/")
+            for member in members { common = zip(common, Self.directory(files[member].path).split(separator: "/")).prefix { $0 == $1 }.map(\.0) }
+            nodes.append(Node(id: "module:\(module)", kind: .module, name: module, path: common.joined(separator: "/")))
+        }
+        var used: Set<String> = []
+        for (file, facts) in files.enumerated() {
+            let fileID = "file:\(facts.path)"
+            var node = Node(id: fileID, kind: .file, name: (facts.path as NSString).lastPathComponent, path: facts.path, lineRange: LineRange(start: 1, end: facts.lineCount),
+                            parent: "module:\(modules[file])", isEntry: facts.isEntry ? true : nil, doc: facts.doc)
+            let imported = Set(facts.imports.filter { $0.level == 0 }.map { ($0.loads ?? $0.module).joined(separator: ".") })
+            node.imports = imported.isEmpty ? nil : imported.sorted()
+            nodes.append(node)
+            ids.append([])
+            for declaration in facts.declarations {
+                let base = "\(declaration.isClass ? "type" : "function"):\(facts.path)/\((declaration.scope + [declaration.shownName]).joined(separator: "."))"
+                var id = base, number = 2
+                while !used.insert(id).inserted { (id, number) = ("\(base)#\(number)", number + 1) }
+                ids[file].append(id)
+                let isSetUp = declaration.name == "__init__" && declaration.parent.map { facts.declarations[$0].isClass } == true
+                var node = Node(id: id, kind: declaration.isClass ? .type : .function, name: declaration.shownName, path: facts.path, lineRange: declaration.lines,
+                                parent: declaration.parent.map { ids[file][$0] } ?? fileID,
+                                declaration: declaration.isEnum ? "enum" : declaration.isClass ? "class" : isSetUp ? "init" : "def",
+                                inheritedTypes: declaration.baseTexts.isEmpty ? nil : declaration.baseTexts, doc: declaration.doc)
+                node.members = declaration.members.isEmpty ? nil : declaration.members
+                nodes.append(node)
+            }
+        }
+    }
+
+    // MARK: Edges
+
+    private mutating func add(_ from: String, _ to: String, _ kind: Edge.Kind, _ isSure: Bool, _ line: Int, _ file: Int, _ detail: String? = nil) {
+        guard from != to || kind == .calls else { return }
+        let key = "\(from)|\(to)|\(kind.rawValue)"
+        if let first = seenEdges[key] {
+            if isSure { (edges[first].source, edges[first].confidence) = (.index, 1) }
+            return edges[first].repeated(at: line, in: files[file].path)
+        }
+        seenEdges[key] = edges.count
+        edges.append(Edge(from: from, to: to, kind: kind, source: isSure ? .index : .syntax, confidence: isSure ? 1 : 0.6, line: line, path: files[file].path, detail: detail))
+    }
+
+    private mutating func linkImports(_ file: Int) {
+        for item in files[file].imports {
+            var target = module(item.loads ?? item.module, level: item.level, from: file)
+            // `from package import file`
+            if let name = item.member, let found = target, let member = member(name, of: found.meaning, 0), case .file = member.meaning { target = (member.meaning, found.isSure) }
+            guard let target, case .file(let other) = target.meaning, other != file else { continue }
+            add("file:\(files[file].path)", "file:\(files[other].path)", .references, target.isSure, item.line, file, "import")
+        }
+    }
+
+    private mutating func linkClasses(_ file: Int) {
+        for (index, declaration) in files[file].declarations.enumerated() where declaration.isClass {
+            let place = Place(file: file, index: index)
+            for base in declaration.bases {
+                guard let found = resolve(base, from: declaration.parent, file), found.left.isEmpty, case .declaration(let parent) = found.meaning, isClass(parent) else { continue }
+                add(ids[file][index], id(parent), .inherits, found.isSure, declaration.lines.start, file)
+            }
+            // Whoever calls the method of the base class can run this one.
+            for (name, own) in inside[place] ?? [:] where !files[file].declarations[own].isClass && name != "__init__" {
+                guard let base = inherited(name, of: place) else { continue }
+                add(ids[file][own], id(base), .references, true, files[file].declarations[own].lines.start, file, "override")
+            }
+        }
+    }
+
+    private mutating func link(_ use: FileFacts.Use, _ file: Int) {
+        guard let found = resolve(use.chain, from: use.from, file) else {
+            // A value that nothing is known about. One method with that name in the whole project is a good guess.
+            if use.isCall, use.chain.count > 1, let name = use.chain.last, !Self.common.contains(name), let own = methods[name], own.count == 1 {
+                add(source(use, file), id(own[0]), .calls, false, use.line, file)
+            }
+            return
+        }
+        let from = source(use, file), isWhole = found.left.isEmpty
+        switch found.meaning {
+        case .declaration(let place): add(from, id(place), isWhole && use.isCall ? .calls : .references, found.isSure, use.line, file)
+        case .variable(let other), .file(let other): if other != file { add(from, "file:\(files[other].path)", .references, found.isSure, use.line, file) }
+        case .instance, .package, .outside: break
+        }
+    }
+
+    private func source(_ use: FileFacts.Use, _ file: Int) -> String { use.from.map { ids[file][$0] } ?? "file:\(files[file].path)" }
+    private func id(_ place: Place) -> String { ids[place.file][place.index] }
+    private func isClass(_ place: Place) -> Bool { files[place.file].declarations[place.index].isClass }
+
+    /// Methods of Python's own values and common libraries: a project's method with the same name is most likely not meant.
+    private static let common: Set<String> = ["add", "append", "clear", "close", "commit", "connect", "copy", "count", "create", "delete", "encode", "decode", "execute", "extend", "fetch", "filter", "find",
+        "flush", "format", "get", "index", "info", "insert", "items", "join", "keys", "load", "open", "pop", "post", "put", "quit", "read", "remove", "replace", "reset", "run", "save", "search", "seek", "send",
+        "set", "sort", "split", "start", "stop", "strip", "submit", "text", "update", "upload", "values", "wait", "write"]
+
+    // MARK: Names
+
+    /// Follows `chain` as far as the source says. `left` is what could not be followed. Nil: nothing is known about the first name.
+    private func resolve(_ chain: [String], from: Int?, _ file: Int, depth: Int = 0) -> (meaning: Meaning, isSure: Bool, left: ArraySlice<String>)? {
+        guard depth < 8, let name = chain.first, var found = start(name, from: from, file, depth) else { return nil }
+        var rest = chain.dropFirst()
+        // `super().save()`
+        if name == "super", rest.first == "()" {
+            rest = rest.dropFirst()
+            guard let method = rest.first, case .instance(let own) = found.meaning,
+                  let base = inherited(method, of: own) else { return (.outside, true, []) }
+            return (.declaration(base), true, rest.dropFirst())
+        }
+        while let next = rest.first {
+            switch found.meaning {
+            case .file, .package:
+                // An unknown name of a known file is one that it makes while it runs.
+                guard let member = member(next, of: found.meaning, depth) else { return (found.meaning, found.isSure, rest) }
+                found = (member.meaning, member.isSure && found.isSure)
+            case .declaration(let place):
+                if next == "()" {
+                    guard isClass(place) else { return (.outside, true, []) }
+                    found.meaning = .instance(place)
+                } else {
+                    guard isClass(place), let inner = method(next, of: place) else { return (found.meaning, found.isSure, rest) }
+                    found.meaning = .declaration(inner)
+                }
+            case .instance(let place):
+                if let inner = method(next, of: place) {
+                    found.meaning = .declaration(inner)
+                } else if next == "start", let run = method("run", of: place) {
+                    // A thread or process: `start` runs `run`.
+                    found = (.declaration(run), false)
+                } else if let value = value(next, of: place, depth) {
+                    found = (value.meaning, false)
+                } else { return (.outside, true, []) }
+            case .variable, .outside: return (found.meaning, found.isSure, rest)
+            }
+            rest = rest.dropFirst()
+        }
+        return (found.meaning, found.isSure, rest)
+    }
+
+    private func start(_ name: String, from: Int?, _ file: Int, _ depth: Int) -> Found? {
+        let facts = files[file]
+        if ["self", "cls", "super"].contains(name), let from, let owner = facts.owner(of: from) { return (name == "cls" ? .declaration(Place(file: file, index: owner)) : .instance(Place(file: file, index: owner)), true) }
+        var around = from, isFirst = true
+        while let index = around {
+            let declaration = facts.declarations[index]
+            // The names of a class are not seen from inside its methods.
+            if !declaration.isClass || isFirst {
+                if let inner = inside[Place(file: file, index: index)]?[name] { return (.declaration(Place(file: file, index: inner)), true) }
+                if declaration.locals.contains(name) || declaration.isClass && declaration.instances[name] != nil {
+                    return instance(declaration.instances[name] ?? nil, from: declaration.parent, file, depth, in: name)
+                }
+            }
+            (around, isFirst) = (declaration.parent, false)
+        }
+        return global(name, file, depth)
+    }
+
+    /// A value made by calling `made`.
+    private func instance(_ made: [String]?, from: Int?, _ file: Int, _ depth: Int, in name: String) -> Found? {
+        guard let made, made.first != name, let found = resolve(made, from: from, file, depth: depth + 1) else { return nil }
+        if case .outside = found.meaning { return (.outside, true) }
+        guard found.left.isEmpty, case .declaration(let place) = found.meaning, isClass(place) else { return nil }
+        return (.instance(place), false)
+    }
+
+    /// A name at the top of a file: imported, defined or assigned there.
+    private func global(_ name: String, _ file: Int, _ depth: Int) -> Found? {
+        guard depth < 8 else { return nil }
+        if let index = top[file][name] { return (.declaration(Place(file: file, index: index)), true) }
+        if let item = imports[file][name] {
+            guard let found = module(item.module, level: item.level, from: file) else { return (.outside, true) }
+            guard let wanted = item.member else { return found }
+            return member(wanted, of: found.meaning, depth + 1).map { ($0.meaning, $0.isSure && found.isSure) } ?? found
+        }
+        if files[file].globals.contains(name) { return instance(files[file].instances[name] ?? nil, from: nil, file, depth, in: name) ?? (.variable(file), true) }
+        // The last `import *` that has the name counts.
+        for item in files[file].imports.reversed() where item.name == nil && !name.hasPrefix("_") {
+            if let found = module(item.module, level: item.level, from: file), case .file(let other) = found.meaning, other != file,
+               let member = global(name, other, depth + 1) {
+                if case .outside = member.meaning { return member }
+                return (member.meaning, member.isSure && found.isSure)
+            }
+        }
+        return nil
+    }
+
+    private func member(_ name: String, of meaning: Meaning, _ depth: Int) -> Found? {
+        switch meaning {
+        case .file(let file):
+            if let found = global(name, file, depth) { return found }
+            // `package/__init__.py` also holds the files next to it.
+            return files[file].path.hasSuffix("/__init__.py") ? member(name, of: .package(Self.directory(files[file].path)), depth) : nil
+        case .package(let directory): return at(Self.join(directory, name)).map { ($0, true) }
+        default: return nil
+        }
+    }
+
+    /// The file or folder of a module at `path`.
+    private func at(_ path: String) -> Meaning? {
+        if let file = byPath[path + "/__init__.py"] ?? byPath[path + ".py"] { return .file(file) }
+        return directories.contains(path) ? .package(path) : nil
+    }
+
+    private func module(_ parts: [String], level: Int, from file: Int) -> Found? {
+        var directory = Self.directory(files[file].path)
+        if level > 0 {
+            for _ in 1..<level { directory = Self.directory(directory) }
+            if parts.isEmpty { return directory.isEmpty ? (.package(""), true) : at(directory).map { ($0, true) } }
+            return at(Self.join(directory, parts.joined(separator: "/"))).map { ($0, true) }
+        }
+        let path = parts.joined(separator: "/")
+        // Next to the file, then in the folders around it: where a script is started from, or what it adds to `sys.path`.
+        while true {
+            if let found = at(Self.join(directory, path)) {
+                return (found, true)
+            }
+            if directory.isEmpty { break }
+            directory = Self.directory(directory)
+        }
+        if let found = at("src/" + path) { return (found, true) }
+        let ends = files.indices.filter { files[$0].path.hasSuffix("/\(path).py") || files[$0].path.hasSuffix("/\(path)/__init__.py") }
+        return parts.count > 1 && ends.count == 1 ? (.file(ends[0]), false) : nil
+    }
+
+    // MARK: Classes
+
+    /// The project's classes that a class inherits from, the closest first.
+    private func bases(of place: Place) -> [(place: Place, isSure: Bool)] {
+        var found: [(place: Place, isSure: Bool)] = [], waiting = [place], seen: Set<Place> = [place]
+        while !waiting.isEmpty {
+            let current = waiting.removeFirst(), declaration = files[current.file].declarations[current.index]
+            for base in declaration.bases {
+                guard let parent = resolve(base, from: declaration.parent, current.file), parent.left.isEmpty, case .declaration(let next) = parent.meaning,
+                      isClass(next), seen.insert(next).inserted else { continue }
+                found.append((next, parent.isSure))
+                waiting.append(next)
+            }
+        }
+        return found
+    }
+
+    private func method(_ name: String, of place: Place) -> Place? {
+        inside[place]?[name].map { Place(file: place.file, index: $0) } ?? inherited(name, of: place)
+    }
+
+    private func inherited(_ name: String, of place: Place) -> Place? {
+        for base in bases(of: place) { if let own = inside[base.place]?[name] { return Place(file: base.place.file, index: own) } }
+        return nil
+    }
+
+    /// `self.store`, where the class says `self.store = Store()`.
+    private func value(_ name: String, of place: Place, _ depth: Int) -> Found? {
+        for owner in [place] + bases(of: place).map(\.place) {
+            let declaration = files[owner.file].declarations[owner.index]
+            guard let made = declaration.instances[name] else { continue }
+            // `self.store = Store()` was written in a method, so the names of the class are not seen.
+            return instance(made, from: nil, owner.file, depth, in: "")
+        }
+        return nil
+    }
+}

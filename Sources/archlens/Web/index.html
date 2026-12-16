@@ -683,7 +683,7 @@ function load(data) {
   nodes = new Map(graph.nodes.map(node => [node.id, node]))
   const links = graph.edges.filter(edge => edge.kind !== "contains"), index = graph.metadata.index
   const stale = new Set(index?.staleFiles), unbuilt = new Set(index?.missingFiles)
-  D = { ...data, graph, root: graph.metadata.root, name: base(graph.metadata.root), index, tour: tour.steps, words: {}, links, incoming: group(links, edge => edge.to) }
+  D = { ...data, graph, python: graph.metadata.language === "python", root: graph.metadata.root, name: base(graph.metadata.root), index, tour: tour.steps, words: {}, links, incoming: group(links, edge => edge.to) }
   for (const kind of D.effectKinds) D.words[kind] = D.effectWords[kind].en
   // The index says nothing about manifests.
   D.allFiles = index ? index.indexedFiles + stale.size + unbuilt.size : graph.nodes.filter(node => node.kind === "file").length
@@ -748,7 +748,7 @@ function load(data) {
   pick.count = D.picked = D.bases.findIndex(id => impact?.changeSet.base.startsWith(id))
   D.changed = group(D.changes, change => change.path)
   // A deleted file is in no module any more.
-  const inTests = change => D.fileAt.get(change.path)?.module.test ?? /Tests\//.test(change.path)
+  const inTests = change => D.fileAt.get(change.path)?.module.test ?? (D.python ? /(^|\/)(tests?\/|test_|tests\.py|conftest\.py)|_test\.py$/ : /Tests\//).test(change.path)
   D.codeChanges = D.changes.filter(change => !inTests(change))
   D.codeFiles = [...new Set(D.codeChanges.map(change => change.path))]
   D.testFiles = new Set(D.changes.filter(inTests).map(change => change.path)).size
@@ -765,6 +765,9 @@ function load(data) {
   D.range = changers.length ? listed(changers) : "the compared code"
 
 }
+
+/** Python has no build: there each link is sure or a guess by itself. */
+const sureLinks = () => D.links.filter(edge => edge.source === "index").length
 
 /** What a control can reach, as `Flow` finds it: the same calls, at most 6 deep. */
 function reachOf(links) {
@@ -927,7 +930,7 @@ const ruler = document.createElement("canvas").getContext("2d")
 ruler.font = "12px -apple-system, system-ui"
 /** A file's name in the words that fit, on as many lines as the block has; null when it does not fit whole. */
 function blockName(name, w, h) {
-  const words = name.replace(/\.swift$/, "").split(/(?<=[a-z0-9])(?=[A-Z])|(?<=\+)/)
+  const words = name.replace(/\.(swift|py)$/, "").split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[+_])/)
   let lines = 1, used = 0
   for (const word of words) {
     const width = ruler.measureText(word).width * 1.04
@@ -982,7 +985,7 @@ const changeKey = () => key([["var(--orange)", "Changed"], ["color-mix(in srgb, 
 function landed() {
   const count = file => D.codeChanges.filter(change => change.path === file.path).length
   const spot = (file, changes) => el("li", {}, el("button", { className: changes ? "touched red" : "touched", data: { "data-tip": `${D.fileName(file)}\n${file.name}, ${plural(file.lines, "line")}` }, onclick: () => go("file", file.path) },
-    el("b", { textContent: file.name.replace(/\.swift$/, "") }), el("small", { textContent: changes ? plural(changes, "change") : "Uses a change" })))
+    el("b", { textContent: file.name.replace(/\.(swift|py)$/, "") }), el("small", { textContent: changes ? plural(changes, "change") : "Uses a change" })))
   return el("div", { className: "landed" }, D.modules.filter(module => !module.test).map(module => {
     const changed = module.files.filter(file => D.changed.has(file.path)).sort((a, b) => count(b) - count(a)), near = module.files.filter(file => !D.changed.has(file.path) && D.near.has(file.path))
     const rest = module.files.length - changed.length - near.length
@@ -1268,7 +1271,7 @@ function picture() {
   const end = has("process", "system") ? ["it runs", "apps", "Your apps", "and the system around them"] : has("network") ? ["it uses", "network", "The network", "messages to other devices or services"]
     : has("fileWrite", "fileRead") ? ["it uses", "fileWrite", "Your files", "saved on this device"] : has("settings") ? ["it saves", "settings", "Your settings", "for next time"] : null
   const tiles = phone && mac ? [["phone", "Your iPhone or iPad", "you hold it"], "you tap", ["app", "Your Mac", "does the work"]]
-    : [["person", "You", "press a button"], main?.isApp ? "you tap" : "you start", [main?.device === "phone" ? "phone" : "app", main?.device === "phone" ? "Your iPhone or iPad" : main?.device === "mac" ? "Your Mac" : D.name, main?.isApp ? "does the work" : "a program without a window"]]
+    : [["person", "You", D.python ? "run a script" : "press a button"], main?.isApp ? "you tap" : "you start", [main?.device === "phone" ? "phone" : "app", main?.device === "phone" ? "Your iPhone or iPad" : main?.device === "mac" ? "Your Mac" : D.name, main?.isApp ? "does the work" : "a program without a window"]]
   if (end) tiles.push(end[0], end.slice(1))
   return el("div", { className: "picture" }, tiles.map(tile => {
     if (typeof tile === "string") return el("span", {}, tile, svgArrow())
@@ -1551,13 +1554,21 @@ function neighbours(file) {
   const verbs = new Map()
   for (const edge of D.links) {
     const a = fileOf(nodes.get(edge.from)), b = fileOf(nodes.get(edge.to))
-    if (a === b || a !== file && b !== file || !a || !b) continue
+    // An import alone says no more than "uses".
+    if (a === b || a !== file && b !== file || !a || !b || edge.detail === "import") continue
     const key = a === file ? b : a, counts = verbs.get(key) ?? { in: {}, out: {} }, side = a === file ? counts.out : counts.in, verb = verbOf(edge)
     side[verb] = (side[verb] ?? 0) + 1
     verbs.set(key, counts)
   }
   const verb = (other, side) => Object.entries(verbs.get(other)?.[side] ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "uses"
   return { before: find(false).map(link => ({ ...link, verb: verb(link.other, "in") })), after: find(true).map(link => ({ ...link, verb: verb(link.other, "out") })) }
+}
+/** For a file without classes: who uses it, and what it uses. */
+function linksCard(file) {
+  const { before, after } = neighbours(file)
+  const list = (title, links) => links.length ? card(el("h2", { textContent: title }), ...rows(links, 8, ({ other, verb, sure }) => el("li", {}, el("button", { className: "row", onclick: () => go("file", other.path) },
+    named(D.fileName(other), other.name), el("small", { textContent: verb + (sure ? "" : ", a guess") }))))) : null
+  return before.length + after.length ? el("div", { className: "pair", style: "align-items:start" }, list("Used by", before), list("Uses", after)) : card(note("No other file of the project uses this one, and it uses none."))
 }
 const KIND = { struct: "a set of details", class: "a working part", actor: "a working part", enum: "a list of choices", protocol: "a promise", extension: "an addition" }
 const kindOf = node => node.kind === "screen" ? "a screen" : KIND[node.declaration] ?? ""
@@ -1640,6 +1651,7 @@ function headline() {
   if (!D.changes.length) return "Nothing in the code changed."
   if (!D.codeFiles.length) return `Nothing you can see should break. Only ${spelled(D.testFiles, "test file")} changed.`
   const own = D.screens.filter(screen => screen.changes).length, rest = D.screens.length - own
+  if (D.python) return `${sentence(spelled(D.codeFiles.length, "file"))} changed${D.direct.length ? `, and ${spelled(D.direct.length, "other file")} ${D.direct.length === 1 ? "uses" : "use"} that code` : ". No other file uses that code"}.`
   if (!D.screens.length) return `${sentence(spelled(D.codeFiles.length, "file"))} changed. No screen was found that uses ${D.codeFiles.length === 1 ? "it" : "them"}.`
   return `${own ? sentence(spelled(own, "screen")) : "No screen"} changed${rest ? `, ${own ? "and" : "but"} ${own ? `${WORDS[rest] ?? rest} more` : spelled(rest, "screen")} ${rest === 1 ? "uses" : "use"} code that changed` : ""}. ${D.screens.length === 1 ? "This is the one" : "These are the ones"} that could break.`
 }
@@ -2084,12 +2096,12 @@ function said(subject) {
 }
 const dayOf = iso => new Date(iso).toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" })
 const timeOf = iso => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })
-const swiftCount = files => files.filter(path => path.endsWith(".swift")).length
+const codeCount = files => files.filter(path => path.endsWith(D.python ? ".py" : ".swift")).length
 
 /** The commits compared, and their files. */
 function picked() {
   const commits = D.history.commits.slice(0, Math.max(0, pick.count)), files = [...new Set(commits.flatMap(commit => commit.files))]
-  return { commits, files, swift: swiftCount(files), ai: commits.filter(commit => commit.ai).length, before: D.history.commits[pick.count] }
+  return { commits, files, swift: codeCount(files), ai: commits.filter(commit => commit.ai).length, before: D.history.commits[pick.count] }
 }
 
 /** The sidebar note: what the pages compare now. On every page, a click away from the tree. */
@@ -2208,7 +2220,7 @@ function versionPage() {
       commits.length ? el("div", { className: "vstats" },
         el("div", {}, el("b", { className: "num", textContent: commits.length }), el("small", { className: "second", textContent: commits.length === 1 ? "commit" : "commits" })),
         el("div", {}, el("b", { className: "num", textContent: files.length }), el("small", { className: "second", textContent: "files" })),
-        el("div", {}, el("b", { className: "num", textContent: swift }), el("small", { className: "second", textContent: "Swift files" }))) : null,
+        el("div", {}, el("b", { className: "num", textContent: swift }), el("small", { className: "second", textContent: D.python ? "Python files" : "Swift files" }))) : null,
       ai ? note(`${ai} of ${plural(commits.length, "commit")} made with Claude.`) : null,
       el("button", { className: "btn first", onclick: () => go("changes") }, "See what changed", icon("arrow")),
       note("Screens, parts and steps in these files show an orange Changed mark on every page."),
@@ -2299,12 +2311,12 @@ const pages = {
       el("section", { className: "card" }, picture()),
       el("div", { className: "asks" },
         ask("how", "How does it work?", "The big parts and how they work together.", () => go("how")),
-        ask("flows", "What happens when I press a button?", D.taps.length ? `Pick one of ${D.taps.length} buttons and follow it, step by step.` : "Follow any action, step by step.", () => go("flows")),
+        ask("flows", D.python ? "What happens when I run it?" : "What happens when I press a button?", D.taps.length ? `Pick one of ${D.taps.length} buttons and follow it, step by step.` : "Follow any action, step by step.", () => go("flows")),
         ask("changes", "What did AI change?", headline(), () => go("changes")),
         ask("tour", "I’m new here.", "Take a short tour.", () => go("tour", 1))),
       card(describing()),
       card(el("h2", { textContent: "Words you’ll see" }), el("dl", { className: "words" }, [["Screen", "Something you can look at, such as a window or a pop-up."], ["Part", "A piece of the app with one job."],
-        ["Step", "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
+        ["Step", D.python ? "One thing the code does after it starts." : "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
   },
 
   how(id) {
@@ -2341,7 +2353,7 @@ const pages = {
     if (!file) return state("This file is not here any more.", "It may have been renamed or deleted.", btn("See all files", () => zoom(null), true))
     const own = D.symbols.filter(symbol => symbol.file === file), types = own.filter(({ node }) => node.kind !== "function"), weight = ({ node }) => (D.incoming.get(node.id)?.length ?? 0) + methodsOf(node).length * 3 + (node.members?.length ?? 0)
     // The type that the file is named after, else the one with the most to it.
-    const main = (types.find(({ node }) => `${node.name}.swift` === file.name) ?? [...types].sort((a, b) => weight(b) - weight(a))[0])?.node
+    const main = (types.find(({ node }) => [`${node.name}.swift`, `${node.name}.py`].includes(file.name)) ?? [...types].sort((a, b) => weight(b) - weight(a))[0])?.node
     const box = el("section", { className: "card block" }), draw = all => {
       const view = classView(file, main, all)
       const list = (title, links) => links.length ? el("div", {}, el("h3", { textContent: title }), el("ul", { className: "rows" }, links.map(({ other, verb, sure }) => el("li", {}, el("button", { className: "row", onclick: () => go("file", other.path) },
@@ -2353,10 +2365,11 @@ const pages = {
     const map = main && types.length > 1 || main?.members?.length ? typeMap(file, main) : null
     return el("div", { className: "page" },
       el("div", { className: "head" }, el("button", { className: "link", textContent: "‹ How it works", onclick: () => go("how") }), el("h1", { className: D.fileName(file).length > 28 ? "hinted" : "", textContent: D.fileName(file) }),
-        el("p", { textContent: main ? purposeOf(main.id) : "This file has no types of its own." }),
+        el("p", { textContent: main ? purposeOf(main.id) : D.plain.purposes[`file:${file.path}`] ?? "This file has no types of its own." }),
         el("div", { className: "bar" }, btn("Open in Xcode", () => openInXcode(file.path), true), el("small", { className: "code", textContent: file.path })),
-        file.stale ? notice("Edited after the last build, so some links are guesses.") : file.unbuilt || !D.index ? notice("Never built, so its links are guesses.") : null),
+        file.stale ? notice("Edited after the last build, so some links are guesses.") : file.unbuilt || !D.index && !D.python ? notice("Never built, so its links are guesses.") : null),
       main ? box : null,
+      !main && D.python ? linksCard(file) : null,
       map ? card(cardHead("What is inside.", "The pieces of this file and what they keep of each other."), map,
         map.cut || map.rest ? note(`${plural(Math.max(map.rest, map.cut), "more piece")} not drawn here.`) : null) : null,
       folded("Show the code", card(el("ul", { className: "rows cols" }, own.length ? own.map(({ node, name }) =>
@@ -2366,7 +2379,7 @@ const pages = {
 
   screens(id) {
     const node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node)
-    if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
+    if (!D.views) return state("No screens here.", D.python ? "ArchLens does not look for screens in Python projects yet." : "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
       el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
     const maps = D.plain.apps.map(screenWays).filter(Boolean), drawn = new Set(maps.flatMap(map => map.ids))
     const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test)
@@ -2453,7 +2466,7 @@ const pages = {
     const can = [...new Set(own.flatMap(screen => screen.effects))]
     const risk = (warn, title, text) => el("li", {}, el("i", { className: warn ? "warn" : "", data: { role: "img", "aria-label": warn ? "Look at this" : "Fine" } }), el("div", {}, el("h3", { textContent: title }), el("p", { className: "second", textContent: text })))
     const risks = el("ul", { className: "risks" },
-      !D.codeFiles.length ? null : shared ? risk(true, D.plain.apps.length > 1 ? "More than one app" : "More than one place", `${plural(shared, "changed file")} ${shared === 1 ? "is" : "are"} shared. A mistake there can show up in more than one ${D.plain.apps.length > 1 ? "app" : "place"}.`)
+      !D.codeFiles.length ? null : shared ? risk(true, D.plain.apps.length > 1 && !D.python ? "More than one app" : "More than one place", `${plural(shared, "changed file")} ${shared === 1 ? "is" : "are"} shared. A mistake there can show up in more than one ${D.plain.apps.length > 1 && !D.python ? "app" : "place"}.`)
         : risk(false, "Shared code is the same", "Nothing changed in the files that other parts rely on."),
       can.length ? risk(true, "What the app saves and sends", `The changed screens can ${listed(can.map(kind => CAN[kind]))}.`) : null,
       D.tests ? risk(false, D.codeFiles.length ? "Tests can catch some of it" : "Run the tests", `${plural(D.tests, "test file")} changed or ${D.tests === 1 ? "uses" : "use"} this code. ArchLens did not run them, so run them first.`)
@@ -2468,17 +2481,18 @@ const pages = {
         el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" })),
       changes.map(change => el("div", { className: "chg" }, el("small", { textContent: MARK[change.status] }),
         change.id ? el("button", { className: "code", textContent: change.name, title: "Open in Xcode", onclick: () => openInXcode(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
+    const inCode = files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
+      files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null
     return el("div", { className: "page" },
       el("div", { className: "block" }, title, compared),
       D.changes.length ? el("div", { className: "triage" },
         first.length ? card(cardHead(first.length === 1 ? "Try this screen first." : "Try these screens first.", order), el("ol", { className: "tries" }, first.map(row)),
           screens.length > FIRST ? el("details", {}, el("summary", { textContent: `Show the other ${plural(screens.length - FIRST, "screen")}` }), el("ol", { className: "tries" }, screens.slice(FIRST).map((screen, index) => row(screen, index + FIRST)))) : null,
           note("“Could break” means that the code leads there, not that something broke."))
-          : card(cardHead("No screen to try.", D.codeFiles.length ? "No screen was found that uses the code that changed." : "The app itself did not change, so there is nothing to check by hand.")),
+          : D.python ? inCode : card(cardHead("No screen to try.", D.codeFiles.length ? "No screen was found that uses the code that changed." : "The app itself did not change, so there is nothing to check by hand.")),
         el("div", { className: "block" }, card(el("h2", { textContent: "What could break?" }), risks), D.request ? card(explain()) : null)) : null,
-      D.changes.length || commits.length ? folded(files.length ? `Show the ${plural(files.length, "changed file")} and the code` : "Show the commits", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
-        files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
-          files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null,
+      D.changes.length || commits.length ? folded(D.python && D.codeFiles.length ? "Show the commits and where it landed" : files.length ? `Show the ${plural(files.length, "changed file")} and the code` : "Show the commits", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
+        D.python ? null : inCode,
         D.codeFiles.length ? card(cardHead("Where it landed.", `${spelled(D.codeFiles.length, "file")} changed. The outlined ones use that code, so a mistake can show up there too.`), landed()) : null) : null)
   },
 
@@ -2505,6 +2519,8 @@ const pages = {
         ? el("button", { className: "row", onclick: () => go("file", file.path) }, el("span", { textContent: file.name }), el("small", { textContent: file.path })) : el("span", { className: "row", textContent: file.path })))) : null
     }
     const built = D.index?.newestIndex
+    if (D.python) return el("div", { className: "page" }, head(`Sure about ${sureLinks().toLocaleString("en")} of ${plural(D.links.length, "link")}.`,
+      "ArchLens follows the imports from file to file, and those links are exact. When it has to work out what a variable holds, the link is a guess, and some can be wrong."))
     return el("div", { className: "page" }, head(D.index ? `Sure about ${D.index.indexedFiles} of ${plural(D.allFiles, "file")}.` : "Never built.",
       D.index ? "When Xcode builds a project, it notes what every name means. In files built since their last edit, links are exact. In the others they are guesses, and some can be wrong."
         : "Links are guesses, and some can be wrong. Build the project once in Xcode, then reload this page for exact links."),
@@ -2605,7 +2621,7 @@ function render() {
   versionChip()
   if (!D) return
   const place = $("main").scrollTop, body = pages[page](...picked)
-  if (!D.index && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are guesses and some can be wrong. Build it once in Xcode and reload."))
+  if (!D.index && !D.python && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are guesses and some can be wrong. Build it once in Xcode and reload."))
   $("main").replaceChildren(body)
   // Picking a box in a diagram keeps the diagram in view.
   $("main").scrollTop = ui.keep ? place : 0
@@ -2833,8 +2849,8 @@ async function start() {
   $("project").textContent = D.name
   $("root").textContent = D.root.replace(/^\/Users\/[^/]+/, "~")
   const [text, meter, , link] = $("build").children
-  text.textContent = D.index ? `Sure about ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
-  meter.firstChild.style.width = `${(D.index?.indexedFiles ?? 0) / D.allFiles * 100}%`
+  text.textContent = D.python ? `Sure about ${sureLinks().toLocaleString("en")} of ${plural(D.links.length, "link")}` : D.index ? `Sure about ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
+  meter.firstChild.style.width = `${(D.python ? sureLinks() / (D.links.length || 1) : (D.index?.indexedFiles ?? 0) / D.allFiles) * 100}%`
   link.onclick = () => go("build")
   $("build").hidden = false
   if (status) showIndex(status)

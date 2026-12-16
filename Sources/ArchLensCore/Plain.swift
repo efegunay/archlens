@@ -89,13 +89,16 @@ private struct Planner {
         nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
         extended = Dictionary(graph.edges.filter { $0.detail == "extension" }.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
         for node in graph.nodes {
-            var type: String?, current: Node? = node
+            var type: String?, file: String?, current: Node? = node
             while let up = current {
                 if up.kind == .type || up.kind == .screen { type = up.id }
+                if up.kind == .file { file = up.id }
                 if up.kind == .module { modules[node.id] = up.id }
                 current = up.parent.flatMap { nodes[$0] }
             }
             if let type { tops[node.id] = extended[type] ?? type }
+            // Much of Python is written outside classes: there a file is a piece too.
+            else if graph.metadata.language == "python", let file { tops[node.id] = file }
         }
         for edge in graph.edges where edge.kind != .contains {
             guard let from = tops[edge.from], let to = tops[edge.to], from != to else { continue }
@@ -182,28 +185,41 @@ private struct Planner {
         ("Saved data", "Keeps things for later:", ["store", "cache", "keychain", "identity", "storage", "password", "registry", "write", "database", "record", "settings", "icons"]),
         ("Actions", "Carries out:", ["runner", "mover", "action", "actions", "controller", "manager", "engine", "output", "player", "handler", "coordinator", "model"]),
     ]
+    private static let pythonRoles: [(name: String, purpose: String, words: Set<String>)] = [
+        ("Workers", "Does the work:", ["worker", "spider", "crawler", "scraper", "job", "task"]),
+        ("Data in and out", "Moves data in or out:", ["loader", "importer", "exporter", "reader", "writer", "uploader", "downloader", "parser", "parsers"]),
+    ]
+    private var roles: [(name: String, purpose: String, words: Set<String>)] { (graph.metadata.language == "python" ? Self.pythonRoles : []) + Self.roles }
+
+    /// `redis_loader.py` is called `redis_loader`.
+    private static func title(_ node: Node) -> String { node.kind == .file ? String(node.name.prefix { $0 != "." }) : node.name }
+
     private static let editing: Set<String> = ["settings", "setup", "inspector", "editor", "preferences", "pairing", "onboarding", "assistant"]
     private static let pieces: Set<String> = ["card", "tile", "row", "cell", "bar", "button", "key", "label", "ring", "handle", "strip", "knob", "slider", "meter", "menu",
                                               "header", "title", "field", "style", "item", "thumbnail", "metrics", "frame", "icon", "toggle", "badge", "look", "theme"]
 
     private func role(_ type: Node, _ layer: Plain.Layer, opened: Set<String>) -> (name: String, purpose: String, word: String?) {
-        let words = Words.split(type.name).map { $0.lowercased() }
+        let words = Words.split(Self.title(type)).map { $0.lowercased() }
         if layer == .see {
             if words.contains(where: Self.editing.contains) { return ("Settings and editing", "Where you set things up:", nil) }
             let last = words.last(where: { !["view", "screen", "sheet"].contains($0) }) ?? ""
             if type.kind != .screen || !opened.contains(type.id) && Self.pieces.contains(last) { return ("Building blocks", "Small pieces the screens are made of:", nil) }
             return ("Screens", "What you look at and tap:", nil)
         }
-        for word in words.reversed() { if let role = Self.roles.first(where: { $0.words.contains(word) }) { return (role.name, role.purpose, word) } }
+        for word in words.reversed() { if let role = roles.first(where: { $0.words.contains(word) }) { return (role.name, role.purpose, word) } }
         return layer == .talks ? ("Files and system", "Works with files or other apps:", nil) : ("Rules and helpers", "Small helpers and details:", nil)
     }
+
+    /// Django writes these by itself.
+    private func isMade(_ node: Node) -> Bool { graph.metadata.language == "python" && "/\(node.path)".contains("/migrations/") }
 
     // MARK: Everything
 
     func plain(_ readme: String?) -> Plain {
         let code = codeModules, apps = apps(code), appIDs = Set(apps.map(\.id))
-        let types = graph.nodes.filter { tops[$0.id] == $0.id && ($0.kind == .type || $0.kind == .screen) && modules[$0.id].map(code.contains) == true
-            && $0.declaration != "extension" }
+        let scripts = Set(graph.nodes.filter { $0.kind == .function && $0.parent?.hasPrefix("file:") == true || $0.kind == .file && $0.isEntry == true }.map { $0.kind == .file ? $0.id : $0.parent! })
+        let types = graph.nodes.filter { tops[$0.id] == $0.id && ($0.kind == .type || $0.kind == .screen || $0.kind == .file && scripts.contains($0.id)) && modules[$0.id].map(code.contains) == true
+            && $0.declaration != "extension" && !isMade($0) }
         let screenFiles = Set(types.filter { $0.kind == .screen }.map(\.path))
         let opened = Set(graph.edges.filter { $0.kind == .navigates }.map(\.to))
         let layers = Dictionary(uniqueKeysWithValues: types.map { ($0.id, appIDs.contains(modules[$0.id]!) ? layer($0, screenFiles: screenFiles) : .shared) })
@@ -215,7 +231,9 @@ private struct Planner {
             if let own = node.taps { taps[node.id] = own.map { $0.title?.replacing(" / ", with: " or ") ?? Words.tap($0, in: node) } }
             switch node.kind {
             case .module: names[node.id] = apps.first { $0.id == node.id }?.name ?? Words.thing(node.name)
-            case .file: names[node.id] = Words.thing(String(node.name.split(separator: ".").first ?? ""), isScreen: screenFiles.contains(node.path))
+            case .file:
+                names[node.id] = Words.thing(String(node.name.split(separator: ".").first ?? ""), isScreen: screenFiles.contains(node.path))
+                if scripts.contains(node.id) { purposes[node.id] = Words.plain(node.doc) ?? purpose(node) }
             case .function:
                 if node.declaration == "init", let owner = node.parent.flatMap({ nodes[$0] }) {
                     (names[node.id], purposes[node.id]) = ("Set up: \(Words.thing(owner.name))", "Sets up: \(Words.thing(owner.name)).")
@@ -256,10 +274,10 @@ private struct Planner {
                 (part.name, part.purpose) = (names[part.types[0]]!, purposes[part.types[0]]!)
             } else {
                 // "Keeps an eye on weather, calendar and 4 more."
-                let drop = Self.roles.first { $0.name == part.name }?.words ?? []
+                let drop = roles.first { $0.name == part.name }?.words ?? []
                 var topics: [String] = []
                 for type in part.types {
-                    var own = Words.split(nodes[type]!.name)
+                    var own = Words.split(Self.title(nodes[type]!))
                     while own.count > 1, drop.contains(own.last!.lowercased()) || ["view", "screen", "sheet"].contains(own.last!) { own.removeLast() }
                     let text = own.joined(separator: " ")
                     if !topics.contains(text), text != "content" { topics.append(text) }
@@ -292,7 +310,7 @@ private struct Planner {
 
     private func summary(_ apps: [Plain.App]) -> String {
         let name = URL(filePath: graph.metadata.root).lastPathComponent
-        guard !apps.isEmpty else { return "\(name) has no Swift code yet." }
+        guard !apps.isEmpty else { return "\(name) has no \(graph.metadata.language.capitalized) code yet." }
         let kinds = apps.prefix(3).map { $0.isApp && !$0.name.contains("(") && $0.name != "The app" ? ($0.device == .phone ? "an " : "a ") + $0.name : $0.name }
         return "\(name) is made of \(Self.listed(kinds))\(apps.count > 3 ? " and \(apps.count - 3) more" : "")."
     }
@@ -305,7 +323,7 @@ private struct Planner {
 
     /// Shared code by its subject: the words that at least three names start with.
     private func topic(_ type: Node) -> (name: String, purpose: String, word: String?) {
-        let words = Words.split(type.name)
+        let words = Words.split(Self.title(type))
         guard let first = words.first, !Self.vague.contains(first) else { return ("Other rules", "Rules and details:", nil) }
         let same = namesakes[Pair(from: modules[type.id] ?? "", to: first)] ?? []
         guard same.count > 2 else { return ("Other rules", "Rules and details:", nil) }
@@ -315,7 +333,7 @@ private struct Planner {
     }
 
     private func purpose(_ node: Node) -> String {
-        let words = Words.split(node.name), last = words.last?.lowercased() ?? "", rest = words.dropLast().joined(separator: " ")
+        let words = Words.split(Self.title(node)), last = words.last?.lowercased() ?? "", rest = words.dropLast().joined(separator: " ")
         if node.kind == .screen {
             var titles: [String] = []
             for tap in taps[node.id] ?? [] {

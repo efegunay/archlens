@@ -1,6 +1,7 @@
 import ArchLensCore
 import ArgumentParser
 import Foundation
+import PythonAnalyzer
 import SwiftAnalyzer
 
 @main
@@ -26,6 +27,7 @@ struct ProjectOptions: ParsableArguments {
     }
 
     func scan() async throws -> Graph {
+        if indexStore == nil, Language(of: root, excluding: excluded) == .python { return try await PythonAnalyzer().analyze(root: root, excluding: excluded) }
         let stores = indexStore.map { [URL(fileURLWithPath: $0, isDirectory: true)] }
             ?? IndexStoreAnalyzer.discoverStores(root: root)
         let copy = indexStore == nil ? FreshIndex.copy(of: root) : nil
@@ -35,7 +37,7 @@ struct ProjectOptions: ParsableArguments {
 }
 
 struct Scan: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Scan a Swift project and write its graph as JSON.")
+    static let configuration = CommandConfiguration(abstract: "Scan a Swift or Python project and write its graph as JSON.")
 
     @OptionGroup var project: ProjectOptions
 
@@ -55,7 +57,7 @@ struct Scan: AsyncParsableCommand {
         for kind in Node.Kind.allCases { print("  \(kind.rawValue): \(graph.nodes.count { $0.kind == kind })") }
         print("Edges: \(graph.edges.count)")
         for kind in Edge.Kind.allCases { print("  \(kind.rawValue): \(graph.edges.count { $0.kind == kind })") }
-        report(graph.metadata.index)
+        if graph.metadata.language == "swift" { report(graph.metadata.index) }
         for file in graph.metadata.filesWithSyntaxErrors { print("warning: syntax errors in \(file)") }
     }
 

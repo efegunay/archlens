@@ -5,7 +5,7 @@ import Network
 
 struct Serve: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Open a Swift project's map in the browser.",
+        abstract: "Open a Swift or Python project's map in the browser.",
         discussion: "Only this Mac can reach the map. Reloading the page scans the project again.")
 
     @OptionGroup var project: ProjectOptions
@@ -25,12 +25,12 @@ struct Serve: AsyncParsableCommand {
     }
 
     func run() async throws {
-        _ = try await project.scan()    // A wrong path or index fails here, not in the browser.
+        let language = try await project.scan().metadata.language    // A wrong path or index fails here, not in the browser.
         if changes.since != nil { _ = try changes.base(in: Git(root: project.root)) }
         let project = project, changes = changes
         let shown = Shown(), drawing = Drawing(), cache = DescriptionCache(root: project.root)
-        // With an index of the person's own choice, the copy would not be used.
-        let fresh = project.indexStore == nil ? FreshIndex(project) : nil
+        // With an index of the person's own choice, the copy would not be used. Python has no build.
+        let fresh = project.indexStore == nil && language == "swift" ? FreshIndex(project) : nil
         let server = MapServer(port: port, map: { since in
             let git = Git(root: project.root)
             var changes = changes
@@ -48,7 +48,7 @@ struct Serve: AsyncParsableCommand {
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                history: try? git.history(30),
-                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: "*.swift").isEmpty) ?? false, pictures: .read(project.root)).json()
+                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePattern).isEmpty) ?? false, pictures: .read(project.root)).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
@@ -116,7 +116,7 @@ struct Serve: AsyncParsableCommand {
         }, code: { path in
             try Data(contentsOf: sourceFile(path, in: await shown.graph, root: project.root))
         }, index: { action in
-            guard let fresh else { throw Problem("Not available with --index-store.") }
+            guard let fresh else { throw Problem(language == "swift" ? "Not available with --index-store." : "Only for Swift projects.") }
             switch action {
             case "on": try await fresh.start(remember: true)
             case "off": try await fresh.stop()

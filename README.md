@@ -1,6 +1,6 @@
 # ArchLens
 
-Maps the architecture of a codebase, so you can see what is where, how it connects and what a change touches. First language: Swift. See [PLAN.md](PLAN.md).
+Maps the architecture of a codebase, so you can see what is where, how it connects and what a change touches. Languages: Swift and Python (see [Python](#python)). See [PLAN.md](PLAN.md).
 
 ```bash
 swift run -c release archlens serve ~/MyApp
@@ -36,7 +36,7 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 **Explain it in my words** on “What did AI change?”, or `archlens diff --summarize`, lets Claude write what changed, why it may matter, what to check by hand and what is risky. It runs the `claude` command of your Mac with your login, so [Claude Code](https://claude.com/claude-code) must be installed and signed in.
 
 - Nothing is sent until you press the button or pass the flag. Each time uses your Claude plan.
-- Sent to Anthropic: the changed lines of changed Swift files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. "See exactly what is sent" on the page shows the exact text first. Check it for passwords or keys in the changed code.
+- Sent to Anthropic: the changed lines of changed code files with a few lines around them, commit titles, and the names and paths of code, screens and tests that can be affected. "See exactly what is sent" on the page shows the exact text first. Check it for passwords or keys in the changed code.
 - `claude` runs without tools, plugins, project files or a saved session.
 - At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
 
@@ -78,6 +78,14 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - The first build takes as long as a clean build, later ones only build what changed. The copy and its builds stay until you switch it off on the page, about 1 GB for a medium project.
 - A file counts as up to date only when the copy that was built has the same text. Code that does not compile can keep links by name; the terminal shows the first errors.
 
+## Python
+
+A project with more `.py` than `.swift` files is read as Python. Nothing has to be installed, and no code of the project runs. Virtual environments, `node_modules` and hidden folders are skipped.
+
+- A link is certain (`source: index`) when imports and definitions lead to it, also through `import *` and for scripts that import files next to them. It is a guess when ArchLens has to work out the class of a variable (`queue = Queue()`), or when only one method in the project has the name.
+- `module` is the first folder of a file, with tests apart. A file with an `if __name__ == "__main__"` has `isEntry`.
+- Not yet: what starts code (scripts, web addresses, queues) and what it does outside (network, database, files), so the pages about buttons and screens are empty. Names made while the program runs (`getattr`, `importlib`) are not followed.
+
 ## The graph
 
 | Node | |
@@ -103,7 +111,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 
 ## Limits
 
-- Only Swift is read: Objective-C code, storyboard segues and the routes of a server (Vapor) are not found.
+- In Swift projects only Swift is read: Objective-C code, storyboard segues and the routes of a server (Vapor) are not found.
 - Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs written with `.tabItem`.
 - A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
 - Using a property or an enum case of a type is not an edge unless the type is named.
@@ -133,4 +141,4 @@ swift test
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
-`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `archlens` is the CLI and the pages (`Web/index.html`, plain HTML built into the binary).
+`ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `PythonAnalyzer` reads Python with tree-sitter, `archlens` is the CLI and the pages (`Web/index.html`, plain HTML built into the binary).

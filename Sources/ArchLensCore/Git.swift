@@ -143,8 +143,8 @@ public struct Git: Sendable {
     }
 
     /// The changed lines of each file. A file git does not track yet is all new.
-    public func diffs(of paths: Set<String>, since base: String) throws -> [String: String] {
-        let options = ["--no-renames", "--no-ext-diff", "--relative", base, "--", "*.swift"]
+    public func diffs(of paths: Set<String>, since base: String, matching pattern: String) throws -> [String: String] {
+        let options = ["--no-renames", "--no-ext-diff", "--relative", base, "--", pattern]
         let names = try text(["diff", "--name-only", "-z"] + options).split(separator: "\0").map(String.init)
         // Every other line of a diff starts with a space, a sign or another word.
         let blocks = try ("\n" + text(["diff", "--no-color", "--no-textconv"] + options)).components(separatedBy: "\ndiff --git ").dropFirst()

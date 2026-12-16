@@ -2,7 +2,7 @@ import Foundation
 
 /// Works on several items at once, and gives the results in their order.
 /// The parser recurses deeply: the 512 KB stack of a background thread is too small.
-func deepMap<Item, Result>(_ items: [Item], _ work: @escaping (Item) throws -> Result) throws -> [Result] {
+package func deepMap<Item, Result>(_ items: [Item], _ work: @escaping (Item) throws -> Result) throws -> [Result] {
     guard !items.isEmpty else { return [] }
     nonisolated(unsafe) let items = items
     nonisolated(unsafe) var results = [Swift.Result<Result, any Error>?](repeating: nil, count: items.count)
