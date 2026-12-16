@@ -87,7 +87,8 @@ A project with more `.py` than `.swift` files is read as Python. Nothing has to 
 - "How it starts" takes the place of the screens. It finds scripts (`__main__`, code outside functions, `argparse`, Click, Typer, `[project.scripts]`, Django commands, Scrapy, Streamlit), web addresses (Django, Django REST, Flask, FastAPI, Starlette, aiohttp), timers (APScheduler, `schedule`), chat bots, cloud functions and tasks (Celery, RQ, Dramatiq).
 - `queues` joins programs that never call each other, by the name of the queue: Redis lists and channels, HotQueue, scrapy-redis, RabbitMQ, Kafka, SQS, Celery and RQ. `programs` lists what can be started that gets there. A name that comes from a setting or is put together while the program runs is not found.
 - Not found: addresses in Tornado, cron jobs, Docker files and notebooks, and files that another app loads as a plugin can look like scripts.
-- Not yet: what code does outside (network, database, files) and step by step flows from a script. Names made while the program runs (`getattr`, `importlib`) are not followed.
+- "What happens when…" follows a command, web address, timer or task step by step, with the conditions. `effects` also has `database` and `queue`. What a call does is known from the library it comes from (`Effects.swift`); for a value that nothing is known about, names such as `cursor.execute` or `driver.get` give a guess. A library that is not in the list is not marked.
+- Names made while the program runs (`getattr`, `importlib`) are not followed.
 
 ## The graph
 
