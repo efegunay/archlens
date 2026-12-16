@@ -5,7 +5,7 @@
     scripts/check-page.py 4190 [width height]
 
 Tests Sources/archlens/Web/index.html as it is on disk. Button presses that would
-send something (to Claude, to Xcode) stop here and never reach ArchLens.
+send something (to Claude, to an IDE) stop here and never reach ArchLens.
 """
 import http.server, json, pathlib, subprocess, sys, tempfile, threading, urllib.error, urllib.request
 
@@ -92,7 +92,7 @@ const press = name => { const button = [...document.querySelectorAll("button")].
 let claude = "no request"
 if (press("Explain it in my words")) { await wait(20); claude = /The answer/.test(text()) && posts.length === 1 && posts[0] === `/summary/${D.requestID}/en` }
 await open("file", D.files[0].path)
-press("Open in Xcode")
+press("Open in IDE")
 document.querySelector(".cols .code")?.click()
 openSearch()
 $("query").value = D.files[0].name.slice(0, 4)
@@ -111,7 +111,7 @@ for (let i = 0; i < intros; i++) {
 }
 $("intro").close()
 if ($("intro").childElementCount) { await wait(50); if ($("intro").childElementCount) bad.add("intro not cleared") }
-Object.assign(report, { intros, claude, xcode: posts.filter(post => post.startsWith("/open")).slice(0, 2), hits, closed: !$("search").open, opened, different: seen.size, slowest: slow.sort((a, b) => b[0] - a[0]).slice(0, 3) })
+Object.assign(report, { intros, claude, ide: posts.filter(post => post.startsWith("/open")).slice(0, 2), hits, closed: !$("search").open, opened, different: seen.size, slowest: slow.sort((a, b) => b[0] - a[0]).slice(0, 3) })
 } catch (error) { bad.add(`${address.hash} check stopped: ${error.stack}`) }
 await send("/done", { method: "POST", body: JSON.stringify({ project: D?.name, width: innerWidth, ...report, bad: [...bad] }) })
 })()</script>"""

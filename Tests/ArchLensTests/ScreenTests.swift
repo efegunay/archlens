@@ -66,7 +66,7 @@ private func plan(skipped: Set<String> = []) async throws -> (ScreenPlan, URL) {
 }
 
 @Test func picturesAreMadeOnlyForTheirOwnPage() async {
-    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _ in },
+    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _, _ in },
                            screens: { action, id, skipped in Data("\(action) \(id ?? "-") \(skipped)".utf8) }, picture: { $0 == "a.png" ? Data([1]) : nil })
     func answer(_ request: String, origin: String? = nil) async -> String {
         String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\(origin.map { "Origin: \($0)\r\n" } ?? "")\r\n"), as: UTF8.self)

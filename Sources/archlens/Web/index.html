@@ -61,6 +61,7 @@ main { overflow: auto; min-width: 0; min-height: 0; outline: 0; }
 .btn:hover { background: color-mix(in srgb, var(--fill) 88%, var(--text)); }
 .btn.first { background: var(--blue); color: #fff; }
 .btn.first:hover { background: #0077ed; }
+.side select.ide { min-height: 32px; font-size: 13px; max-width: 172px; }
 select.btn { border: 0; border-right: 12px solid transparent; padding-right: 4px; }
 .link { color: var(--link); }
 .link:hover { text-decoration: underline; }
@@ -569,6 +570,7 @@ button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
   <div id="versionPick"></div>
   <footer>
     <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><small class="live" id="live" hidden></small><button class="link">Why some are guesses</button></div>
+    <label class="bar spread" id="ide" hidden><small>IDE</small></label>
     <button class="btn" id="theme"></button>
   </footer>
 </div>
@@ -656,12 +658,19 @@ function toast(text, duration = 2600) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => $("toast").classList.remove("on"), duration)
 }
-async function openInXcode(path, line) {
-  toast(`Opening ${base(path)}${line ? ` at line ${line}` : ""} in Xcode`)
-  const answer = await fetch(`/open?path=${encodeURIComponent(path)}${line ? `&line=${line}` : ""}`, { method: "POST" }).catch(() => null)
+/** The person's choice for this project, else the first one: the server puts the best for the language there. */
+const ide = () => D.ides.find(({ id }) => id === localStorage[`ide ${D.root}`]) ?? D.ides[0]
+const idePick = () => el("select", { className: "btn ide", title: "Which IDE opens your code", data: { "aria-label": "IDE" }, onchange: event => {
+  localStorage[`ide ${D.root}`] = event.target.value
+  for (const pick of document.querySelectorAll("select.ide")) pick.value = event.target.value
+  toast(`Code opens in ${ide().name} from now on`)
+} }, D.ides.map(({ id, name }) => el("option", { value: id, textContent: name, selected: id === ide().id })))
+async function openInIDE(path, line) {
+  toast(`Opening ${base(path)}${line ? ` at line ${line}` : ""} in ${ide().name}`)
+  const answer = await fetch(`/open?ide=${encodeURIComponent(ide().id)}&path=${encodeURIComponent(path)}${line ? `&line=${line}` : ""}`, { method: "POST" }).catch(() => null)
   if (!answer?.ok) toast(answer ? await answer.text() : STOPPED, 8000)
 }
-const xcode = (path, line) => el("button", { className: "xcode", title: "Open in Xcode", onclick: () => openInXcode(path, line) },
+const xcode = (path, line) => el("button", { className: "xcode", title: "Open in IDE", onclick: () => openInIDE(path, line) },
   `${base(path)}${line ? `:${line}` : ""}`, icon("out"))
 
 // MARK: The project
@@ -1464,7 +1473,7 @@ const pill = ({ text, kind }) => el("span", { className: "pill" }, square(kind),
 function stepList(flow, name, owner, tap) {
   const steps = mainSteps(flow), rows = steps.map((step, index) => el("li", {}, el("span", { className: "nth num", textContent: index + 2 }),
     el("div", { className: "say" }, el("b", {}, purposeOf(step.id) || step.name, step.mark ? [" ", el("span", { className: "mark" + (isNew(step.mark) ? " now" : ""), textContent: MARK[step.mark] })] : null),
-      el("button", { className: "xcode", title: "Open in Xcode", onclick: () => openInXcode(step.path, step.line) }, step.name, step.confirmed ? null : " (guess)")),
+      el("button", { className: "xcode", title: "Open in IDE", onclick: () => openInIDE(step.path, step.line) }, step.name, step.confirmed ? null : " (guess)")),
     el("div", { className: "pills" }, told(step.effects).map(pill))))
   const first = el("li", {}, el("span", { className: "nth num", textContent: 1 }), el("div", { className: "say" }, el("b", { textContent: tap ? `You use “${name}”.` : `${name} starts.` }), el("small", { textContent: tap ? `on ${owner}` : owner })),
     el("div", { className: "pills" }, told(flow.start.effects).map(pill)))
@@ -1488,7 +1497,7 @@ function storyBoxes(flow, says, kind) {
     const does = [info.length && `Changes ${listed(info.length > 3 ? [...info.slice(0, 3), `${info.length - 3} more`] : info)}`, ...other].filter(Boolean)
     return does.length ? `${sentence(listed(does.map(lower)))}.` : `${line.name}.`
   }
-  const code = line => el("button", { className: "xcode", title: "Open in Xcode", onclick: () => openInXcode(line.path, line.line) }, line.name, line.confirmed ? null : " (guess)")
+  const code = line => el("button", { className: "xcode", title: "Open in IDE", onclick: () => openInIDE(line.path, line.line) }, line.name, line.confirmed ? null : " (guess)")
   const mark = line => line.mark ? [" ", el("span", { className: "mark" + (isNew(line.mark) ? " now" : ""), textContent: MARK[line.mark] })] : null
   const when = (each, also) => el("span", { className: "when" + (also ? " also" : "") }, also ? "And " : "", each.isPlain ? also ? lower(each.text) : each.text : [also ? "if " : "If ", el("code", { textContent: each.text })])
   const body = (line, number) => [line.also.map(each => when(each, true)), el("p", {}, number ? el("b", { className: "num", textContent: number }) : null, told(line), mark(line)), code(line)].flat()
@@ -2456,14 +2465,14 @@ const pages = {
     return el("div", { className: "page" },
       el("div", { className: "head" }, el("button", { className: "link", textContent: "‹ How it works", onclick: () => go("how") }), el("h1", { className: D.fileName(file).length > 28 ? "hinted" : "", textContent: D.fileName(file) }),
         el("p", { textContent: main ? purposeOf(main.id) : D.plain.purposes[`file:${file.path}`] ?? "This file has no types of its own." }),
-        el("div", { className: "bar" }, btn("Open in Xcode", () => openInXcode(file.path), true), el("small", { className: "code", textContent: file.path })),
+        el("div", { className: "bar" }, el("span", { className: "bar", style: "gap:8px" }, btn("Open in IDE", () => openInIDE(file.path), true), idePick()), el("small", { className: "code", textContent: file.path })),
         file.stale ? notice("Edited after the last build, so some links are guesses.") : file.unbuilt || !D.index && !D.python ? notice("Never built, so its links are guesses.") : null),
       main ? box : null,
       !main && D.python ? linksCard(file) : null,
       map ? card(cardHead("What is inside.", "The pieces of this file and what they keep of each other."), map,
         map.cut || map.rest ? note(`${plural(Math.max(map.rest, map.cut), "more piece")} not drawn here.`) : null) : null,
       folded("Show the code", card(el("ul", { className: "rows cols" }, own.length ? own.map(({ node, name }) =>
-        el("li", { className: "row" }, el("button", { className: "code", textContent: name, title: "Open in Xcode", onclick: () => openInXcode(file.path, node.lineRange.start) }),
+        el("li", { className: "row" }, el("button", { className: "code", textContent: name, title: "Open in IDE", onclick: () => openInIDE(file.path, node.lineRange.start) }),
           node.kind === "function" ? more("Follow", () => go("flows", node.id)) : el("small", { textContent: node.kind === "screen" ? "view" : node.declaration }))) : el("li", { textContent: "No types or functions outside tests" })))))
   },
 
@@ -2573,7 +2582,7 @@ const pages = {
       el("div", { className: "bar spread" }, D.fileAt.has(path) ? el("button", { className: "link", textContent: base(path), onclick: () => go("file", path) }) : el("span", { textContent: base(path) }),
         el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" })),
       changes.map(change => el("div", { className: "chg" }, el("small", { textContent: MARK[change.status] }),
-        change.id ? el("button", { className: "code", textContent: change.name, title: "Open in Xcode", onclick: () => openInXcode(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
+        change.id ? el("button", { className: "code", textContent: change.name, title: "Open in IDE", onclick: () => openInIDE(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
     const inCode = files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
       files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null
     return el("div", { className: "page" },
@@ -2944,6 +2953,8 @@ async function start() {
   const [text, meter, , link] = $("build").children
   text.textContent = D.python ? `Sure about ${sureLinks().toLocaleString("en")} of ${plural(D.links.length, "link")}` : D.index ? `Sure about ${D.index.indexedFiles.toLocaleString("en")} of ${plural(D.allFiles, "file")}` : "Never built"
   meter.firstChild.style.width = `${(D.python ? sureLinks() / (D.links.length || 1) : (D.index?.indexedFiles ?? 0) / D.allFiles) * 100}%`
+  $("ide").append(idePick())
+  $("ide").hidden = false
   link.onclick = () => go("build")
   $("build").hidden = false
   if (status) showIndex(status)

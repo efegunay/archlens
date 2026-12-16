@@ -21,7 +21,7 @@ A file's page (from a part, the map of files or ⌘K) shows what it remembers, w
 
 The words are made from names and comments in the code by fixed rules (`Words.swift`, `Plain.swift`), so the same code always reads the same and nothing is sent anywhere. Claude can write better ones if you ask for it, see below.
 
-A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in Xcode when you pick them.
+A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in your IDE when you pick them: choose one of the installed ones at the bottom of the sidebar. Xcode is the first choice for Swift, PyCharm and then VS Code for Python.
 
 Reload the page to scan again; only files that changed are read. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
 
@@ -141,7 +141,7 @@ A project with more `.py` than `.swift` files is read as Python. Nothing has to 
 swift test
 ```
 
-`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or Xcode.
+`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or an IDE.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
