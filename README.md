@@ -78,6 +78,16 @@ With several indexes, each file uses every build newer than its last edit. A fil
 - The first build takes as long as a clean build, later ones only build what changed. The copy and its builds stay until you switch it off on the page, about 1 GB for a medium project.
 - A file counts as up to date only when the copy that was built has the same text. Code that does not compile can keep links by name; the terminal shows the first errors.
 
+## Swift and Objective-C
+
+`.swift`, `.m` and `.mm` files make one map, also when they call each other: `loadItemsForUser:` in Objective-C and `loadItems(forUser:)` in Swift are the same method. Headers are read for classes and the types of properties.
+
+- Besides buttons, "What happens when…" has what else starts code: a screen, the app, messages, timers, gestures and notifications, and what the system asks for (widgets, Siri and Shortcuts, links that open the app, time in the background).
+- "How it starts" takes the place of the screens in a project without an app. It finds commands (ArgumentParser, Vapor commands, `main.swift`, scripts with `#!`) and web addresses (Vapor, Hummingbird) with the prefixes of their groups; Vapor's queues and AWS Lambda are in "What happens when…" too.
+- Screens of UIKit and AppKit are linked by storyboard segues and by the controller that code makes; a link that only says that one is made has the detail `makes`.
+- The Composable Architecture: `store.send(.addTapped)` leads to the case of the reducer that answers it.
+- `database` and `network` effects of common libraries (Core Data, SwiftData, Fluent, GRDB, Realm, SQLite, Alamofire) come from the import and the shape of the call (`LibraryCalls.swift`), so they are always guesses.
+
 ## Python
 
 A project with more `.py` than `.swift` files is read as Python. Nothing has to be installed, and no code of the project runs. Virtual environments, `node_modules` and hidden folders are skipped.
@@ -115,7 +125,8 @@ A project with more `.py` than `.swift` files is read as Python. Nothing has to 
 
 ## Limits
 
-- In Swift projects only Swift is read: Objective-C code, storyboard segues and the routes of a server (Vapor) are not found.
+- Objective-C is read by its own small reader: conditions, macros and the types of results are not, so fewer links are found by name and steps have no "only if". In a built project the compiler gives the exact links. Changes to headers are not listed.
+- A web address that is put together while the program runs shows the code that makes it, as `‹SiteURL.faq›`.
 - Screens, state and navigation always come from the text. Not found: views behind a helper (`.sheet { detail() }`) and `TabView` tabs written with `.tabItem`.
 - A call through a protocol goes to the protocol's method; follow the `override` references to the implementations.
 - Using a property or an enum case of a type is not an edge unless the type is named.
