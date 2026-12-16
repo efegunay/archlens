@@ -52,9 +52,12 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 
 “Who draws the map” on the left switches “How it works” and “What happens when…” from ArchLens's own map to one that Claude writes. `archlens read --level 1 ~/MyApp` does the same in the terminal. It is off until you ask for it, and works the same for every language.
 
-- **Level 1** sends ArchLens's map as text (paths, names, comments, who calls whom), then the files Claude asks for: at most 12% of the code and 200,000 characters, in at most 4 requests. Levels 2 (the code without the map) and 3 (several Claudes) are not built yet.
+- **Level 1** sends ArchLens's map as text (paths, names, comments, who calls whom), then the files Claude asks for: at most 12% of the code and 200,000 characters, in at most 4 requests.
+- **Level 2** (`--level 2`) sends all code, one piece after the other, and never anything that ArchLens found: Claude writes notes about each file, then draws the map from its notes. So a tick is a second opinion. You see the files, the size and a rough time first, and can leave out files or folders (`--skip Some/Folder/`). It takes much more of your plan than level 1.
+- The notes of level 2 are kept as they arrive. If you stop it, or your plan's limit is reached, the next start goes on from there; later only changed files are read again.
+- Level 3 (several Claudes) is not built yet.
 - You first see the exact text and the limit. Nothing is sent before you press Start, or answer `y`. `--dry-run` only shows it. Claude gets no tools; ArchLens reads the files itself, and only source files of the map inside the project. Tests and files whose names sound secret are never sent, and what looks like a key is cut out.
-- ArchLens then checks every link and step: **✓** it found that call too, **?** the code is there but ArchLens has no such link (often two programs that talk over a network), **!** the file or name is not in the project, **+** a link that Claude left out. A tick is about the link, not the sentence. Level 1 starts from ArchLens's map, so many ticks are expected.
+- ArchLens then checks every link and step: **✓** it found that call too, **?** the code is there but ArchLens has no such link (often two programs that talk over a network), **!** the file or name is not in the project, **+** a link that Claude left out. A tick is about the link, not the sentence. Level 1 starts from ArchLens's map, so many ticks are expected. “How it works” shows the parts without lines; press one to see what it talks to.
 - The result is kept in `~/Library/Caches/ArchLens`. The ticks are made again for the code as it is now; after an edit only the changed files are sent again, when you ask for it.
 
 ## Better descriptions with Claude

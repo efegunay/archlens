@@ -314,14 +314,183 @@ private func fake(_ directory: URL) throws -> Claude {
 
 @Test func readsOnlyFromItsOwnPage() async {
     let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _, _ in },
-                           reading: { Data("\($0) \($1 ?? "-")".utf8) })
+                           reading: { Data("\($0) \($1 ?? "-") \($2) \($3?.joined(separator: ",") ?? "same")".utf8) })
     func answer(_ request: String, origin: String? = nil) async -> String {
         let origin = origin.map { "Origin: \($0)\r\n" } ?? ""
         return String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\(origin)\r\n"), as: UTF8.self)
     }
-    #expect(await answer("GET /reading/preview").hasSuffix("\r\n\r\npreview -"))
-    #expect(await answer("POST /reading/start?id=7", origin: "http://127.0.0.1:4170").hasSuffix("\r\n\r\nstart 7"))
+    #expect(await answer("GET /reading/preview").hasSuffix("\r\n\r\npreview - 1 same"))
+    #expect(await answer("GET /reading/preview?level=2&skip=App/&skip=a%20b.py").hasSuffix("\r\n\r\npreview - 2 App/,a b.py"))
+    #expect(await answer("GET /reading/preview?level=2&skip=").hasSuffix("\r\n\r\npreview - 2 "))
+    #expect(await answer("POST /reading/stop", origin: "http://evil.example").hasPrefix("HTTP/1.1 403"))
+    #expect(await answer("POST /reading/start?id=7", origin: "http://127.0.0.1:4170").hasSuffix("\r\n\r\nstart 7 1 same"))
     #expect(await answer("POST /reading/start?id=7", origin: "http://evil.example").hasPrefix("HTTP/1.1 403"))
     #expect(await answer("POST /reading/start?id=7").hasPrefix("HTTP/1.1 403"))
     #expect(await answer("GET /reading/start?id=7").hasPrefix("HTTP/1.1 404"))
+}
+
+// MARK: Level 2
+
+private func notes(_ files: [String: String], known: [String: FileNote] = [:]) -> Notes {
+    Notes(files: files.mapValues(\.count), hashes: files.mapValues(ReadingPlan.hash), known: known, source: { files[$0] })
+}
+private func noted(_ paths: some Collection<String>, does: String = "Does its work.") -> String {
+    #"{"files": ["# + paths.sorted().map { #"{"path": "\#($0)", "does": "\#(does)", "declares": ["Type"], "uses": [{"what": "Store.save", "line": 6, "symbol": "CartView.prepare"}], "starts": [], "effects": []}"# }.joined(separator: ",") + "]}"
+}
+
+@Test func packsFoldersIntoBatches() {
+    let big = Notes.batchLimit / 5 * 2
+    #expect(Notes.batches([("B/1", big), ("A/1", big), ("A/2", big), ("B/2", big)]) == [["A/1", "A/2"], ["B/1", "B/2"]])
+    // A folder that does not fit anywhere is split; one long file goes alone.
+    #expect(Notes.batches([("A/1", big), ("A/2", big), ("A/3", big), ("A/4", Notes.batchLimit * 2), ("main", 1)]) == [["main"], ["A/1", "A/2"], ["A/3"], ["A/4"]])
+    // Many small files would need too long an answer.
+    let many = Notes.batches((0..<100).map { ("A/\($0)", 1) })
+    #expect(many.map(\.count) == [40, 40, 20] && Set(many.joined()).count == 100)
+    #expect(Notes.batches([]).isEmpty)
+}
+
+@Test func sendsNothingThatArchLensFound() async throws {
+    try await project { root in
+        var graph = try await scan(root)
+        // Everything ArchLens can say about the code, marked.
+        for index in graph.nodes.indices where ![.file, .module].contains(graph.nodes[index].kind) { (graph.nodes[index].name, graph.nodes[index].doc) = ("GRAPHNAME\(index)", "GRAPHDOC") }
+        for index in graph.edges.indices { graph.edges[index].detail = "GRAPHEDGE" }
+        let directory = root.deletingLastPathComponent(), offer = AloneOffer(graph, root: root, cache: ReadingCache(root: root, level: .alone, in: directory))
+        #expect(graph.nodes.contains { $0.name.hasPrefix("GRAPHNAME") })
+        var notes = offer.notes
+        let request = notes.request(notes.batches[0])
+        #expect(try notes.take(noted(request.hashes.keys), for: request).isEmpty)
+        let bare = Notes(files: offer.plan.files, hashes: offer.plan.hashes, known: [:], source: projectSource(root))
+        // The same without any graph at all.
+        #expect(request.text == bare.request(bare.batches[0]).text)
+        for text in [offer.text, request.text, notes.story(), Notes.instructions, Notes.storyInstructions] {
+            for word in ["GRAPH", "ArchLens", "topsecretvalue", "hiddenvalue", "Secrets.swift", "CartTests", "private notes"] { #expect(!text.contains(word), "\(word) in \(text.prefix(40))") }
+        }
+        #expect(request.text.contains("6     func prepare() { store.save(1) }"))
+        #expect(notes.story().contains("CartView.prepare@6 > Store.save"))
+    }
+}
+
+@Test func checksClaudesNotes() throws {
+    var book = notes(["A/a.swift": "a", "A/b.swift": "b", "A/empty.swift": "", "A/long.swift": String(repeating: "x", count: Notes.fileLimit + 1)])
+    #expect(book.batches == [["A/a.swift", "A/b.swift"]] && book.tooLarge == ["A/long.swift"])
+    let request = book.request(book.batches[0])
+    #expect(throws: Reading.Invalid.self) { try book.take("Sorry", for: request) }
+    #expect(throws: Reading.Invalid.self) { try book.take(String(noted(["A/a.swift"]).dropLast(20)), for: request) }
+    // A bad entry, a file that was not sent and a path from nowhere do not count; the good one stays.
+    let mixed = noted(["A/a.swift", "A/empty.swift", "/etc/passwd"]).replacing("]}]}", with: #"]}, {"path": "A/b.swift", "does": 7}]}"#)
+    #expect(try book.take(mixed, for: request) == ["A/b.swift"])
+    #expect(book.known.keys.sorted() == ["A/a.swift"])
+    #expect(try book.take(noted(["A/b.swift"], does: " "), for: request) == ["A/b.swift"])
+    // The next request knows what was read before.
+    #expect(book.request(["A/b.swift"], problem: "Too short.").text.contains("A/a.swift: Type -- Does its work."))
+    #expect(book.request(["A/b.swift"], problem: "Too short.").text.contains("Too short."))
+}
+
+@Test func notesOfALargeProjectFit() throws {
+    let files = Dictionary(uniqueKeysWithValues: (0..<3000).map { ("Some/Folder/With/A/Name\($0).swift", "x") })
+    var book = notes(files)
+    for batch in book.batches { _ = try book.take(noted(batch, does: String(repeating: "word ", count: 60)), for: book.request(batch)) }
+    #expect(book.unread.isEmpty && book.story().count < Notes.notesLimit + 200)
+    #expect(book.request([files.keys.first!]).text.count < Notes.indexLimit + 1000)
+}
+
+/// In place of claude: notes for the files it gets, then the result. `fail` breaks the request with that number.
+private func fakeAlone(_ directory: URL, fail: Int? = nil, with: String = "") throws -> Claude {
+    let script = directory.appending(path: "claude-alone"), report = { (text: String) in try JSONSerialization.data(withJSONObject: ["result": text, "total_cost_usd": 0.5, "usage": ["input_tokens": 10, "output_tokens": 3]]) }
+    try report(answer()).write(to: directory.appending(path: "result.json"))
+    try report(noted(["App/Cart.swift"])).write(to: directory.appending(path: "one.json"))
+    try report(noted(["App/Cart.swift", "App/Net.swift", "App/Store.swift"])).write(to: directory.appending(path: "all.json"))
+    try Data("""
+        #!/bin/sh
+        cd "\(directory.path)"
+        echo x >> count; n=$(wc -l < count | tr -d ' ')
+        cat > "sent-$n"
+        \(fail.map { "if [ $n = \($0) ]; then \(with); fi" } ?? "")
+        if grep -q "^Your notes about all" "sent-$n"; then cat result.json
+        else cat all.json; fi
+        """.utf8).write(to: script)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    return Claude(command: script.path, timeout: .seconds(20))
+}
+private func sent(_ directory: URL) -> [String] { (1...9).compactMap { try? String(contentsOf: directory.appending(path: "sent-\($0)"), encoding: .utf8) } }
+/// So long that each file is a batch of its own.
+private let longCode = code.mapValues { $0 + "\n" + String(repeating: "// words to fill it up\n", count: 4500) }
+
+@Test func readsTheCodeAloneAndThenOnlyChanges() async throws {
+    try await project { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .alone, in: directory), claude = try fakeAlone(directory)
+        try await readAlone(AloneOffer(try await scan(root), root: root, cache: cache), cache: cache, claude: claude) { _ in }
+        let first = try #require(cache.read())
+        #expect(first.level == .alone && first.requests == 2 && first.sent.count == 3 && first.cost == 1 && first.tokensIn == 20 && !first.isUpdate)
+        #expect(Comparison(first.reading, graph: try await scan(root), source: projectSource(root)).matched == 1)
+        // Level 1 keeps its own result.
+        #expect(ReadingCache(root: root, in: directory).read() == nil && cache.file.lastPathComponent == "reading-2.json")
+        #expect(AloneOffer(try await scan(root), root: root, cache: cache).isUpToDate)
+
+        try Data(code["App/Store.swift"]!.replacing("\"cart\"", with: "\"basket\"").utf8).write(to: root.appending(path: "App/Store.swift"))
+        let offer = AloneOffer(try await scan(root), root: root, cache: cache)
+        #expect(!offer.isUpToDate && offer.notes.batches == [["App/Store.swift"]] && offer.notes.estimate.requests == 2)
+        try await readAlone(offer, cache: cache, claude: claude) { _ in }
+        let second = try #require(cache.read()), all = sent(directory)
+        #expect(second.isUpdate && second.sent == ["App/Store.swift"] && all.count == 4)
+        #expect(all[2].contains("basket") && !all[2].contains("func buy") && all[2].contains("App/Cart.swift: Type"))
+        #expect(all[3].contains("App/Net.swift: Does its work."))
+
+        // Left out: not sent, not named, and remembered.
+        let without = AloneOffer(try await scan(root), root: root, cache: cache, skipping: ["App/Net.swift"])
+        #expect(without.notes.unread.isEmpty && !without.isUpToDate && without.plan.skipped == ["App/Net.swift"] && !without.text.contains("Net.swift"))
+        try await readAlone(without, cache: cache, claude: claude) { _ in }
+        let again = AloneOffer(try await scan(root), root: root, cache: cache)
+        #expect(again.isUpToDate && again.skipping == ["App/Net.swift"])
+        #expect(AloneOffer(try await scan(root), root: root, cache: cache, skipping: ["App/"]).plan.files.isEmpty)
+    }
+}
+
+@Test func keepsNotesWhenTheLimitIsReached() async throws {
+    try await project(longCode) { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .alone, in: directory)
+        let offer = AloneOffer(try await scan(root), root: root, cache: cache)
+        #expect(offer.notes.batches.count == 3)
+        do {
+            try await readAlone(offer, cache: cache, claude: try fakeAlone(directory, fail: 2, with: #"echo '{"result": "You'"'"'ve hit your limit · resets 3pm", "is_error": true}'; exit 1"#)) { _ in }
+            Issue.record("should fail")
+        } catch { #expect(error.localizedDescription.contains("plan’s limit") && error.localizedDescription.contains("resets 3pm") && error.localizedDescription.contains("1 of 3 files")) }
+        #expect(cache.read() == nil && cache.notes().keys.sorted() == ["App/Cart.swift"])
+        // It goes on from there.
+        let rest = AloneOffer(try await scan(root), root: root, cache: cache)
+        #expect(rest.notes.batches == [["App/Net.swift"], ["App/Store.swift"]])
+        try await readAlone(rest, cache: cache, claude: try fakeAlone(directory)) { _ in }
+        #expect(cache.read()?.requests == 3)
+    }
+}
+
+@Test func stopsAndKeepsNotes() async throws {
+    try await project(longCode) { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .alone, in: directory), offer = AloneOffer(try await scan(root), root: root, cache: cache)
+        let claude = try fakeAlone(directory, fail: 2, with: "exec sleep 15"), start = ContinuousClock.now
+        let task = Task { try await readAlone(offer, cache: cache, claude: claude) { _ in } }
+        while sent(directory).count < 2, ContinuousClock.now - start < .seconds(10) { try await Task.sleep(for: .milliseconds(20)) }
+        task.cancel()
+        do { try await task.value; Issue.record("should stop") } catch { #expect(error.localizedDescription.hasPrefix("Stopped. The notes about 1 of 3 files")) }
+        // The running command is stopped too, not waited for.
+        #expect(ContinuousClock.now - start < .seconds(12))
+        #expect(cache.notes().count == 1 && cache.read() == nil)
+    }
+}
+
+@Test func asksOnceMoreForUsableNotes() async throws {
+    try await project { root in
+        let directory = root.deletingLastPathComponent(), cache = ReadingCache(root: root, level: .alone, in: directory), offer = AloneOffer(try await scan(root), root: root, cache: cache)
+        // Only one of three the first time: the others are asked for again, not that one.
+        try await readAlone(offer, cache: cache, claude: try fakeAlone(directory, fail: 1, with: "cat one.json; exit")) { _ in }
+        let all = sent(directory)
+        #expect(all.count == 3 && cache.read()?.requests == 3)
+        #expect(!all[1].contains("func buy") && all[1].contains("func send"))
+    }
+}
+
+@Test func knowsWhenThePlanIsUsedUp() {
+    for text in ["Claude AI usage limit reached|1766000000", "You've hit your limit · resets 3pm", "You've hit your session limit", "5-hour limit reached"] { #expect(Claude.isLimit(text)) }
+    for text in ["Not logged in", "Claude did not finish within 5 seconds."] { #expect(!Claude.isLimit(text)) }
 }

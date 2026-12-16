@@ -24,10 +24,13 @@ struct Claude: Sendable {
             var cache_creation_input_tokens: Int?
             var cache_read_input_tokens: Int?
             var output_tokens: Int?
+            var into: Int { (input_tokens ?? 0) + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0) }
         }
         var result: String?
         var is_error: Bool?
         var usage: Usage?
+        /// What it would cost through the API, as the command says.
+        var total_cost_usd: Double?
     }
 
     func report(to text: String, instructions: String) async throws -> Report {
@@ -37,6 +40,8 @@ struct Claude: Sendable {
         }
         return report
     }
+    /// The words of the command when the person's plan is used up, such as "You've hit your limit · resets 3pm".
+    static func isLimit(_ problem: String) -> Bool { problem.contains(/(?i)(usage|session|weekly|rate|hit your|reached your)[^.]{0,30}limit|limit reached/) }
     /// The words in an answer, also when it is JSON.
     private static func said(_ answer: String) -> String { (try? JSONDecoder().decode(Report.self, from: Data(answer.utf8)))?.result ?? answer }
 
@@ -61,19 +66,26 @@ struct Claude: Sendable {
         process.standardInput = try file("input", text)
         process.standardOutput = output
         process.standardError = errors
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-            process.terminationHandler = { _ in done.resume() }
-            do { try process.run() } catch {
-                process.terminationHandler = nil
-                done.resume(throwing: error)
-                return
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+                process.terminationHandler = { _ in done.resume() }
+                do { try process.run() } catch {
+                    process.terminationHandler = nil
+                    done.resume(throwing: error)
+                    return
+                }
+                let pid = process.processIdentifier
+                // Stopped just before it ran.
+                if Task.isCancelled { kill(pid, SIGTERM) }
+                Task {
+                    try? await Task.sleep(for: timeout)
+                    if process.isRunning { kill(pid, SIGTERM) }
+                }
             }
-            let pid = process.processIdentifier
-            Task {
-                try? await Task.sleep(for: timeout)
-                if process.isRunning { kill(pid, SIGTERM) }
-            }
+        } onCancel: {
+            if process.isRunning { process.terminate() }
         }
+        try Task.checkCancellation()
 
         func read(_ handle: FileHandle) throws -> String {
             try handle.seek(toOffset: 0)
@@ -84,7 +96,8 @@ struct Claude: Sendable {
             guard !answer.isEmpty else { throw Problem("Claude gave an empty answer. Try again.") }
             return answer
         }
-        if process.terminationReason == .uncaughtSignal { throw Problem("Claude did not finish within \(timeout.components.seconds) seconds.") }
+        // 143: `claude` noticed the signal and left by itself.
+        if process.terminationReason == .uncaughtSignal || process.terminationStatus == 143 { throw Problem("Claude did not finish within \(timeout.components.seconds) seconds.") }
         if process.terminationStatus == 127 {
             throw Problem("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again.")
         }

@@ -3,7 +3,7 @@ import Foundation
 /// A project as Claude tells it after reading it. Nothing in it is checked yet: `Comparison` does that.
 public struct Reading: Codable, Sendable, Equatable {
     /// How much of the code Claude reads.
-    /// shortcut: only `map` is built; `alone` and `team` come next and give the same `Reading`.
+    /// shortcut: `team` is not built yet; it will give the same `Reading`.
     public enum Level: Int, Codable, Sendable, CaseIterable {
         /// ArchLens's map, and the files Claude asks for.
         case map = 1
@@ -12,7 +12,7 @@ public struct Reading: Codable, Sendable, Equatable {
         /// Several Claudes, one for each piece of a large project.
         case team
 
-        public var isReady: Bool { self == .map }
+        public var isReady: Bool { self != .team }
     }
 
     /// Where the code shows it, as Claude says.
@@ -63,7 +63,7 @@ public struct Reading: Codable, Sendable, Equatable {
     /// Says what is wrong in words that Claude can act on.
     public struct Invalid: LocalizedError, Equatable {
         public let errorDescription: String?
-        init(_ text: String) { errorDescription = text }
+        public init(_ text: String) { errorDescription = text }
     }
 
     /// Claude's answer, which is data from outside: everything in it is checked before it is used.
@@ -118,7 +118,7 @@ public struct Reading: Codable, Sendable, Equatable {
         return Data(answer[start...end].utf8)
     }
 
-    private static func say(_ error: DecodingError) -> String {
+    static func say(_ error: DecodingError) -> String {
         func place(_ context: DecodingError.Context) -> String { context.codingPath.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".") }
         return switch error {
         case .keyNotFound(let key, let context): "“\(key.stringValue)” is missing in \(place(context).isEmpty ? "the object" : place(context))."
