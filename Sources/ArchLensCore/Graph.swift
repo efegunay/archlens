@@ -6,7 +6,7 @@ public struct Graph: Codable, Sendable {
     public var metadata: Metadata
     public var nodes: [Node]
     public var edges: [Edge]
-    /// From a function that calls a closure it was given to what that closure calls. Always a best guess.
+    /// What runs without a call by name: a closure that was kept, the answer to an enum case, a screen that is drawn again. Always a best guess.
     public var callbacks: [Edge]?
     /// Where programs leave work for each other, by name. They do not call each other.
     public var queues: [Queue]?
@@ -226,6 +226,10 @@ public struct StateProperty: Codable, Sendable, Equatable {
 public struct Edge: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case contains, calls, references, conforms, inherits, navigates, ownsState
+        /// A message to another program. The two do not call each other.
+        case network
+        /// Changes what a screen shows, so that it is drawn again. Only in `callbacks`.
+        case updates
     }
 
     public enum Source: String, Codable, Sendable {

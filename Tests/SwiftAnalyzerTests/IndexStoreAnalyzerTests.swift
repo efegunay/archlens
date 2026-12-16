@@ -158,3 +158,20 @@ private let use = """
 @Test func storeMustExist() {
     #expect(throws: (any Error).self) { try IndexStoreAnalyzer(stores: [URL(filePath: "/nonexistent-archlens")]) }
 }
+
+@Test func theCompilerSaysWhichEnumACaseIsOf() async throws {
+    let fixture = try Fixture(["Cases.swift": """
+        enum Output { case play(Int), stop }
+        enum Other { case play(Int), stop }
+        enum Mode { case deep, flat }
+        func make() -> Output { .play(1) }
+        func other() -> Other { let made: () -> Other = { .play(1) }; return made() }
+        func mode() -> Mode { .deep }
+        func use(_ mode: Mode) { switch mode { case .deep: start(); case .flat: break } }
+        func perform(_ output: Output) { switch output { case .play: start(); case .stop: break } }
+        func start() {}
+        """])
+    let callbacks = try await fixture.scan().callbacks ?? []
+    // `Mode` only has options: handing one over is not a message.
+    #expect(callbacks.map { "\($0.from) > \($0.to)" } == ["function:App/make() > function:App/start()"])
+}

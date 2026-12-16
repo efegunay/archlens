@@ -12,20 +12,21 @@ struct Linker {
     let files: [(facts: FileFacts, module: String)]
     /// Node id of each declaration, by file and declaration index.
     private(set) var ids: [[String]] = []
-    private var kinds: [String: Node.Kind] = [:]
+    private(set) var kinds: [String: Node.Kind] = [:]
     private var usedIDs: Set<String> = []
+    private var nodeLines: [String: Int] = [:]
     private var types: [String: [Candidate]] = [:]
     /// By owner (a type's node id, `module:Name` for a type outside the project, "" for free
     /// functions), then base name.
-    private var functions: [String: [String: [Candidate]]] = [:]
+    private(set) var functions: [String: [String: [Candidate]]] = [:]
     /// Where each edge is, by its ends and kind.
     private var seenEdges: [String: Int] = [:]
     /// Names of the observed properties of each type.
     private var observed: [String: Set<String>] = [:]
     /// The types of each type's properties, with the place their names are looked up from.
-    private var properties: [String: [String: (chain: [String], scope: [String], file: Int)]] = [:]
+    private(set) var properties: [String: [String: (chain: [String], scope: [String], file: Int)]] = [:]
 
-    private struct Candidate {
+    struct Candidate {
         var id: String
         var keyword: String
         var module: String
@@ -33,7 +34,7 @@ struct Linker {
         var isPrivate: Bool
         var labels: [String] = []
     }
-    private typealias Match = (candidate: Candidate, confidence: Double)
+    typealias Match = (candidate: Candidate, confidence: Double)
 
     /// Types whose conformers are drawn by SwiftUI.
     private static let viewProtocols: Set<String> = [
@@ -76,17 +77,27 @@ struct Linker {
         addEffects()
         addStarts()
         linkSegues()
+        for file in files.indices { linkInheritance(file) }
+        linkOverrides()
         for file in files.indices {
-            linkInheritance(file)
             for use in files[file].facts.uses { link(use, in: file) }
         }
     }
 
-    func graph(root: URL, analyzer: String) -> Graph {
-        var graph = Graph(metadata: Metadata(root: root.path, language: "swift", analyzer: analyzer,
+    func graph(root: URL, analyzer: String) -> Graph { finish(unfinished(root: root, analyzer: analyzer)) }
+
+    func unfinished(root: URL, analyzer: String) -> Graph {
+        Graph(metadata: Metadata(root: root.path, language: "swift", analyzer: analyzer,
                                              filesWithSyntaxErrors: files.filter(\.facts.hasErrors).map(\.facts.path)),
-                          nodes: nodes, edges: edges)
-        graph.callbacks = callbacks(edges)
+              nodes: nodes, edges: edges)
+    }
+
+    /// Adds what is only known once all edges are there.
+    func finish(_ graph: Graph, cases: KnownCases = [:]) -> Graph {
+        var graph = graph
+        let found = handOvers(graph.edges, cases: cases), updates = graph.updates()
+        graph.edges += found.network
+        graph.callbacks = found.callbacks.isEmpty && updates.isEmpty ? nil : found.callbacks + updates
         return graph
     }
 
@@ -225,6 +236,7 @@ struct Linker {
                 let place = declaration.kind == .extension ? facts.path : entry.module
                 let id = unique("\(prefix):\(place)/\(qualified)")
                 ids[file].append(id)
+                nodeLines[id] = declaration.lines.start
                 nodes.append(Node(
                     id: id, kind: declaration.kind == .function ? .function : .type, name: declaration.name,
                     path: facts.path, lineRange: declaration.lines,
@@ -414,41 +426,6 @@ struct Linker {
         return found
     }
 
-    /// Links whoever calls a closure property to what the closure assigned to it calls.
-    func callbacks(_ edges: [Edge]) -> [Edge]? {
-        // Who calls each property that holds a closure, by its type and name.
-        var callers: [String: [(id: String, line: Int, path: String)]] = [:]
-        for (file, entry) in files.enumerated() {
-            for use in entry.facts.uses {
-                guard case .call = use.kind, let from = use.from, use.chain.count == 1, let type = enclosingType(from, file) else { continue }
-                callers["\(type)|\(use.chain[0])", default: []].append((ids[file][from], use.line, entry.facts.path))
-            }
-        }
-        var found: [String: Edge] = [:], calls: [String: [Edge]]?
-        for (file, entry) in files.enumerated() {
-            for (index, declaration) in entry.facts.declarations.enumerated() {
-                for callback in declaration.callbacks {
-                    var type = callback.receiver.isEmpty ? enclosingType(index, file) : nil
-                    if let first = callback.receiver.first {
-                        let written = declaration.values[first].map { (chain: $0, scope: declaration.scope, file: file) } ?? enclosingType(index, file).flatMap { properties[$0]?[first] }
-                        type = written.flatMap { resolveType($0.chain, $0.scope, $0.file)?.candidate.id }
-                        for name in callback.receiver.dropFirst() { type = type.flatMap { properties[$0]?[name] }.flatMap { resolveType($0.chain, $0.scope, $0.file)?.candidate.id } }
-                    }
-                    guard let type, let callers = callers["\(type)|\(callback.property)"] else { continue }
-                    if calls == nil { calls = Dictionary(grouping: edges.filter { $0.kind == .calls || $0.kind == .references }, by: \.from) }
-                    for edge in calls?[ids[file][index]] ?? [] where edge.lines.contains(where: { callback.lines.start <= $0 && $0 <= callback.lines.end }) {
-                        for caller in callers where caller.id != edge.to {
-                            if found["\(caller.id)|\(edge.to)"]?.repeated(at: caller.line, in: caller.path) == nil {
-                                found["\(caller.id)|\(edge.to)"] = Edge(from: caller.id, to: edge.to, kind: .calls, confidence: 0.6, line: caller.line, path: caller.path, detail: "callback")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return found.isEmpty ? nil : found.values.sorted { ($0.from, $0.to) < ($1.from, $1.to) }
-    }
-
     // MARK: Edges
 
     private mutating func linkInheritance(_ file: Int) {
@@ -462,6 +439,18 @@ struct Linker {
                 let refines = declaration.keyword == "protocol" || target.candidate.keyword == "class"
                 add(source, target.candidate.id, refines ? .inherits : .conforms, target.confidence,
                     declaration.lines.start, file)
+            }
+        }
+    }
+
+    /// `save()` of a type answers `save()` of its protocol or base class.
+    private mutating func linkOverrides() {
+        for edge in edges where edge.kind == .conforms || edge.kind == .inherits {
+            for (name, originals) in functions[edge.to] ?? [:] where name != "init" {
+                for original in originals {
+                    guard let own = functions[edge.from]?[name]?.first(where: { $0.labels == original.labels }), let line = nodeLines[own.id] else { continue }
+                    add(own.id, original.id, .references, 0.6, line, own.file, "override")
+                }
             }
         }
     }
@@ -566,7 +555,7 @@ struct Linker {
     // MARK: Name resolution
 
     /// Looks `chain` up in the enclosing types, innermost first, then at file level.
-    private func resolveType(_ chain: [String], _ scope: [String], _ file: Int) -> Match? {
+    func resolveType(_ chain: [String], _ scope: [String], _ file: Int) -> Match? {
         guard !chain.isEmpty else { return nil }
         if chain[0] == "Self" {
             return scope.isEmpty ? nil : resolveType(scope + chain.dropFirst(), [], file)
@@ -583,7 +572,7 @@ struct Linker {
         return nil
     }
 
-    private func resolveFunction(_ chain: [String], _ labels: [String], _ scope: [String], _ file: Int) -> Match? {
+    func resolveFunction(_ chain: [String], _ labels: [String], _ scope: [String], _ file: Int) -> Match? {
         guard let name = chain.last else { return nil }
         if chain.count > 1 {
             guard let type = resolveType(Array(chain.dropLast()), scope, file) else { return nil }
@@ -663,7 +652,7 @@ struct Linker {
         return resolveType(declaration.innerScope, [], file)?.candidate.id ?? ids[file][index]
     }
 
-    private func enclosingType(_ index: Int?, _ file: Int) -> String? {
+    func enclosingType(_ index: Int?, _ file: Int) -> String? {
         var current = index
         while let index = current {
             let declaration = files[file].facts.declarations[index]

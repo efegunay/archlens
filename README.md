@@ -130,8 +130,11 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 | `conforms`, `inherits` | between project types only; `inheritedTypes` has the rest |
 | `navigates` | `Tab`, sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, `present`, `pushViewController` and the like, and `NSHostingView` or `UIHostingController` to theirs |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
+| `network` | from code that sends a message to the code that answers it in another program, for Swift: an enum or type that one side encodes and the other decodes. `detail` is `message`, or `connection` between the functions that send and receive the bytes. Always a guess |
 
 `source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1. `otherLines` has the repeated uses of the same connection.
+
+`callbacks` has links that nobody writes as a call, always with `confidence` 0.6. `callback`: code that runs a closure property, to what the closure calls. `answer`: `return [.play(id)]`, to what another function does in `case .play`. Edges of the kind `updates` go from a change of state to the screens that show it.
 
 ## Limits
 
@@ -149,12 +152,14 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 - Plain names are only as good as the names in the code, and parts are grouped by the last word of a type's name (`Store`, `Monitor`, `Client`...). The arrow from a phone app to a Mac app means that both use the network, not that a link was found.
 - The tour shows at most 5 flows, from up to two apps: the ones that go through the most files and can update the most screens, each from another screen. The most code is not always what people use most.
 
-- A Flow shows everything that can run, not what runs each time: conditions are not read. Not followed: closures stored in a property and called later, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
+- A Flow shows everything that can run, not what runs each time: conditions are not read. Closures kept in a property and enum cases that other code answers are followed as guesses. Not followed: messages to another program (the graph has them as `network`), closures passed to a part that is used in more than 8 places, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
 - The text and icon of a shared button are worked out from what is written in the code: cases, lists and `switch`es. What comes from a file, the network or a setting is not known, and such buttons stay one line.
 - Pictures of SF Symbols are drawn by this Mac while you look. A “?” means that the symbol does not exist here: often a wrong name in the code.
 - Taps are told apart by line: two buttons on one line share a Flow. `flow.json` also marks steps that changed in the compared commits (`added`, `modified`, or `uses` for direct users of changed code); for the tapped control only its own lines count. A control bound directly to a state (`$on`) and `.onChange` are not listed.
 - An index made before the project was moved to another directory does not count. Build once in the new place.
 - Network, file and system calls come from a list of common Apple APIs (`SystemCalls.swift`). Anything else, such as a third-party library, is not marked: "no effect found" does not mean that there is none.
+
+- Messages between programs are found when the source shows both ends: encoding and an enum case here, decoding and a `switch` there. Raw bytes, text protocols and scripts inside strings are not read. An enum counts as a message only when a case carries a value, and a state shown in more than 3 places gets no `updates`.
 
 ## Development
 
@@ -167,6 +172,8 @@ swift test
 `scripts/release.sh 0.1.0` makes the file that Homebrew installs, for a GitHub release; then change the version and `sha256` in `Formula/archlens.rb` of [homebrew-tap](https://github.com/efegunay/homebrew-tap).
 
 `scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or an IDE.
+
+`scripts/measure-ticks.sh` counts how many steps of Claude's cached flows a graph confirms, and how many wrong steps it would confirm too: new links must raise the first much more than the second.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
