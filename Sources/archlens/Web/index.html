@@ -877,6 +877,26 @@ for (const [kind, { path }] of Object.entries(STARTS)) ICONS[`start-${kind}`] = 
 const startSquare = kind => el("span", { className: "sq", style: `--c:${STARTS[kind].color}` }, icon(`start-${kind}`))
 const GESTURES = { Drag: "drag", Pan: "drag", Swipe: "swipe", ScreenEdgePan: "swipe from the edge", Magnify: "pinch", Magnification: "pinch", Pinch: "pinch", Rotate: "turn two fingers", Rotation: "turn two fingers",
   touchesMoved: "drag", mouseDragged: "drag", scrollWheel: "scroll", magnify: "pinch", dropDestination: "drop something", onDrop: "drop something", onMove: "move a row" }
+const STARTERS = [[/(^|\/)(dockerfile|containerfile)|\.dockerfile$/i, "Docker"], [/compose/i, "Docker Compose"], [/procfile/i, "the Procfile"], [/cron/i, "cron"], [/^\.github\//, "GitHub"], [/\.service$/i, "the system"], [/supervisor/i, "Supervisor"]]
+/** "Docker and deploy.sh" */
+const startedBy = files => { const names = [...new Set(files.map(path => STARTERS.find(([fits]) => fits.test(path))?.[1] ?? base(path)))]; return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] }
+/** `30 2 * * 1` in words. One that is not simple stays as it is written. */
+function cronSays(text) {
+  const named = { "@hourly": "every hour", "@daily": "every day", "@midnight": "every day at 00:00", "@weekly": "every week", "@monthly": "every month", "@reboot": "when the computer starts" }[text]
+  const [minute, hour, day, month, week] = text.split(/\s+/), number = /^\d+$/, DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+  if (named || !week) return named ?? `on the schedule ${text}`
+  const everyDay = day === "*" && month === "*" && week === "*", step = part => part === "*" ? 1 : Number(/^\*\/(\d+)$/.exec(part)?.[1])
+  if (everyDay && hour === "*" && step(minute)) return step(minute) === 1 ? "every minute" : `every ${step(minute)} minutes`
+  if (everyDay && number.test(minute) && step(hour)) return step(hour) === 1 ? "every hour" : `every ${step(hour)} hours`
+  if (number.test(minute) && number.test(hour) && month === "*") {
+    const time = `at ${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`
+    if (everyDay) return `every day ${time}`
+    if (day === "*" && week === "1-5") return `every working day ${time}`
+    if (day === "*" && DAYS[week]) return `every ${DAYS[week]} ${time}`
+    if (number.test(day) && week === "*") return `on day ${day} of every month ${time}`
+  }
+  return `on the schedule ${text}`
+}
 /** What a start is called in the list, in the title of its page and in a sentence. `guess` when the names alone say it. */
 function startNames({ kind, event, detail, node, owner, module, lines }) {
   const place = plainName(owner.id), app = D.plain.apps.find(app => app.id === module.id)
@@ -910,7 +930,7 @@ function startNames({ kind, event, detail, node, owner, module, lines }) {
     return others.length === 1 ? { ...same(`A message comes from ${calls(others[0])}`), guess: true } : same(`A message comes to ${place}`, `when a message comes to ${place}`)
   }
   if (kind === "timer") {
-    const every = Number(detail), time = detail && !Number.isNaN(every) ? every === 1 ? "every second" : `every ${every} seconds` : "again and again"
+    const every = Number(detail), time = detail && !Number.isNaN(every) ? every === 1 ? "every second" : `every ${every} seconds` : event === "cron" ? cronSays(detail) : "again and again"
     const call = D.links.filter(edge => edge.from === node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function" && [edge.line, ...edge.otherLines ?? []].some(line => lines.start <= line && line <= lines.end)).sort((a, b) => a.line - b.line)[0]
     return { name: `${sentence(time)}: ${lower(call ? plainName(call.to) : place)}`, asked: time, says: `A timer runs this ${time}.` }
   }
@@ -2160,7 +2180,8 @@ function program(path, command, text) {
   const start = D.starts.find(each => each.node.path === path && (!command || each.detail === command))
   return el("button", { className: "row", onclick: () => start ? go("flows", start.id) : go("file", path) }, el("span", {}, el("b", { textContent: D.python ? plainName(`file:${path}`) : run }),
     text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: D.python ? run : path }),
-    options ? [el("br"), el("small", { className: "second", textContent: `Options: ${options.split(" ").join(", ")}` })] : null))
+    options ? [el("br"), el("small", { className: "second", textContent: `Options: ${options.split(" ").join(", ")}` })] : null,
+    start?.by ? [el("br"), el("small", { className: "second", textContent: `${sentence(startedBy(start.by))} also ${start.by.length > 1 && startedBy(start.by).includes(" and ") ? "start" : "starts"} it.` })] : null))
 }
 const commandOf = path => D.launches.find(each => each.kind === "script" && each.node.path === path)?.detail
 
@@ -2189,7 +2210,7 @@ function launchPage() {
   const ways = [scripts.length + inLine.size ? "by hand" : null, web.length ? "from the web" : null, carried.length ? "by work in a queue" : null, called.length ? "by something else that calls it" : null].filter(Boolean)
   if (!ways.length) return state("Nothing starts this code by itself.", "ArchLens found no script, web address or queue. This looks like code that another program loads.",
     el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
-  const why = each => each.event === "lambda" ? "A cloud service calls it. The code does not say when." : each.kind === "timer" ? "Runs on a timer." : each.event === "task" && !D.python ? "A worker runs it when its turn comes." : each.event === "chat" ? each.detail ? `Runs when someone sends ${each.detail}.` : "Runs when something happens in the chat."
+  const why = each => each.event === "lambda" ? "A cloud service calls it. The code does not say when." : each.event === "cron" ? `Runs ${cronSays(each.detail)}. ${sentence(startedBy(each.by))} starts it.` : each.kind === "timer" ? "Runs on a timer." : each.event === "task" && !D.python ? "A worker runs it when its turn comes." : each.event === "chat" ? each.detail ? `Runs when someone sends ${each.detail}.` : "Runs when something happens in the chat."
     : each.event === "signal" ? "Runs when another part of the app says that something happened." : "A task runner calls it when its turn comes."
   return el("div", { className: "page" }, head("How is it started?", `${sentence(ways.length > 1 ? `${ways.slice(0, -1).join(", ")} and ${ways.at(-1)}` : ways[0])}. Pick one to see what happens then.`),
     carried.length ? card(cardHead("Programs that work together.", "One side puts things in a queue, the other side takes them out. They do not call each other."),
