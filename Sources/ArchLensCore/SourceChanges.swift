@@ -6,7 +6,7 @@ package enum SourceChanges {
     /// in the order of the scan, with these ids (nil for a file that is not in the working tree).
     package static func read(since base: String, git: Git, root: URL, graph: Graph, excluding: Set<String>,
                              parts: @escaping (_ source: String, _ path: String, _ ids: [String]?) -> [Part]) throws -> ChangeSet {
-        let files = try git.changedFiles(since: base, matching: graph.metadata.sourcePattern).filter { path in
+        let files = try git.changedFiles(since: base, matching: graph.metadata.sourcePatterns).filter { path in
             let parts = path.split(separator: "/").map(String.init)
             return !parts.indices.contains { index in
                 parts[index].hasPrefix(".") || excluding.contains(parts[index])

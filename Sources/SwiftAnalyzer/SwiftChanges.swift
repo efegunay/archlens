@@ -11,22 +11,30 @@ public enum SwiftChanges {
     }
 
     private static func parts(of source: String, path: String, ids: [String]?) -> [SourceChanges.Part] {
-        let facts = FactCollector.collect(path: path, source: source)
-        var parser = Parser(source, maximumNestingLevel: 256)
-        let tree = SourceFileSyntax.parse(from: &parser)
-        let converter = SourceLocationConverter(fileName: path, tree: tree)
+        let facts: FileFacts, tokens: [(text: String, position: Position)]
+        if ObjCReader.isSource(path) {
+            facts = ObjCReader.collect(path: path, source: source)
+            tokens = ObjCTokens(source).tokens.map { ($0.text, $0.start) }
+        } else {
+            facts = FactCollector.collect(path: path, source: source)
+            var parser = Parser(source, maximumNestingLevel: 256)
+            let tree = SourceFileSyntax.parse(from: &parser)
+            let converter = SourceLocationConverter(fileName: path, tree: tree)
+            tokens = tree.tokens(viewMode: .sourceAccurate).filter { $0.tokenKind != .endOfFile }.map { token in
+                let location = converter.location(for: token.positionAfterSkippingLeadingTrivia)
+                return (token.text, Position(line: location.line, column: location.column))
+            }
+        }
 
         var code = Array(repeating: [String](), count: facts.declarations.count)
         var loose: [String] = [], looseLines: [Int] = [], lines = Array(repeating: [Int](), count: facts.declarations.count)
-        for token in tree.tokens(viewMode: .sourceAccurate) where token.tokenKind != .endOfFile {
-            let location = converter.location(for: token.positionAfterSkippingLeadingTrivia)
-            let position = Position(line: location.line, column: location.column)
+        for (text, position) in tokens {
             if let index = facts.declarations.lastIndex(where: { $0.start <= position && position < $0.end }) {
-                code[index].append(token.text)
-                lines[index].append(location.line)
+                code[index].append(text)
+                lines[index].append(position.line)
             } else {
-                loose.append(token.text)
-                looseLines.append(location.line)
+                loose.append(text)
+                looseLines.append(position.line)
             }
         }
         // Edited between the scan and now: the changes are still right, only their links are missing.

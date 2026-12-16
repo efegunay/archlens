@@ -58,7 +58,7 @@ final class EventFinder: SyntaxVisitor {
     }
 
     /// What iOS or macOS asks for while the app may not even be open.
-    private static func system(_ name: String, _ labels: [String], _ owner: (any DeclGroupSyntax)?) -> (String, String?)? {
+    static func system(_ name: String, _ labels: [String], _ owner: (any DeclGroupSyntax)?) -> (String, String?)? {
         let isApp = ["application", "scene"].contains(name)
         if name == "getTimeline" && labels.contains("completion") || name == "timeline" && labels == ["for", "in"] { return ("widget", nil) }
         if name == "perform", labels.isEmpty, inherits(owner, "Intent") {
@@ -80,7 +80,7 @@ final class EventFinder: SyntaxVisitor {
     }
 
     /// The functions that the system calls.
-    private static func function(_ name: String, _ labels: [String], overrides: Bool) -> (Trigger.Kind, String)? {
+    static func function(_ name: String, _ labels: [String], overrides: Bool) -> (Trigger.Kind, String)? {
         if overrides {
             if ["viewDidLoad", "viewWillAppear", "viewDidAppear", "windowDidLoad"].contains(name) { return (.screen, name) }
             if ["touchesMoved", "mouseDragged", "scrollWheel", "magnify"].contains(name) { return (.gesture, name) }
@@ -99,7 +99,9 @@ final class EventFinder: SyntaxVisitor {
 
     /// `applicationDidEnterBackground`, `UIApplication.willResignActiveNotification`
     private static func appEvent(_ name: String) -> String? {
-        guard name.contains(/^(application|scene|sceneWill|sceneDid)[A-Z]|(UI|NS)(Application|Scene)\..*Notification|^\.?(did|will)(FinishLaunching|EnterBackground|EnterForeground|BecomeActive|ResignActive|Terminate)/) else { return nil }
+        // Every function comes by here, and a regular expression is slow.
+        guard ["FinishLaunching", "EnterBackground", "EnterForeground", "BecomeActive", "ResignActive", "Terminate"].contains(where: name.contains),
+              name.contains(/^(application|scene|sceneWill|sceneDid)[A-Z]|(UI|NS)(Application|Scene)\..*Notification|^\.?(did|will)(FinishLaunching|EnterBackground|EnterForeground|BecomeActive|ResignActive|Terminate)/) else { return nil }
         if name.contains("FinishLaunching") { return "launch" }
         if name.contains("EnterBackground") || name.contains("ResignActive") { return "background" }
         if name.contains("EnterForeground") || name.contains("BecomeActive") { return "foreground" }
@@ -185,7 +187,7 @@ final class EventFinder: SyntaxVisitor {
         return macro.arguments.first.flatMap { FactCollector.chain($0.expression)?.last }
     }
 
-    private static func notification(_ written: String) -> (kind: Trigger.Kind, event: String, detail: String?) {
+    static func notification(_ written: String) -> (kind: Trigger.Kind, event: String, detail: String?) {
         appEvent(written).map { (.app, $0, nil) } ?? (.notification, "posted", written)
     }
 

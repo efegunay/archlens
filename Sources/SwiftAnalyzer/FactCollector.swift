@@ -446,7 +446,7 @@ final class FactCollector: SyntaxVisitor {
     static let makes = "makes"
 
     private func recordMade(_ call: FunctionCallExprSyntax, _ name: String) {
-        guard name.contains(/^(instantiate|make|resolve|load|create)/) else { return }
+        guard ["instantiate", "make", "resolve", "load", "create"].contains(where: name.hasPrefix) else { return }
         for argument in call.arguments {
             // `Storyboard.Settings.instantiate(SettingsViewController.self)`, `instantiateViewController(withIdentifier: "Settings")`
             if let type = Self.chain(argument.expression), type.count > 1, type.last == "self" { record(.navigates(via: Self.makes), Array(type.dropLast()), at: call) } else if let id = argument.expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue, name.hasPrefix("instantiate"), let type = texts.scenes[id] {
@@ -761,7 +761,7 @@ final class FactCollector: SyntaxVisitor {
         while let up = current.parent {
             defer { current = up }
             if let function = up.as(FunctionDeclSyntax.self) {
-                let isBuilder = function.signature.returnClause?.type.is(SomeOrAnyTypeSyntax.self) == true || function.name.text.contains(/^(make|set[uU]p|configure|create|build)[A-Z]/)
+                let isBuilder = function.signature.returnClause?.type.is(SomeOrAnyTypeSyntax.self) == true || ["make", "setup", "setUp", "configure", "create", "build"].contains { function.name.text.hasPrefix($0) && function.name.text.dropFirst($0.count).first?.isUppercase == true }
                 place.builder = isBuilder ? function.name.text : nil
                 break
             }
@@ -842,9 +842,12 @@ final class FactCollector: SyntaxVisitor {
             if text.isEmpty { break }
             lines.append(text)
         }
+        guard !lines.isEmpty else { return nil }
         // "(security.md 5.16)" sends the reader to a file that is not shown here.
         var text = lines.joined(separator: " ")
-            .replacing(/\s*\((?:[\w ]+: )?[\w\/-]+\.md\b[^()]*\)/, with: "").replacing(/[;,] [\w\/-]+\.md\b[^()]*(?=\))/, with: "")
+        if text.contains(".md") {
+            text = text.replacing(/\s*\((?:[\w ]+: )?[\w\/-]+\.md\b[^()]*\)/, with: "").replacing(/[;,] [\w\/-]+\.md\b[^()]*(?=\))/, with: "")
+        }
         if citesSections { text.replace(/\s*\(\d+\.\d+(?:, [A-Z]?\d[\d.]*)*\)/, with: "") }
         guard !text.isEmpty else { return nil }
         return text.range(of: ". ").map { String(text[..<$0.lowerBound]) + "." } ?? text

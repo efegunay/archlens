@@ -81,6 +81,9 @@ struct Declaration {
     var values: [String: [String]] = [:]
     /// Functions only.
     var labels: [String] = []
+    /// Objective-C: `load:count:`, and the names that Swift can call it by.
+    var selector: String?
+    var otherNames: [(base: String, labels: [String])] = []
 
     /// The scope its members see.
     var innerScope: [String] { kind == .function ? scope : scope + name.components(separatedBy: ".") }
@@ -111,6 +114,8 @@ struct Use {
         case ownsState(detail: String)
         /// `store.send(.alert(.dismiss))`; the chain is who it is sent to.
         case sends(action: [String])
+        /// `[store load:name count:2]`; the chain is the receiver. `@selector(load)` only passes it on.
+        case message(selector: String, isPassed: Bool)
     }
 
     var kind: Kind

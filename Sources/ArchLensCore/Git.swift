@@ -117,9 +117,9 @@ public struct Git: Sendable {
     }
 
     /// Files that differ between `base` and the working tree, new untracked ones included.
-    public func changedFiles(since base: String, matching pattern: String) throws -> [String] {
-        let tracked = try text("diff", "--name-only", "--no-renames", "--no-ext-diff", "--relative", "-z", base, "--", pattern)
-        let untracked = try text("ls-files", "--others", "--exclude-standard", "-z", "--", pattern)
+    public func changedFiles(since base: String, matching patterns: [String]) throws -> [String] {
+        let tracked = try text(["diff", "--name-only", "--no-renames", "--no-ext-diff", "--relative", "-z", base, "--"] + patterns)
+        let untracked = try text(["ls-files", "--others", "--exclude-standard", "-z", "--"] + patterns)
         return (tracked + untracked).split(separator: "\0").map(String.init)
     }
 
@@ -143,8 +143,8 @@ public struct Git: Sendable {
     }
 
     /// The changed lines of each file. A file git does not track yet is all new.
-    public func diffs(of paths: Set<String>, since base: String, matching pattern: String) throws -> [String: String] {
-        let options = ["--no-renames", "--no-ext-diff", "--relative", base, "--", pattern]
+    public func diffs(of paths: Set<String>, since base: String, matching patterns: [String]) throws -> [String: String] {
+        let options = ["--no-renames", "--no-ext-diff", "--relative", base, "--"] + patterns
         let names = try text(["diff", "--name-only", "-z"] + options).split(separator: "\0").map(String.init)
         // Every other line of a diff starts with a space, a sign or another word.
         let blocks = try ("\n" + text(["diff", "--no-color", "--no-textconv"] + options)).components(separatedBy: "\ndiff --git ").dropFirst()

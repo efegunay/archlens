@@ -50,11 +50,16 @@ struct Linker {
     private var controllers: Set<String> = []
     /// What answers the actions of a TCA feature, by its type.
     private var answers: [String: [(action: [String], function: String)]] = [:]
+    /// What Objective-C calls the methods of each type, Swift ones too.
+    private var selectors: [String: [String: [Candidate]]] = [:]
+    private var parents: [String: String] = [:]
     private let segues: [ProjectTexts.Segue]
+    private let hasObjC: Bool
     private let folders: [ArraySlice<Substring>]
 
     init(files: [(facts: FileFacts, module: String)], segues: Set<ProjectTexts.Segue> = []) {
         self.files = files
+        hasObjC = files.contains { ObjCReader.isSource($0.facts.path) }
         folders = files.map { $0.facts.path.split(separator: "/").dropLast() }
         self.segues = segues.sorted { ($0.from, $0.to, $0.kind) < ($1.from, $1.to, $1.kind) }
     }
@@ -63,6 +68,7 @@ struct Linker {
         addModules()
         addDeclarations()
         indexFunctions()
+        if hasObjC { findParents() }
         markScreens()
         for node in nodes {
             if let parent = node.parent { edges.append(Edge(from: parent, to: node.id, kind: .contains, confidence: 1)) }
@@ -258,10 +264,58 @@ struct Linker {
         for (file, entry) in files.enumerated() {
             for (index, declaration) in entry.facts.declarations.enumerated() where declaration.kind == .function {
                 let owner = declaration.scope.isEmpty ? "" : owner(declaration.scope, file)
-                functions[owner, default: [:]][declaration.baseName, default: []].append(Candidate(
-                    id: ids[file][index], keyword: declaration.keyword, module: entry.module, file: file,
-                    isPrivate: declaration.isPrivate, labels: declaration.labels))
+                let made = Candidate(id: ids[file][index], keyword: declaration.keyword, module: entry.module, file: file,
+                                     isPrivate: declaration.isPrivate, labels: declaration.labels)
+                functions[owner, default: [:]][declaration.baseName, default: []].append(made)
+                for other in declaration.otherNames where other.base != declaration.baseName || other.labels != declaration.labels {
+                    var made = made
+                    made.labels = other.labels
+                    functions[owner]![other.base, default: []].append(made)
+                }
+                if hasObjC { selectors[owner, default: [:]][declaration.selector ?? Self.selector(declaration), default: []].append(made) }
                 if !declaration.answers.isEmpty, let feature = enclosingType(index, file) { answers[feature, default: []] += declaration.answers.map { ($0, ids[file][index]) } }
+            }
+        }
+    }
+
+    /// `load(name:count:)` is `loadWithName:count:`.
+    private static func selector(_ declaration: Declaration) -> String {
+        guard let first = declaration.labels.first else { return declaration.baseName }
+        let isPart = first.contains(/^(with|for|from|in|to|at|by|on|of|using|as|into|and)([A-Z]|$)/), word = first.prefix(1).uppercased() + first.dropFirst()
+        return declaration.baseName + (first == "_" ? "" : isPart ? word : "With" + word) + ":" + declaration.labels.dropFirst().map { $0 + ":" }.joined()
+    }
+
+    /// The method that a message runs: in the class of its receiver, or in the one it inherits from.
+    private func answer(_ selector: String, _ use: Use, _ file: Int) -> Match? {
+        guard let from = use.from, let first = use.chain.first else { return nil }
+        var type = enclosingType(from, file), rest = use.chain[...]
+        func property(_ type: String?, _ name: String) -> String? {
+            var current = type
+            for _ in 0..<10 {
+                guard let type = current else { return nil }
+                if let known = properties[type]?[name] ?? (name.hasPrefix("_") ? properties[type]?[String(name.dropFirst())] : nil) { return resolveType(known.chain, known.scope, known.file)?.candidate.id }
+                current = parents[type]
+            }
+            return nil
+        }
+        if first == "super" { type = type.flatMap { parents[$0] } } else if first != "self" {
+            if let known = files[file].facts.declarations[from].values[first] { type = resolveType(known, [], file)?.candidate.id } else { type = property(type, first) ?? resolveType([first], [], file)?.candidate.id }
+        }
+        rest = rest.dropFirst()
+        // `Store.shared` is a `Store`.
+        for name in rest { type = property(type, name) ?? (first.first?.isUppercase == true && name.contains(/^(shared|default|main|current|standard)/) ? type : nil) }
+        for _ in 0..<10 {
+            guard let current = type else { return nil }
+            if let match = nearest(selectors[current]?[selector] ?? [], file) { return match }
+            type = parents[current]
+        }
+        return nil
+    }
+
+    private mutating func findParents() {
+        for (file, entry) in files.enumerated() {
+            for (index, declaration) in entry.facts.declarations.enumerated() where declaration.keyword == "class" {
+                if let parent = declaration.inherited.first.flatMap({ resolveType($0, declaration.scope, file) })?.candidate.id, parent != ids[file][index] { parents[ids[file][index]] = parent }
             }
         }
     }
@@ -451,6 +505,9 @@ struct Linker {
             let known = (feature.flatMap { answers[$0] } ?? []).filter { shared($0.action) == min($0.action.count, action.count) }
             guard let best = known.max(by: { shared($0.action) < shared($1.action) }) else { return }
             add(source, best.function, .calls, known.count == 1 ? 0.8 : 0.6, use.line, file)
+        case .message(let selector, let isPassed):
+            guard let function = answer(selector, use, file) else { return }
+            add(source, function.candidate.id, isPassed ? .references : .calls, function.confidence, use.line, file)
         case .callOnNew(let labels):
             guard let function = resolveFunction(use.chain, labels, use.scope, file) else { return }
             add(source, function.candidate.id, .calls, function.confidence, use.line, file)
@@ -470,9 +527,13 @@ struct Linker {
         add(origin, type, .navigates, 0.6, use.line, file, FactCollector.makes)
     }
 
+    private static let factories = ["instantiate", "make", "create", "configured", "new", "present", "show", "load", "build"]
+
     /// `SettingsViewController.configuredWith(user: user)`
     private mutating func openWithFactory(_ chain: [String], _ use: Use, _ file: Int) {
-        guard chain.count > 1, chain.last!.contains(/^(instantiate|make|create|configured|new|present|show|load|build)|[cC]ontroller/), let type = resolveType(Array(chain.dropLast()), use.scope, file) else { return }
+        // Every call comes by here, and a regular expression is slow.
+        guard chain.count > 1, let name = chain.last, Self.factories.contains(where: name.hasPrefix) || name.contains("ontroller"),
+              let type = resolveType(Array(chain.dropLast()), use.scope, file) else { return }
         opens(type.candidate.id, use, file)
     }
 

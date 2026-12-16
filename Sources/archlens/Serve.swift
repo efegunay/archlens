@@ -48,7 +48,7 @@ struct Serve: AsyncParsableCommand {
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                history: try? git.history(30),
-                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePattern).isEmpty) ?? false, pictures: .read(project.root)).json()
+                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePatterns).isEmpty) ?? false, pictures: .read(project.root)).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")

@@ -11,6 +11,8 @@ struct ProjectTexts: Equatable {
     private(set) var scenes: [String: String] = [:]
     /// Arrows between the screens of a storyboard.
     private(set) var segues: Set<Segue> = []
+    /// Objective-C classes, from the headers.
+    private(set) var interfaces: [String: ObjCInterface] = [:]
 
     struct Segue: Hashable {
         var from: String, to: String
@@ -18,7 +20,7 @@ struct ProjectTexts: Equatable {
         var kind: String
     }
 
-    static func isSource(_ name: String) -> Bool { ["xcstrings", "strings", "storyboard", "xib"].contains((name as NSString).pathExtension) }
+    static func isSource(_ name: String) -> Bool { ["xcstrings", "strings", "storyboard", "xib", "h"].contains((name as NSString).pathExtension) }
 
     mutating func add(_ data: Data, path: String) {
         switch (path as NSString).pathExtension {
@@ -29,6 +31,11 @@ struct ProjectTexts: Equatable {
             guard ["en.lproj", "Base.lproj"].contains(((path as NSString).deletingLastPathComponent as NSString).lastPathComponent),
                   let table = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
             for (key, text) in table { add(text as? String, for: key) }
+        case "h":
+            for (name, interface) in ObjCReader.interfaces(in: String(decoding: data, as: UTF8.self)) {
+                interfaces[name, default: ObjCInterface()].properties.merge(interface.properties) { first, _ in first }
+                interfaces[name]!.inherited += interface.inherited.filter { !interfaces[name]!.inherited.contains($0) }
+            }
         default:
             let reader = InterfaceReader(), parser = XMLParser(data: data)
             parser.delegate = reader

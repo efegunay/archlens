@@ -55,7 +55,7 @@ public struct Metadata: Codable, Sendable {
     /// Nil when the graph comes from source alone.
     public var index: IndexInfo?
     /// What git calls the files of the language.
-    package var sourcePattern: String { language == "python" ? "*.py" : "*.swift" }
+    package var sourcePatterns: [String] { language == "python" ? ["*.py"] : ["*.swift", "*.m", "*.mm"] }
 
     public init(root: String, language: String, analyzer: String, generatedAt: Date = Date(),
                 filesWithSyntaxErrors: [String] = [], index: IndexInfo? = nil) {

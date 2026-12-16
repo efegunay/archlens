@@ -205,12 +205,12 @@ actor FreshIndex {
         return found.sorted()
     }
 
-    /// Changes when a Swift file or a project does.
+    /// Changes when a Swift or Objective-C file or a project does.
     private func fingerprint() -> Int {
         var hasher = Hasher()
         _ = Self.walk(project.root, project.excluded) { path, attributes in
             let isProject = path.hasSuffix(".xcodeproj")
-            guard isProject || path.hasSuffix(".swift") else { return false }
+            guard isProject || [".swift", ".m", ".mm", ".h"].contains(where: path.hasSuffix) else { return false }
             let about = isProject ? (try? FileManager.default.attributesOfItem(atPath: project.root.appending(path: path + "/project.pbxproj").path)) ?? [:] : attributes
             hasher.combine(path)
             hasher.combine(about[.modificationDate] as? Date)

@@ -2198,7 +2198,7 @@ function launchPage() {
     shared.length ? folded(`Show ${plural(shared.length, "helper")} that can also run alone`, card(note("Other files use these. They also have a part that runs when you start them, often to try them out."), ...list(shared, 12))) : null)
 }
 
-const codeCount = files => files.filter(path => path.endsWith(D.python ? ".py" : ".swift")).length
+const codeCount = files => files.filter(path => D.python ? path.endsWith(".py") : /\.(swift|mm?)$/.test(path)).length
 
 /** The commits compared, and their files. */
 function picked() {
@@ -2455,7 +2455,7 @@ const pages = {
     if (!file) return state("This file is not here any more.", "It may have been renamed or deleted.", btn("See all files", () => zoom(null), true))
     const own = D.symbols.filter(symbol => symbol.file === file), types = own.filter(({ node }) => node.kind !== "function"), weight = ({ node }) => (D.incoming.get(node.id)?.length ?? 0) + methodsOf(node).length * 3 + (node.members?.length ?? 0)
     // The type that the file is named after, else the one with the most to it.
-    const main = (types.find(({ node }) => [`${node.name}.swift`, `${node.name}.py`].includes(file.name)) ?? [...types].sort((a, b) => weight(b) - weight(a))[0])?.node
+    const main = (types.find(({ node }) => [`${node.name}.swift`, `${node.name}.m`, `${node.name}.py`].includes(file.name)) ?? [...types].sort((a, b) => weight(b) - weight(a))[0])?.node
     const box = el("section", { className: "card block" }), draw = all => {
       const view = classView(file, main, all)
       const list = (title, links) => links.length ? el("div", {}, el("h3", { textContent: title }), el("ul", { className: "rows" }, links.map(({ other, verb, sure }) => el("li", {}, el("button", { className: "row", onclick: () => go("file", other.path) },

@@ -62,6 +62,14 @@ enum SystemCalls {
         return kind.map { Effect(kind: $0, what: (type.map { $0 + "." } ?? "") + name, line: line, source: source) }
     }
 
+    /// `-[NSFileManager createDirectoryAtPath:…]` is `FileManager.createDirectory`.
+    static func effect(type: String, selector: String, line: Int, source: Edge.Source) -> Effect? {
+        let type = type == "NSTask" ? "Process" : isSystemType(type) ? type : String(type.dropFirst(type.hasPrefix("NS") ? 2 : 0)), name = selector.prefix { $0 != ":" }
+        guard let rule = methods.first(where: { rule in rule.types.contains(type) && rule.names.contains { name == $0 || name.hasPrefix($0) && name.dropFirst($0.count).first?.isUppercase == true } }) else { return nil }
+        // `setValueForKey` writes, `openURL` opens; `runModal` of another class never gets here.
+        return Effect(kind: rule.kind, what: "\(type).\(name)", line: line, source: source)
+    }
+
     /// From the compiler's id of a symbol: `c:@F@SecItemAdd`, `c:objc(cs)NSFileManager(im)...`, `s:7Network12NWConnectionC4send...`.
     static func effect(usr: String, name: String, line: Int) -> Effect? {
         // `CGEvent.post(tap:)` is the C function CGEventPost.
@@ -75,7 +83,7 @@ enum SystemCalls {
             // Swift drops the NS of some Objective-C names; Process is NSTask.
             for spelled in [type, "NS" + type, type == "Process" ? "NSTask" : type]
             where usr.contains("(cs)\(spelled)(") || usr.contains("\(spelled.utf8.count)\(spelled)C") || usr.contains("\(spelled.utf8.count)\(spelled)a") {
-                return effect(type: type, name: name, line: line, source: .index)
+                return effect(type: type, name: name, line: line, source: .index) ?? (name.contains(":") && !name.contains("(") ? effect(type: type, selector: name, line: line, source: .index) : nil)
             }
         }
         return nil

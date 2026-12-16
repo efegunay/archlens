@@ -342,3 +342,96 @@ private extension Graph {
     let effects = graph.nodes.flatMap { node in (node.effects ?? []).map { "\(node.id) \($0.kind.rawValue) \($0.what.prefix(5))" } }
     #expect(Set(effects) == ["function:App/find(db:) database read ", "function:App/keep(todo:db:) database write"])
 }
+
+// MARK: Objective-C
+
+@Test func readsObjectiveCWithSwift() async throws {
+    let graph = try await scan([
+        "App/Store.h": """
+            #import <Foundation/Foundation.h>
+            @interface Base : NSObject
+            - (void)reset;
+            @end
+            @interface Store : Base <NSCopying>
+            @property (nonatomic, strong, nullable) NSMutableArray<NSString *> *items;
+            + (instancetype)shared;
+            - (instancetype)initWithName:(NSString *)name count:(NSInteger)count;
+            - (void)loadItemsForUser:(NSString *)user;
+            @end
+            """,
+        "App/Store.m": """
+            #import "Store.h"
+            #define TWICE(x) [x \\
+                missing]
+            static NSInteger limit(NSInteger count) { return count; }
+            @implementation Base
+            - (void)reset {}
+            @end
+            @implementation Store
+            + (instancetype)shared { return nil; }
+            - (instancetype)initWithName:(NSString *)name count:(NSInteger)count { return [super init]; }
+            /// Loads the items. Slowly.
+            - (void)loadItemsForUser:(NSString *)user {
+                // [self missing]; "}"
+                NSString *brace = @"}";
+                [self reset];
+                limit(self.items[0] ? [self.items count] : 2);
+                [[NSUserDefaults standardUserDefaults] setObject:user forKey:@"user"];
+                [[SwiftHelper new] showWithName:brace animated:YES];
+            }
+            @end
+            @implementation Store (Extra)
+            - (void)clear { [self loadItemsForUser:nil]; }
+            @end
+            """,
+        "App/List.h": "@interface ListController : UITableViewController\n@property (nonatomic, strong) Store *store;\n@end\n@interface DetailController : UIViewController\n@end",
+        "App/List.m": """
+            #import "List.h"
+            @implementation ListController
+            - (void)viewDidLoad {
+                [super viewDidLoad];
+                self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Add" style:UIBarButtonItemStylePlain target:self action:@selector(add:)];
+                [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refresh) name:UIApplicationDidEnterBackgroundNotification object:nil];
+            }
+            - (void)refresh { [self.store clear]; }
+            - (void)add:(id)sender {
+                DetailController *detail = [[DetailController alloc] init];
+                [self.navigationController pushViewController:detail animated:YES];
+            }
+            @end
+            @implementation DetailController
+            @end
+            """,
+        "App/Helper.swift": """
+            import Foundation
+            @objc class SwiftHelper: NSObject {
+                @objc func show(name: String, animated: Bool) {
+                    let store = Store(name: name, count: 1)
+                    store.loadItems(forUser: name)
+                    _ = Store.shared()
+                }
+            }
+            """,
+    ])
+    let store = "type:App/Store", load = "function:App/Store.loadItemsForUser(_:)"
+    #expect(try graph.node(store).inheritedTypes == ["Base", "NSCopying"])
+    #expect(try graph.node(load).doc == "Loads the items.")
+    #expect(try graph.node(load).effects?.map(\.kind) == [.settings])
+    #expect(Set(graph.pairs(.calls).filter { $0.hasPrefix(load) }) == Set([
+        "\(load) > function:App/Base.reset()", "\(load) > function:App/limit(_:)", "\(load) > type:App/SwiftHelper", "\(load) > function:App/SwiftHelper.show(name:animated:)",
+    ]))
+    #expect(graph.pairs(.calls).filter { $0.hasPrefix("function:App/SwiftHelper") }.map { $0.components(separatedBy: " > ")[1] }.sorted() == ["function:App/Store.loadItemsForUser(_:)", "function:App/Store.shared()", "type:App/Store"])
+    #expect(graph.pairs(.calls).contains("function:App/ListController.refresh() > function:App/Store.clear()"))
+    #expect(graph.pairs(.navigates) == ["screen:App/ListController > screen:App/DetailController"] || graph.pairs(.navigates) == ["type:App/ListController > type:App/DetailController"])
+    #expect(try graph.node("type:App/ListController").kind == .screen)
+    #expect(graph.nodes.flatMap { $0.taps ?? [] }.map(\.title) == ["Add"])
+    #expect(graph.starts == ["app background", "screen viewDidLoad"])
+}
+
+@Test(arguments: [
+    ("initWithURL:count:", ["NSURL", nil], "init(url:count:)"), ("loadItemsForUser:", ["NSString"], "loadItems(forUser:)"), ("addArticle:", ["WMFArticle"], "add(_:)"),
+    ("dataForColumn:", [nil], "data(forColumn:)"), ("setURLString:", [nil], "setURLString(_:)"), ("reset", [], "reset()"),
+] as [(String, [String?], String)]) func namesObjectiveCAsSwiftDoes(selector: String, types: [String?], name: String) {
+    let names = ObjCReader.swiftNames(selector.split(separator: ":").map(String.init), types).map { "\($0.base)(\($0.labels.map { $0 + ":" }.joined()))" }
+    #expect(names.contains(name), "\(names)")
+}

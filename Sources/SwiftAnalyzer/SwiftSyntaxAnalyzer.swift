@@ -30,7 +30,7 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
             } else if type == .typeDirectory, name.hasSuffix(".xcodeproj") {
                 projects.append(path)
                 walker.skipDescendants()
-            } else if name.hasSuffix(".swift"), type == .typeRegular {
+            } else if name.hasSuffix(".swift") || ObjCReader.isSource(name), type == .typeRegular {
                 sources.append(path)
                 if name == "Package.swift" { manifests.append(path) }
             } else if ProjectTexts.isSource(name), type == .typeRegular {
@@ -45,7 +45,7 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
         let files = try deepMap(sources.sorted()) { [texts] path in
             let source = try Data(contentsOf: root.appending(path: path))
             if let known = read[path], known.source == source { return (path, known) }
-            return (path, Memory.File(source: source, facts: FactCollector.collect(path: path, source: String(decoding: source, as: UTF8.self), texts: texts)))
+            return (path, Memory.File(source: source, facts: ObjCReader.isSource(path) ? ObjCReader.collect(path: path, source: String(decoding: source, as: UTF8.self), texts: texts) : FactCollector.collect(path: path, source: String(decoding: source, as: UTF8.self), texts: texts)))
         }
         Self.memory.keep(Dictionary(uniqueKeysWithValues: files), root, texts)
         var linker = Linker(files: files.map { (facts: $0.1.facts, module: modules.module(of: $0.0)) }, segues: texts.segues)

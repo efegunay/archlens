@@ -103,7 +103,7 @@ private let app = [
     try Data("let ğ = 7\ndiff --git a b\n".utf8).write(to: code.appending(path: paths[0]))
     try FileManager.default.removeItem(at: code.appending(path: paths[1]))
     try Data("new".utf8).write(to: code.appending(path: "New.swift"))
-    let diffs = try git.diffs(of: [paths[0], paths[1], "New.swift"], since: "HEAD", matching: "*.swift")
+    let diffs = try git.diffs(of: [paths[0], paths[1], "New.swift"], since: "HEAD", matching: ["*.swift"])
     #expect(diffs[paths[0]]?.contains("+let ğ = 7\n+diff --git a b") == true)
     #expect(diffs[paths[1]]?.contains("-let ğ = 1\n") == true && diffs[paths[1]]?.hasPrefix("diff --git ") == true)
     #expect(diffs["New.swift"] == "new file New.swift\n+new\n")
