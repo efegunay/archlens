@@ -107,4 +107,17 @@ private let app = [
     #expect(diffs[paths[0]]?.contains("+let ğ = 7\n+diff --git a b") == true)
     #expect(diffs[paths[1]]?.contains("-let ğ = 1\n") == true && diffs[paths[1]]?.hasPrefix("diff --git ") == true)
     #expect(diffs["New.swift"] == "new file New.swift\n+new\n")
+    #expect(Git.lineCounts(diffs[paths[0]]!) == [2, 2] && Git.lineCounts(diffs[paths[1]]!) == [0, 2])
+    try Data("- a\n\n+ b\n".utf8).write(to: code.appending(path: "New.swift"))
+    let new = try git.diffs(of: ["New.swift"], since: "HEAD", matching: ["*.swift"])
+    #expect(new["New.swift"] == "new file New.swift\n+- a\n+\n++ b\n" && Git.lineCounts(new["New.swift"]!) == [3, 0])
+    // Git's own text for a new file says "new file" too.
+    try run("add", "-A")
+    let added = try git.diffs(of: ["New.swift"], since: "HEAD", matching: ["*.swift"])
+    #expect(Git.lineCounts(added["New.swift"]!) == [3, 0])
+    // Windows line breaks, right before the next file.
+    try Data("let ğ = 7\r\nlet a = 1\r\n".utf8).write(to: code.appending(path: paths[0]))
+    try Data("a\r\nb\r\n".utf8).write(to: code.appending(path: "Other.swift"))
+    let windows = try git.diffs(of: [paths[0], paths[1], "Other.swift"], since: "HEAD", matching: ["*.swift"])
+    #expect(windows.mapValues(Git.lineCounts) == [paths[0]: [2, 2], paths[1]: [0, 2], "Other.swift": [2, 0]])
 }

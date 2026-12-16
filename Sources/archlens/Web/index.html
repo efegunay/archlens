@@ -10,7 +10,7 @@
   color-scheme: light dark;
   --bg: light-dark(#f5f5f7, #000); --card: light-dark(#fff, #1d1d1f); --well: light-dark(#f5f5f7, #2c2c2e); --fill: light-dark(#e8e8ed, #3a3a3c); --line: light-dark(#d2d2d7, #424245);
   --glass: light-dark(#ffffffb8, #28282ab8); --text: light-dark(#1d1d1f, #f5f5f7); --second: light-dark(#6e6e73, #a1a1a6); --link: light-dark(#0066cc, #2997ff); --blue: #0071e3; --indigo: light-dark(#5856d6, #7d7aff);
-  --green: light-dark(#248a3d, #30d158); --orange: light-dark(#ff9500, #ff9f0a); --orange-text: light-dark(#b34000, #ffb340); --tile: light-dark(#dcdce1, #48484a); --wire: light-dark(#a1a1a6, #6e6e73);
+  --green: light-dark(#248a3d, #30d158); --orange: light-dark(#ff9500, #ff9f0a); --orange-text: light-dark(#b34000, #ffb340); --red: light-dark(#d70015, #ff6961); --tile: light-dark(#dcdce1, #48484a); --wire: light-dark(#a1a1a6, #6e6e73);
   --mono: ui-monospace, "SF Mono", Menlo, monospace; --ease: cubic-bezier(.25, .1, .25, 1); --shadow: light-dark(0 2px 12px #0000000a, 0 0 0 1px #ffffff0f);
 }
 :root[data-theme=light] { color-scheme: light; }
@@ -246,11 +246,35 @@ details[open] > summary { margin-bottom: 12px; }
 .nth { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 8px; border-radius: 14px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 600; }
 .explain { display: grid; gap: 8px; }
 [hidden] { display: none !important; }
-.file + .file { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
-.file { display: grid; gap: 4px; }
-.chg { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: baseline; }
-.chg small { color: var(--orange-text); }
-.chg button:hover { color: var(--link); }
+.file + .file { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.file > summary { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: auto; min-height: 60px; margin: 0 -12px; padding: 8px 12px; border-radius: 12px; color: var(--text); list-style: none; transition: background-color .2s var(--ease); }
+.file > summary::-webkit-details-marker { display: none; }
+.file > summary:hover { background: var(--well); }
+.file > summary > .i { width: 14px; height: 14px; color: var(--second); transition: transform .2s var(--ease); }
+.file[open] > summary > .i { transform: rotate(90deg); }
+.file > summary b { font-weight: 600; overflow-wrap: anywhere; }
+.file > summary b + small { margin-left: 8px; }
+.file > summary .what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plus, .minus { font: 600 13px/18px var(--mono); letter-spacing: 0; }
+.plus { color: var(--green); }
+.minus { color: var(--red); }
+.diff { display: grid; gap: 16px; padding: 4px 0 24px 26px; }
+.where { position: relative; height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.where i { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: 2px; background: var(--orange); }
+.hunk { border-radius: 14px; background: var(--well); overflow: hidden; }
+.hunk > .bar { padding: 10px 16px; gap: 4px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.hunk > .bar small { color: var(--orange-text); margin-right: 8px; }
+.run { font: 12.5px/20px var(--mono); letter-spacing: 0; overflow: hidden; background-repeat: no-repeat; }
+.run > div { display: grid; grid-template-columns: 44px 44px 24px minmax(0, 1fr); }
+.run i { font-style: normal; text-align: right; padding-right: 10px; color: var(--second); user-select: none; }
+.run i:nth-child(3) { text-align: center; padding: 0; font-weight: 700; }
+.run span { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 12px; }
+.run mark { color: inherit; border-radius: 3px; background: color-mix(in srgb, var(--c) 34%, transparent); }
+.run.add { --c: var(--green); }
+.run.del { --c: var(--red); }
+.run.add, .run.del { background-image: linear-gradient(color-mix(in srgb, var(--c) 14%, transparent), color-mix(in srgb, var(--c) 14%, transparent)); box-shadow: inset 3px 0 var(--c); }
+.run:is(.add, .del) i:nth-child(3) { color: var(--c); }
+.run .more { padding: 4px 16px 8px 112px; font: 13px/20px -apple-system, system-ui; }
 .place { display: grid; gap: 4px; justify-items: start; padding: 16px 0; }
 .place + .place { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .place p { max-width: 68ch; color: var(--second); }
@@ -1054,6 +1078,85 @@ function landed() {
   }).sort((a, b) => b.changed.length - a.changed.length || b.near.length - a.near.length).map(({ module, changed, near, rest }) => el("section", {},
     el("div", { className: "bar spread" }, el("h3", { textContent: module.name }), rest ? el("button", { className: "link", textContent: `${plural(rest, "other file")} not touched ›`, onclick: () => zoom(module) }) : null),
     changed.length + near.length ? el("ul", {}, changed.map(file => spot(file, count(file))), near.map(file => spot(file))) : null)))
+}
+
+// MARK: Changed code
+
+/** Without a long list of arguments. */
+const shortName = name => name.length > 60 ? name.replace(/\(.*/, "(…)") : name
+
+/** A changed file; its code is read when it is opened. */
+function changedFile([path, changes]) {
+  const [added, removed] = D.lineCounts[path] ?? [0, 0], place = el("div", { className: "diff" })
+  const box = el("details", { className: "file", ontoggle: async () => {
+    if (!box.open || place.childNodes.length) { if (box.open) box.dispatchEvent(new Event("code", { bubbles: true })); return }
+    place.append(note("Reading the code…"))
+    const answer = await fetch(`/diff?path=${encodeURIComponent(path)}`).catch(() => null), text = await answer?.text()
+    place.replaceChildren(...answer?.ok ? changedCode(path, text) : [notice(text ?? STOPPED)])
+    if (answer?.ok) box.dispatchEvent(new Event("code", { bubbles: true }))
+  } }, el("summary", {}, icon("next"),
+    el("span", { style: "min-width:0" }, el("b", { textContent: base(path) }), el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" }),
+      el("small", { className: "what", textContent: [...new Set(changes.map(change => `${MARK[change.status]} ${shortName(change.name)}`))].join(", ") })),
+    el("span", { className: "bar", style: "gap:10px", data: { role: "img", "aria-label": `${plural(added, "line")} added, ${removed} removed` } },
+      added ? el("span", { className: "plus", textContent: `+${added}` }) : null, removed ? el("span", { className: "minus", textContent: `−${removed}` }) : null)), place)
+  return box
+}
+
+/** Git's text as places in the file: runs of lines that stayed, went or came. */
+function readDiff(text) {
+  const places = [], lines = text.replaceAll("\t", "    ").split("\n")
+  // A file git does not know yet has no places: all of it is new.
+  let before = 1, now = 1, place = text.startsWith("new file ") ? { runs: [] } : null
+  if (place) places.push(place)
+  for (const line of lines.slice(1)) {
+    const start = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/), kind = line[0]
+    if (start) { [before, now] = [Number(start[1]), Number(start[2])]; places.push(place = { runs: [] }) }
+    else if (place && " +-".includes(kind ?? "x")) {
+      let run = place.runs.at(-1)
+      if (run?.kind !== kind) place.runs.push(run = { kind, at: now, rows: [] })
+      run.rows.push({ before: kind === "+" ? "" : before++, now: kind === "-" ? "" : now++, text: line.slice(1) })
+    }
+  }
+  return places
+}
+
+/** The part of a line that differs from the other one, or null when they have little in common. */
+function changedPart(text, other) {
+  let start = 0, end = 0
+  const most = Math.min(text.length, other.length)
+  while (start < most && text[start] === other[start]) start++
+  while (end < most - start && text.at(-1 - end) === other.at(-1 - end)) end++
+  return text.slice(0, start).trim().length + end > Math.max(text.length, other.length) * .3 ? [start, text.length - end] : null
+}
+
+const LINES = 40
+function changedCode(path, text) {
+  const places = readDiff(text)
+  if (!places.length) return [note("Git shows no lines for this file.")]
+  const file = D.fileAt.get(path), own = D.graph.nodes.filter(node => node.path === path && node.kind !== "file" && node.kind !== "module")
+  const draw = (run, other, indent) => {
+    const row = ({ before, now, text }, index) => {
+      const part = other?.rows?.[index] && changedPart(text, other.rows[index].text), cut = (from, to = text.length) => text.slice(Math.max(indent, from), Math.max(indent, to))
+      return el("div", {}, el("i", { textContent: before }), el("i", { textContent: now }), el("i", { textContent: run.kind === "-" ? "−" : run.kind }),
+        el("span", {}, part ? [cut(0, part[0]), el("mark", { textContent: cut(...part) }), cut(part[1])] : cut(0)))
+    }
+    const rest = run.rows.length > LINES * 1.5 ? run.rows.slice(LINES) : []
+    const box = el("div", { className: `run ${{ "+": "add", "-": "del" }[run.kind] ?? ""}` }, run.rows.slice(0, run.rows.length - rest.length).map(row),
+      rest.length ? more(`Show ${plural(rest.length, "more line")}`, event => event.target.replaceWith(...rest.map((each, index) => row(each, index + LINES)))) : null)
+    return box
+  }
+  return [
+    file ? el("div", { className: "stack", style: "gap:8px;justify-items:stretch" },
+      el("div", { className: "bar spread" }, el("small", { textContent: `Where in the file, from line 1 to ${file.lines}` }), more("About this file", () => go("file", path))),
+      el("div", { className: "where", data: { "aria-hidden": "true" } }, places.flatMap(({ runs }) => runs.filter(run => run.kind !== " ").map(run =>
+        el("i", { style: `left:min(${100 * (run.at - 1) / file.lines}%, 100% - 4px);width:${run.kind === "+" ? 100 * run.rows.length / file.lines : 0}%` }))))) : null,
+    ...places.map(({ runs }) => {
+      const first = runs.find(run => run.kind !== " "), indent = Math.min(...runs.flatMap(run => run.rows).filter(row => row.text.trim()).map(row => row.text.search(/\S/)))
+      const node = own.filter(({ lineRange }) => lineRange.start <= first.at && first.at <= lineRange.end).sort((a, b) => (a.lineRange.end - a.lineRange.start) - (b.lineRange.end - b.lineRange.start))[0]
+      const status = D.changed.get(path)?.find(change => change.id && change.id === node?.id)?.status
+      return el("section", { className: "hunk" }, el("div", { className: "bar spread" }, el("span", {}, status ? el("small", { textContent: MARK[status] }) : null, el("span", { className: "code", title: node && fullName(node), textContent: node ? shortName(fullName(node)) : file ? "In the file itself" : "The whole file is gone" })), file ? xcode(path, first.at) : null),
+        runs.map((run, index) => draw(run, run.kind === "-" ? runs[index + 1]?.kind === "+" && runs[index + 1] : run.kind === "+" && runs[index - 1]?.kind === "-" && runs[index - 1], Number.isFinite(indent) ? indent : 0)))
+    })].filter(Boolean)
 }
 
 // MARK: Diagrams
@@ -2614,12 +2717,8 @@ const pages = {
         el("small", { textContent: `${plainName(screen.module.id)}${screen.isNew ? ", new" : screen.changes ? "" : ", uses code that changed"}` })),
       el("p", { textContent: tryIt(screen) }), screen.effects.length ? el("p", { className: "second", textContent: `Check that it can still ${listed(screen.effects.map(kind => CAN[kind]))}.` }) : null, screenLink(screen)))
     const order = first.every(screen => screen.changes) ? first.length === 1 ? "Its own code changed." : "Their own code changed. The one with the most changes is on top." : own.length ? "First the ones that changed, then the ones that use code that changed." : `${first.length === 1 ? "It uses" : "They use"} code that changed.`
-    const files = [...group([...D.codeChanges, ...D.changes.filter(change => !D.codeChanges.includes(change))], change => change.path)].map(([path, changes]) => el("div", { className: "file" },
-      el("div", { className: "bar spread" }, D.fileAt.has(path) ? el("button", { className: "link", textContent: base(path), onclick: () => go("file", path) }) : el("span", { textContent: base(path) }),
-        el("small", { textContent: D.fileAt.get(path)?.module.name ?? "" })),
-      changes.map(change => el("div", { className: "chg" }, el("small", { textContent: MARK[change.status] }),
-        change.id ? el("button", { className: "code", textContent: change.name, title: "Open in IDE", onclick: () => openInIDE(path, change.line) }) : el("span", { className: "code", textContent: change.name })))))
-    const inCode = files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "")), el("div", {}, files.slice(0, 20)),
+    const files = [...group([...D.codeChanges, ...D.changes.filter(change => !D.codeChanges.includes(change))], change => change.path)].map(changedFile)
+    const inCode = files.length ? card(cardHead("In the code.", plural(D.codeFiles.length, "file") + (D.testFiles ? `, and ${plural(D.testFiles, "test file")} at the end` : "") + ". Open one to see what was removed and what was added."), el("div", {}, files.slice(0, 20)),
       files.length > 20 ? el("details", {}, el("summary", { textContent: `Show ${files.length - 20} more files` }), el("div", {}, files.slice(20))) : null) : null
     return el("div", { className: "page" },
       el("div", { className: "block" }, title, compared),
@@ -2627,10 +2726,10 @@ const pages = {
         first.length ? card(cardHead(first.length === 1 ? "Try this screen first." : "Try these screens first.", order), el("ol", { className: "tries" }, first.map(row)),
           screens.length > FIRST ? el("details", {}, el("summary", { textContent: `Show the other ${plural(screens.length - FIRST, "screen")}` }), el("ol", { className: "tries" }, screens.slice(FIRST).map((screen, index) => row(screen, index + FIRST)))) : null,
           note("“Could break” means that the code leads there, not that something broke."))
-          : D.python ? inCode : card(cardHead("No screen to try.", D.codeFiles.length ? "No screen was found that uses the code that changed." : "The app itself did not change, so there is nothing to check by hand.")),
+          : D.python ? null : card(cardHead("No screen to try.", D.codeFiles.length ? "No screen was found that uses the code that changed." : "The app itself did not change, so there is nothing to check by hand.")),
         el("div", { className: "block" }, card(el("h2", { textContent: "What could break?" }), risks), D.request ? card(explain()) : null)) : null,
-      D.changes.length || commits.length ? folded(D.python && D.codeFiles.length ? "Show the commits and where it landed" : files.length ? `Show the ${plural(files.length, "changed file")} and the code` : "Show the commits", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
-        D.python ? null : inCode,
+      inCode,
+      D.changes.length || commits.length ? folded(D.codeFiles.length ? "Show the commits and where it landed" : "Show the commits", commits.length ? card(cardHead("Commits.", D.uncommitted ? "Your uncommitted work is included." : null), el("ul", { className: "commits" }, commits.map(commitRow))) : null,
         D.codeFiles.length ? card(cardHead("Where it landed.", `${spelled(D.codeFiles.length, "file")} changed. The outlined ones use that code, so a mistake can show up there too.`), landed()) : null) : null)
   },
 
@@ -3130,6 +3229,19 @@ followIndex()
     },
   }
   const main = document.getElementById("main")
+  // A file opens with its old code (also what is below the window now: it is in view until the new lines push it down). What went turns red, then what came pushes in.
+  main.addEventListener("code", ({ target }) => {
+    stopAll()
+    if (still.matches || document.documentElement.dataset.motion === "off") return
+    const box = target.querySelector(".diff"), seen = list => [...list].filter(run => run.getBoundingClientRect().top < innerHeight * 2).slice(0, 12)
+    const came = seen(box.querySelectorAll(".run.add")), went = seen(box.querySelectorAll(".run.del")), tall = came.map(run => run.offsetHeight)
+    const full = box.offsetHeight, low = full - tall.reduce((sum, height) => sum + height, 0)
+    play(box, [{ height: 0, opacity: 0, overflow: "hidden" }, { height: `${low}px`, opacity: 1, overflow: "hidden" }], { duration: 240 })
+    box.querySelectorAll(".where i").forEach(mark => play(mark, [{ transform: "scaleY(0)" }, { transform: "none" }], { duration: 240, delay: 200, easing: POP }))
+    const gap = step(went.length, 160, 60), then = went.length ? 420 + went.length * gap : 240, next = step(came.length, 200, 60)
+    went.forEach((run, i) => play(run, [{ backgroundSize: "0% 100%", boxShadow: "inset 0 0 var(--c)" }, { backgroundSize: "100% 100%", boxShadow: "inset 3px 0 var(--c)" }], { duration: 300, delay: 240 + i * gap }))
+    came.forEach((run, i) => play(run, [{ height: 0, opacity: 0 }, { height: `${tall[i]}px`, opacity: 1 }], { duration: 300, delay: then + i * next }))
+  })
   const run = () => {
     // Loading and error screens are not pages.
     if (!D) return

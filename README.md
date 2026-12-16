@@ -21,7 +21,7 @@ This opens the project in the browser, for someone who does not read code. Every
 - **How it works**: the big parts in layers (what you see, what it does, what it talks to, what is shared), a column per app. Blue is the main way from a tap to its result. Pick a part to look inside. "All files, as a map" shows every file as a block, as large as its code.
 - **What you can see**: which screen opens which, and how, with the buttons of each.
 - **What happens when…**: pick a button, or any action with ⌘K, and follow it in numbered steps with what each one does outside the code. "Who asks whom" draws the same as a UML sequence diagram, "Show the code" lists every call.
-- **What did AI change?**: what could break since the last commit and in your uncommitted work: the screens to try first and what to do there, the risks, and the two commits that are compared. `--since <commit>` and `--working-tree` choose what the page starts with.
+- **What did AI change?**: what could break since the last commit and in your uncommitted work: the screens to try first and what to do there, the risks, and the two commits that are compared. Open a changed file to see where it changed, and which lines were removed and added. `--since <commit>` and `--working-tree` choose what the page starts with.
 - **Which version?**: the last 30 commits as a tree, with the side branches. Drag the line or pick a commit: it and everything after it show as Changed on every page.
 - **I’m new here**: the same in up to five stops.
 

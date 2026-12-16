@@ -42,11 +42,12 @@ struct Serve: AsyncParsableCommand {
                 return (impact, try SummaryRequest(impact, graph: graph, git: git))
             }
             let (impact, request) = (try? found.get()) ?? (nil, nil)
-            await shown.set(graph, changes: impact?.changeSet)
+            let diffs = impact.flatMap { try? git.diffs(of: Set($0.changeSet.changes.map(\.path)), since: $0.changeSet.base, matching: graph.metadata.sourcePatterns) } ?? [:]
+            await shown.set(graph, changes: impact?.changeSet, diffs: diffs)
             let readme = ["README.md", "Readme.md", "readme.md"].lazy.compactMap { try? String(contentsOf: project.root.appending(path: $0), encoding: .utf8) }.first
             let plain = Plain(graph, readme: readme), plan = project.plan(graph, plain), written = cache.read()
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
-                               request: request, requestID: await shown.set(request),
+                               lineCounts: diffs.mapValues(Git.lineCounts), request: request, requestID: await shown.set(request),
                                history: try? git.history(30),
                                uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePatterns).isEmpty) ?? false, pictures: .read(project.root), ides: IDE.installed(for: language)).json()
         }, summary: { id, language in
@@ -117,6 +118,9 @@ struct Serve: AsyncParsableCommand {
             return try? Data(contentsOf: ScreenPictures.directory(project.root).appending(path: name))
         }, code: { path in
             try Data(contentsOf: sourceFile(path, in: await shown.graph, root: project.root))
+        }, diff: { path in
+            guard let diff = await shown.diffs[path] else { throw Problem("The changes of \(path) could not be read. Reload the page.") }
+            return Data(diff.utf8)
         }, index: { action in
             guard let fresh else { throw Problem(language == "swift" ? "Not available with --index-store." : "Only for Swift projects.") }
             switch action {
@@ -142,9 +146,11 @@ struct Serve: AsyncParsableCommand {
 private actor Shown {
     private(set) var graph: Graph?
     private(set) var changes: ChangeSet?
+    /// Git's text for each changed file, from the same moment as the map.
+    private(set) var diffs: [String: String] = [:]
     private var current: (id: String, request: SummaryRequest)?
 
-    func set(_ graph: Graph, changes: ChangeSet?) { (self.graph, self.changes) = (graph, changes) }
+    func set(_ graph: Graph, changes: ChangeSet?, diffs: [String: String]) { (self.graph, self.changes, self.diffs) = (graph, changes, diffs) }
     func set(_ request: SummaryRequest?) -> String? {
         current = request.map { (UUID().uuidString, $0) }
         return current?.id
@@ -273,6 +279,8 @@ private struct MapData: Encodable {
     var tour: Tour
     var impact: Impact?
     var impactError: String?
+    /// The lines added and removed in each changed file.
+    var lineCounts: [String: [Int]]
     var request: SummaryRequest?
     var requestID: String?
     /// To choose what to compare with.
@@ -316,6 +324,8 @@ struct MapServer: Sendable {
     var picture: @Sendable (String) async -> Data? = { _ in nil }
     /// The text of a file of the project.
     var code: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
+    /// What was removed and added in a changed file.
+    var diff: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
     /// The links that are kept exact: `on`, `off` or `status`.
     var index: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
 
@@ -404,10 +414,10 @@ struct MapServer: Sendable {
         case "GET /screen.png":
             guard let name = value("name"), let image = await picture(name) else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
             return Self.response("200 OK", "image/png", value("small") == nil ? image : smallImage(image) ?? image, cache: "private, max-age=86400")
-        case "GET /code":
+        case "GET /code", "GET /diff":
             guard let path = value("path") else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
             do {
-                return Self.response("200 OK", "text/plain", try await code(path))
+                return Self.response("200 OK", "text/plain", try await (target.hasPrefix("GET /code") ? code : diff)(path))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

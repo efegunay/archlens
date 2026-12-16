@@ -146,15 +146,25 @@ public struct Git: Sendable {
     public func diffs(of paths: Set<String>, since base: String, matching patterns: [String]) throws -> [String: String] {
         let options = ["--no-renames", "--no-ext-diff", "--relative", base, "--"] + patterns
         let names = try text(["diff", "--name-only", "-z"] + options).split(separator: "\0").map(String.init)
+        // Swift reads a Windows line break as one character, which is not a "\n".
+        func unix(_ text: String) -> String { text.replacingOccurrences(of: "\r\n", with: "\n") }
         // Every other line of a diff starts with a space, a sign or another word.
-        let blocks = try ("\n" + text(["diff", "--no-color", "--no-textconv"] + options)).components(separatedBy: "\ndiff --git ").dropFirst()
+        let blocks = try ("\n" + unix(text(["diff", "--no-color", "--no-textconv"] + options))).components(separatedBy: "\ndiff --git ").dropFirst()
         guard names.count == blocks.count else { throw Failure(message: "The files changed while they were read. Try again.") }
         let tracked = Dictionary(uniqueKeysWithValues: zip(names, blocks))
         return try Dictionary(uniqueKeysWithValues: paths.map { path in
             if let diff = tracked[path] { return (path, "diff --git " + diff + (diff.hasSuffix("\n") ? "" : "\n")) }
-            let new = try String(decoding: Data(contentsOf: root.appending(path: path)), as: UTF8.self)
-            return (path, "new file \(path)\n" + new.split(separator: "\n", omittingEmptySubsequences: false).map { "+\($0)\n" }.joined())
+            let new = try unix(String(decoding: Data(contentsOf: root.appending(path: path)), as: UTF8.self))
+            // The line break at the end does not start another line.
+            return (path, "new file \(path)\n" + new.split(separator: "\n", omittingEmptySubsequences: false).dropLast(new.hasSuffix("\n") ? 1 : 0).map { "+\($0)\n" }.joined())
         })
+    }
+
+    /// How many lines a diff from `diffs` adds and removes.
+    public static func lineCounts(_ diff: String) -> [Int] {
+        // What comes before the first place also has lines with these signs. A file git does not track has no places.
+        let isNew = diff.hasPrefix("new file "), lines = diff.split(separator: "\n").drop { !isNew && !$0.hasPrefix("@@ ") }
+        return [lines.count { $0.hasPrefix("+") }, lines.count { $0.hasPrefix("-") }]
     }
 
     private func text(_ arguments: String...) throws -> String { try text(arguments) }

@@ -88,6 +88,9 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
                            code: { path in
                                guard path == "App/A b.swift" else { throw Problem("no \(path)") }
                                return Data("let a = 1".utf8)
+                           }, diff: { path in
+                               guard path == "App/A b.swift" else { throw Problem("no \(path)") }
+                               return Data("+let a = 1".utf8)
                            })
     func answer(_ path: String) async -> String {
         String(decoding: await server.respond(to: "GET \(path) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\r\n"), as: UTF8.self)
@@ -95,6 +98,8 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
     #expect(await answer("/code?path=App%2FA%20b.swift").hasSuffix("\r\n\r\nlet a = 1"))
     #expect(await answer("/code?path=..%2Fsecret").hasPrefix("HTTP/1.1 500"))
     #expect(await answer("/code").hasPrefix("HTTP/1.1 404"))
+    #expect(await answer("/diff?path=App%2FA%20b.swift").hasSuffix("\r\n\r\n+let a = 1"))
+    #expect(await answer("/diff?path=..%2Fsecret").hasPrefix("HTTP/1.1 500"))
 }
 
 @Test func makesPicturesSmall() throws {
