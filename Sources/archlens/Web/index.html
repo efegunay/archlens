@@ -735,14 +735,14 @@ function load(data) {
   useBetter()
   nameJobs()
   D.fileName = file => D.plain.names[`file:${file.path}`] ?? file.name
-  const reach = reachOf(links)
+  const reach = reachOf([...links, ...graph.callbacks ?? []])
   D.missing = new Set()
   D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
     ({ ...tap, index, node, owner: ownerOf(node), module: moduleOf(node), line: tap.lines.start, kinds: reach(node, tap) })))
 
   // A drag that ends is in the list of gestures, not of buttons.
-  const isDrag = tap => tap.hint?.trigger === "onEnded" && tap.node.triggers?.some(each => each.kind === "gesture" && each.lines.start <= tap.line && tap.line <= each.lines.end)
-  D.buttons = D.taps.filter(tap => !isDrag(tap))
+  D.dragOf = tap => tap.hint?.trigger === "onEnded" ? tap.node.triggers?.find(each => each.kind === "gesture" && each.lines.start <= tap.line && tap.line <= each.lines.end) : null
+  D.buttons = D.taps.filter(tap => !D.dragOf(tap))
   const triggers = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
     .flatMap(node => node.triggers.map(each => ({ ...each, node, owner: ownerOf(node), module: moduleOf(node), line: each.lines.start })))
   // Something to run instead of an app to look at: a script, a command line tool or a server. An example can still have a screen.
@@ -2500,6 +2500,9 @@ const pages = {
   flows(id, index) {
     // The first page of a project without buttons: what starts the work of the others.
     if (!id && (D.python || !D.taps.length)) id = (D.starts.find(each => each.kind === "script" && lines().some(line => line.from.includes(each.node.path))) ?? D.starts.find(each => D.links.some(edge => edge.from === each.node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function")) ?? D.starts[0])?.id
+    // A drag is in the list as a gesture.
+    const drag = index == null ? null : D.dragOf(D.taps.find(tap => tap.node.id === id && tap.index === Number(index)) ?? {})
+    if (drag) [id, index] = [drag.id]
     const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.taps.find(labeled) ?? D.taps[0])
     const bar = el("div", { className: "only" }), list = el("ul", {}), current = trigger ?? tap
     if (!current && !node) return state("Nothing that starts code was found.", "ArchLens found no button, timer or message in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
