@@ -745,8 +745,8 @@ function load(data) {
   D.buttons = D.taps.filter(tap => !isDrag(tap))
   const triggers = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
     .flatMap(node => node.triggers.map(each => ({ ...each, node, owner: ownerOf(node), module: moduleOf(node), line: each.lines.start })))
-  // Nothing to look at, but something to run: a script, a command line tool or a server.
-  D.runs = D.python || !D.views && triggers.some(each => each.kind === "script" || each.kind === "web")
+  // Something to run instead of an app to look at: a script, a command line tool or a server. An example can still have a screen.
+  D.runs = D.python || (!D.views || !D.plain.apps.some(app => app.isApp)) && triggers.some(each => each.kind === "script" || each.kind === "web")
   if (D.runs) NAMES.screens = "How it starts"
   // A worker that waits for a queue is started by its command; the queue alone does not start it.
   D.starts = triggers.filter(each => !["django", "server"].includes(each.event) && !(each.kind === "queue" && each.event === "get"))
@@ -879,8 +879,8 @@ function startNames({ kind, event, detail, node, owner, module, lines }) {
   const job = D.python ? node.name : place
   if (kind === "queue") return { name: job, asked: `when the turn of ${job} comes`, says: `A worker runs ${job}.` }
   if (kind === "system") {
-    const opened = calls(app) ?? module.name
-    if (event === "widget") return same(`${place} updates`, `when the system updates “${place}”`)
+    const opened = app?.name === "The app" ? "the app" : calls(app) ?? module.name, widget = place.replace(/ (timeline )?provider$/i, "")
+    if (event === "widget") return same(`${widget} updates`, `when the system updates “${widget}”`)
     if (event === "intent") return { name: detail ?? place, asked: `when Siri or Shortcuts runs “${detail ?? place}”`, says: `Siri or Shortcuts runs “${detail ?? place}”.` }
     if (event === "url") return same(`A link opens ${opened}`)
     if (event === "activity") return same(`A web link, Spotlight or another device opens ${opened}`)
