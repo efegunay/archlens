@@ -745,11 +745,12 @@ function load(data) {
   D.buttons = D.taps.filter(tap => !isDrag(tap))
   const triggers = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
     .flatMap(node => node.triggers.map(each => ({ ...each, node, owner: ownerOf(node), module: moduleOf(node), line: each.lines.start })))
-  // Python has its own page for these.
-  if (D.python) NAMES.screens = "How it starts"
+  // Nothing to look at, but something to run: a script, a command line tool or a server.
+  D.runs = D.python || !D.views && triggers.some(each => each.kind === "script" || each.kind === "web")
+  if (D.runs) NAMES.screens = "How it starts"
   // A worker that waits for a queue is started by its command; the queue alone does not start it.
   D.starts = triggers.filter(each => !["django", "server"].includes(each.event) && !(each.kind === "queue" && each.event === "get"))
-  D.launches = D.python ? triggers : []
+  D.launches = D.runs ? triggers : []
   for (const each of D.starts) Object.assign(each, startNames(each))
 
   D.changes = impact?.changeSet.changes ?? []
@@ -859,6 +860,7 @@ const STARTS = {
   app: { title: "The app starts or goes away", color: "#c96a00", path: "M12 3v9M7 6.500a8 8 0 1 0 10 0" },
   message: { title: "A message arrives", color: "#af52de", path: "M4 9h15l-4-4M20 15H5l4 4" },
   timer: { title: "On a timer", color: "#5856d6", path: "M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9v4l3 2M10 2h4" },
+  system: { title: "The system asks for it", color: "#0a7ea4", path: "M4 5h16v11H4zM12 16v4M8 20h8" },
   gesture: { title: "You swipe or drag", color: "#e0264b", path: "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" },
   notification: { title: "A notification arrives", color: "#6e6e73", path: "M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4" },
 }
@@ -873,9 +875,19 @@ function startNames({ kind, event, detail, node, owner, module, lines }) {
   const same = (name, asked = `when ${lower(name)}`) => ({ name, asked, says: `${name}.` })
   if (kind === "script") { const run = detail.replace(/ --.*/s, ""); return { name: run, asked: `when I run “${run}”`, says: `You run “${run}”.` } }
   if (kind === "web") return { name: detail, asked: `when someone opens ${detail}`, says: `Someone opens ${detail}.` }
-  if (kind === "queue") return { name: node.name, asked: `when the turn of ${node.name} comes`, says: `A worker runs ${node.name}.` }
+  // A Swift function is called `dequeue(_:_:)` or `handle(_:)`; its type has the name.
+  const job = D.python ? node.name : place
+  if (kind === "queue") return { name: job, asked: `when the turn of ${job} comes`, says: `A worker runs ${job}.` }
+  if (kind === "system") {
+    const opened = calls(app) ?? module.name
+    if (event === "widget") return same(`${place} updates`, `when the system updates “${place}”`)
+    if (event === "intent") return { name: detail ?? place, asked: `when Siri or Shortcuts runs “${detail ?? place}”`, says: `Siri or Shortcuts runs “${detail ?? place}”.` }
+    if (event === "url") return same(`A link opens ${opened}`)
+    if (event === "activity") return same(`A web link, Spotlight or another device opens ${opened}`)
+    return same(`${sentence(opened)} gets time in the background`, `when ${opened} gets time in the background`)
+  }
   if (event === "chat") return detail ? { name: detail, asked: `when someone sends ${detail}`, says: `Someone sends ${detail} in the chat.` } : { name: node.name, asked: `when something happens in the chat`, says: `Something happens in the chat.` }
-  if (event === "lambda") return { name: node.name, asked: `when the cloud calls ${node.name}`, says: `A cloud service calls ${node.name}.` }
+  if (event === "lambda") return { name: job, asked: `when the cloud calls ${job}`, says: `A cloud service calls ${job}.` }
   if (event === "signal") return { name: node.name, asked: `when the app gives a signal`, says: `Another part of the app gives a signal.` }
   if (kind === "screen") return same(`${place} opens`, `when “${place}” opens`)
   if (kind === "app") {
@@ -1291,7 +1303,7 @@ function picture() {
   const end = has("process", "system") ? ["it runs", "apps", "Your apps", "and the system around them"] : has("network") ? ["it uses", "network", "The network", "messages to other devices or services"]
     : has("fileWrite", "fileRead") ? ["it uses", "fileWrite", "Your files", "saved on this device"] : has("settings") ? ["it saves", "settings", "Your settings", "for next time"] : null
   const tiles = phone && mac ? [["phone", "Your iPhone or iPad", "you hold it"], "you tap", ["app", "Your Mac", "does the work"]]
-    : [["person", "You", D.python ? "run a script" : "press a button"], main?.isApp ? "you tap" : "you start", [main?.device === "phone" ? "phone" : "app", main?.device === "phone" ? "Your iPhone or iPad" : main?.device === "mac" ? "Your Mac" : D.name, main?.isApp ? "does the work" : "a program without a window"]]
+    : [["person", "You", D.python ? "run a script" : D.runs ? "run a command" : "press a button"], main?.isApp ? "you tap" : "you start", [main?.device === "phone" ? "phone" : "app", main?.device === "phone" ? "Your iPhone or iPad" : main?.device === "mac" ? "Your Mac" : D.name, main?.isApp ? "does the work" : "a program without a window"]]
   if (end) tiles.push(end[0], end.slice(1))
   return el("div", { className: "picture" }, tiles.map(tile => {
     if (typeof tile === "string") return el("span", {}, tile, svgArrow())
@@ -2131,14 +2143,14 @@ function said(subject) {
 }
 const dayOf = iso => new Date(iso).toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" })
 const timeOf = iso => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })
-// MARK: How is it started? (Python)
+// MARK: How is it started?
 
 /** Something that can be started, its command and what it is for. Opens what happens then. */
 function program(path, command, text) {
-  const [run, options] = command?.startsWith("python ") ? command.split(/ (?=--)(.*)/s) : [command ?? path]
+  const [run, options] = command && (!D.python || command.startsWith("python ")) ? command.split(/ (?=--)(.*)/s) : [command ?? path]
   const start = D.starts.find(each => each.node.path === path && (!command || each.detail === command))
-  return el("button", { className: "row", onclick: () => start ? go("flows", start.id) : go("file", path) }, el("span", {}, el("b", { textContent: plainName(`file:${path}`) }),
-    text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: run }),
+  return el("button", { className: "row", onclick: () => start ? go("flows", start.id) : go("file", path) }, el("span", {}, el("b", { textContent: D.python ? plainName(`file:${path}`) : run }),
+    text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: D.python ? run : path }),
     options ? [el("br"), el("small", { className: "second", textContent: `Options: ${options.split(" ").join(", ")}` })] : null))
 }
 const commandOf = path => D.launches.find(each => each.kind === "script" && each.node.path === path)?.detail
@@ -2168,7 +2180,7 @@ function launchPage() {
   const ways = [scripts.length + inLine.size ? "by hand" : null, web.length ? "from the web" : null, carried.length ? "by work in a queue" : null, called.length ? "by something else that calls it" : null].filter(Boolean)
   if (!ways.length) return state("Nothing starts this code by itself.", "ArchLens found no script, web address or queue. This looks like code that another program loads.",
     el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
-  const why = each => each.event === "lambda" ? "A cloud service calls it. The code does not say when." : each.kind === "timer" ? "Runs on a timer." : each.event === "chat" ? each.detail ? `Runs when someone sends ${each.detail}.` : "Runs when something happens in the chat."
+  const why = each => each.event === "lambda" ? "A cloud service calls it. The code does not say when." : each.kind === "timer" ? "Runs on a timer." : each.event === "task" && !D.python ? "A worker runs it when its turn comes." : each.event === "chat" ? each.detail ? `Runs when someone sends ${each.detail}.` : "Runs when something happens in the chat."
     : each.event === "signal" ? "Runs when another part of the app says that something happened." : "A task runner calls it when its turn comes."
   return el("div", { className: "page" }, head("How is it started?", `${sentence(ways.length > 1 ? `${ways.slice(0, -1).join(", ")} and ${ways.at(-1)}` : ways[0])}. Pick one to see what happens then.`),
     carried.length ? card(cardHead("Programs that work together.", "One side puts things in a queue, the other side takes them out. They do not call each other."),
@@ -2179,10 +2191,10 @@ function launchPage() {
     alone.length ? card(cardHead("Commands you run yourself.", "You start these in Terminal."), ...list(alone, 8)) : null,
     web.length ? card(cardHead("Web addresses.", "The code runs when someone opens one of these."),
       ...rows(web, 8, each => el("li", {}, el("button", { className: "row", onclick: () => go("flows", each.id) }, el("span", {}, el("b", { className: "code", textContent: each.detail }), el("br"),
-        el("span", { className: "second", textContent: each.node.kind === "file" ? "Comes from outside this project" : each.node.doc ?? each.node.name })), el("small", { className: "code second", textContent: base(each.node.path) })))),
+        el("span", { className: "second", textContent: D.python && each.node.kind === "file" ? "Comes from outside this project" : each.node.doc ?? each.node.name })), el("small", { className: "code second", textContent: base(each.node.path) })))),
       servers.length ? note(`To start the website on this Mac: ${[...new Set(servers.map(each => each.event === "django" ? "python manage.py runserver" : each.detail))].join(" or ")}`) : null) : null,
     called.length ? card(cardHead("Started by something else.", "You do not run these yourself."), ...rows(called, 8, each => el("li", {}, el("button", { className: "row", onclick: () => go("flows", each.id) },
-      el("span", {}, el("b", { className: "code", textContent: each.node.name }), el("br"), el("span", { className: "second", textContent: why(each) })), el("small", { className: "code second", textContent: base(each.node.path) }))))) : null,
+      el("span", {}, el("b", { className: "code", textContent: D.python ? each.node.name : each.owner.name }), el("br"), el("span", { className: "second", textContent: why(each) })), el("small", { className: "code second", textContent: base(each.node.path) }))))) : null,
     shared.length ? folded(`Show ${plural(shared.length, "helper")} that can also run alone`, card(note("Other files use these. They also have a part that runs when you start them, often to try them out."), ...list(shared, 12))) : null)
 }
 
@@ -2401,12 +2413,12 @@ const pages = {
       el("section", { className: "card" }, picture()),
       el("div", { className: "asks" },
         ask("how", "How does it work?", "The big parts and how they work together.", () => go("how")),
-        ask("flows", D.python ? "What happens when I run it?" : "What happens when I press a button?", D.taps.length ? `Pick one of ${D.taps.length} buttons and follow it, step by step.` : "Follow any action, step by step.", () => go("flows")),
+        ask("flows", D.runs ? "What happens when I run it?" : "What happens when I press a button?", D.taps.length ? `Pick one of ${D.taps.length} buttons and follow it, step by step.` : "Follow any action, step by step.", () => go("flows")),
         ask("changes", "What did AI change?", headline(), () => go("changes")),
         ask("tour", "I’m new here.", "Take a short tour.", () => go("tour", 1))),
       card(describing()),
       card(el("h2", { textContent: "Words you’ll see" }), el("dl", { className: "words" }, [["Screen", "Something you can look at, such as a window or a pop-up."], ["Part", "A piece of the app with one job."],
-        ["Step", D.python ? "One thing the code does after it starts." : "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
+        ["Step", D.runs ? "One thing the code does after it starts." : "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
   },
 
   how(id) {
@@ -2468,7 +2480,7 @@ const pages = {
   },
 
   screens(id) {
-    if (D.python) return launchPage()
+    if (D.runs) return launchPage()
     const node = nodes.get(id), taps = D.taps.filter(tap => tap.owner === node)
     if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
       el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
@@ -2486,14 +2498,14 @@ const pages = {
   },
 
   flows(id, index) {
-    // The first page of a Python project: what starts the work of the others.
-    if (!id && D.python) id = (D.starts.find(each => each.kind === "script" && lines().some(line => line.from.includes(each.node.path))) ?? D.starts.find(each => D.links.some(edge => edge.from === each.node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function")) ?? D.starts[0])?.id
+    // The first page of a project without buttons: what starts the work of the others.
+    if (!id && (D.python || !D.taps.length)) id = (D.starts.find(each => each.kind === "script" && lines().some(line => line.from.includes(each.node.path))) ?? D.starts.find(each => D.links.some(edge => edge.from === each.node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function")) ?? D.starts[0])?.id
     const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.taps.find(labeled) ?? D.taps[0])
     const bar = el("div", { className: "only" }), list = el("ul", {}), current = trigger ?? tap
     if (!current && !node) return state("Nothing that starts code was found.", "ArchLens found no button, timer or message in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
     if (ui.screen !== current?.owner) ui.screen = null
     if (tap && !matches(tap, ui.filter.trim().toLowerCase()) || trigger && !fits(trigger, ui.filter.trim().toLowerCase())) ui.filter = ""
-    const filter = el("input", { type: "search", placeholder: D.python ? "Search: “load”, “/login”…" : "Search: “zoom”, “pair”, “opens”…", value: ui.filter, data: { "aria-label": "Find what starts it" } })
+    const filter = el("input", { type: "search", placeholder: D.runs ? "Search: “load”, “/login”…" : "Search: “zoom”, “pair”, “opens”…", value: ui.filter, data: { "aria-label": "Find what starts it" } })
     const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null } },
       symbol(each), el("span", { className: "say", textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : each.isIconOnly ? el("small", { textContent: "icon only" }) : null)
     // The ones outside any part first, then the parts as they are in the code.
@@ -2537,7 +2549,7 @@ const pages = {
 
     const name = trigger?.name ?? (tap ? tapName(tap) : plainName(id)), starter = current?.owner ?? D.ownerOf(node), owner = plainName(starter.id)
     const title = head(trigger ? `What happens ${trigger.asked}?` : tap ? `What happens when I use “${name}”?` : `What happens in “${name}”?`,
-      trigger ? `In ${plainName(trigger.module.id)}. ${D.python || trigger.kind === "gesture" ? "" : "Nobody presses anything here. "}Here is everything it can do, and what changes at the end.${trigger.guess ? " Who sends it is a guess: both apps listen in the same way." : ""}`
+      trigger ? `In ${plainName(trigger.module.id)}. ${D.python || ["gesture", "script", "web", "system"].includes(trigger.kind) ? "" : "Nobody presses anything here. "}Here is everything it can do, and what changes at the end.${trigger.guess ? " Who sends it is a guess: both apps listen in the same way." : ""}`
         : "Everything that can happen, in order. The app decides each time which steps it needs.")
     title.firstChild.classList.add("hinted")
     const says = trigger?.says ?? (tap ? `You use “${name}” on ${owner}.` : `${name} starts.`)

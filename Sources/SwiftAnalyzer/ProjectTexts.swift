@@ -7,6 +7,17 @@ struct ProjectTexts: Equatable {
     /// Titles of the controls in `.storyboard` and `.xib` files, by the name of the function they call.
     private(set) var actions: [String: Set<String>] = [:]
 
+    /// The class of each screen in a storyboard that code can ask for by its identifier.
+    private(set) var scenes: [String: String] = [:]
+    /// Arrows between the screens of a storyboard.
+    private(set) var segues: Set<Segue> = []
+
+    struct Segue: Hashable {
+        var from: String, to: String
+        /// `show`, `presentation`, `embed`, `relationship`.
+        var kind: String
+    }
+
     static func isSource(_ name: String) -> Bool { ["xcstrings", "strings", "storyboard", "xib"].contains((name as NSString).pathExtension) }
 
     mutating func add(_ data: Data, path: String) {
@@ -23,6 +34,8 @@ struct ProjectTexts: Equatable {
             parser.delegate = reader
             parser.parse()
             actions.merge(reader.actions) { $0.union($1) }
+            scenes.merge(reader.identifiers) { first, _ in first }
+            segues.formUnion(reader.resolved)
         }
     }
 
@@ -42,9 +55,33 @@ struct ProjectTexts: Equatable {
 
 private final class InterfaceReader: NSObject, XMLParserDelegate {
     var actions: [String: Set<String>] = [:]
+    private(set) var identifiers: [String: String] = [:]
     private var open: [(name: String, title: String?)] = []
+    private var classes: [String: String] = [:], arrows: [(from: String, to: String, kind: String)] = [], scene: String?
+
+    /// Between classes of the project. A plain navigation or tab controller is passed through.
+    var resolved: Set<ProjectTexts.Segue> {
+        var found: Set<ProjectTexts.Segue> = []
+        for arrow in arrows {
+            guard let from = classes[arrow.from] else { continue }
+            var waiting = [arrow.to], seen: Set<String> = []
+            while let next = waiting.popLast() {
+                guard seen.insert(next).inserted else { continue }
+                if let to = classes[next] { found.insert(.init(from: from, to: to, kind: arrow.kind)) } else { waiting += arrows.filter { $0.from == next && $0.kind == "relationship" }.map(\.to) }
+            }
+        }
+        return found
+    }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
+        if name.hasSuffix("ontroller"), attributes["sceneMemberID"] == "viewController", let id = attributes["id"] {
+            scene = id
+            if let type = attributes["customClass"] {
+                classes[id] = type
+                if let identifier = attributes["storyboardIdentifier"] { identifiers[identifier] = type }
+            }
+        }
+        if name == "segue", let scene, let to = attributes["destination"], let kind = attributes["kind"], kind != "unwind" { arrows.append((scene, to, kind)) }
         if name == "action" || name == "segue", let selector = attributes["selector"], let title = open.last(where: { $0.name != "connections" })?.title {
             actions[String(selector.prefix { $0 != ":" }), default: []].insert(title)
         }

@@ -40,7 +40,9 @@ final class EventFinder: SyntaxVisitor {
         let owner = node.parent?.parent?.parent?.parent?.asProtocol(DeclGroupSyntax.self)
         if name == "main", labels.isEmpty, owner.map(Self.isApp) == true {
             triggers.append((Trigger(kind: .app, event: "launch", lines: lines(node)), position(body.positionAfterSkippingLeadingTrivia)))
-        } else if let (kind, event) = Self.function(name, labels, overrides: node.modifiers.contains { $0.name.text == "override" }) {
+        } else if let (event, detail) = Self.system(name, labels, owner) {
+            triggers.append((Trigger(kind: .system, event: event, detail: detail, lines: lines(node)), position(body.positionAfterSkippingLeadingTrivia)))
+        } else if let (kind, event) = Self.job(name, labels, owner) ?? Self.function(name, labels, overrides: node.modifiers.contains { $0.name.text == "override" }) {
             triggers.append((Trigger(kind: kind, event: event, lines: lines(node)), position(body.positionAfterSkippingLeadingTrivia)))
         }
         return .visitChildren
@@ -49,6 +51,32 @@ final class EventFinder: SyntaxVisitor {
     /// `@main`, or an `App` that another file starts.
     private static func isApp(_ type: any DeclGroupSyntax) -> Bool {
         type.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "main" } || type.inheritanceClause?.inheritedTypes.contains { $0.type.trimmedDescription == "App" } == true
+    }
+
+    private static func inherits(_ type: (any DeclGroupSyntax)?, _ endings: String...) -> Bool {
+        type?.inheritanceClause?.inheritedTypes.contains { item in endings.contains { item.type.trimmedDescription.hasSuffix($0) } } == true
+    }
+
+    /// What iOS or macOS asks for while the app may not even be open.
+    private static func system(_ name: String, _ labels: [String], _ owner: (any DeclGroupSyntax)?) -> (String, String?)? {
+        let isApp = ["application", "scene"].contains(name)
+        if name == "getTimeline" && labels.contains("completion") || name == "timeline" && labels == ["for", "in"] { return ("widget", nil) }
+        if name == "perform", labels.isEmpty, inherits(owner, "Intent") {
+            // `static var title: LocalizedStringResource = "Post status"`
+            let title = owner?.memberBlock.members.lazy.compactMap { $0.decl.as(VariableDeclSyntax.self)?.bindings.first }.first { $0.pattern.trimmedDescription == "title" }
+            return ("intent", title?.initializer?.value.trimmedDescription.firstMatch(of: /"([^"\\]+)"/).map { String($0.1) })
+        }
+        if isApp, labels.contains("openURLContexts") || labels.dropFirst().first == "open" { return ("url", nil) }
+        if isApp, labels.contains("continue") { return ("activity", nil) }
+        if isApp, labels.contains("performFetchWithCompletionHandler") || name == "application" && labels.contains("handleEventsForBackgroundURLSession") { return ("background", nil) }
+        return name == "handle" && labels == ["_"] && inherits(owner, "WKApplicationDelegate", "WKExtensionDelegate") ? ("background", nil) : nil
+    }
+
+    /// Work of a server that a queue, a clock or a cloud service starts.
+    private static func job(_ name: String, _ labels: [String], _ owner: (any DeclGroupSyntax)?) -> (Trigger.Kind, String)? {
+        if name == "dequeue", inherits(owner, "Job") { return (.queue, "task") }
+        if name == "run", labels == ["context"], inherits(owner, "ScheduledJob") { return (.timer, "schedule") }
+        return name == "handle" && inherits(owner, "LambdaHandler") ? (.message, "lambda") : nil
     }
 
     /// The functions that the system calls.
@@ -60,6 +88,7 @@ final class EventFinder: SyntaxVisitor {
         let isApp = ["application", "scene"].contains(name), last = labels.last ?? ""
         if isApp, ["didFinishLaunchingWithOptions", "willConnectTo"].contains(where: labels.contains) { return (.app, "launch") }
         if isApp, last == "didReceiveRemoteNotification" || labels.contains("didReceiveRemoteNotification") { return (.notification, "remote") }
+        if name == "didReceive", labels.last == "withContentHandler" { return (.notification, "remote") }
         if name == "userNotificationCenter" { return labels.contains("didReceive") ? (.notification, "opened") : labels.contains("willPresent") ? (.notification, "arrives") : nil }
         if let event = appEvent(name) { return (.app, event) }
         if ["session", "peripheral", "urlSession", "webSocket", "connection"].contains(name),
@@ -105,6 +134,10 @@ final class EventFinder: SyntaxVisitor {
         // `Task { }` is a call of its own name; `.task { }` is on a view.
         case "task" where member?.base != nil && node.trailingClosure != nil || name == "task" && member != nil && node.trailingClosure != nil: add(.screen, name, runs())
         case "onChange" where argument("of").flatMap { FactCollector.chain($0)?.last } == "scenePhase": add(.app, "phase", runs("perform"))
+        case "onOpenURL" where member != nil: add(.system, "url", runs("perform"))
+        case "onContinueUserActivity" where member != nil: add(.system, "activity", runs("perform"))
+        case "backgroundTask" where member != nil: add(.system, "background", runs("action"))
+        case "register" where argument("forTaskWithIdentifier") != nil: add(.system, "background", runs("launchHandler"))
         case "onReceive" where member != nil:
             guard let source = node.arguments.first?.expression.trimmedDescription else { break }
             if source.contains("Timer.publish") { add(.timer, "Timer", runs("perform"), source.firstMatch(of: /every: ([^,)]+)/).map { String($0.1) }) } else if source.contains("publisher(for:") {

@@ -146,6 +146,15 @@ private let use = """
     #expect(try await stale() == ["App/Use.swift"])
 }
 
+/// The index knows nothing about libraries: what the names say must stay.
+@Test func indexKeepsDatabaseCalls() async throws {
+    let graph = try await Fixture(["Data.swift": """
+        import SQLite3
+        struct Table { func clear(_ db: OpaquePointer?) { sqlite3_exec(db, "DELETE FROM a", nil, nil, nil) } }
+        """]).scan()
+    #expect(graph.nodes.flatMap { $0.effects ?? [] }.map(\.what) == ["write sqlite3_exec"])
+}
+
 @Test func storeMustExist() {
     #expect(throws: (any Error).self) { try IndexStoreAnalyzer(stores: [URL(filePath: "/nonexistent-archlens")]) }
 }

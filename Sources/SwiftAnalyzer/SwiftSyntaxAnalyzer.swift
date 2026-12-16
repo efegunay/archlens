@@ -48,7 +48,7 @@ public struct SwiftSyntaxAnalyzer: Analyzer {
             return (path, Memory.File(source: source, facts: FactCollector.collect(path: path, source: String(decoding: source, as: UTF8.self), texts: texts)))
         }
         Self.memory.keep(Dictionary(uniqueKeysWithValues: files), root, texts)
-        var linker = Linker(files: files.map { (facts: $0.1.facts, module: modules.module(of: $0.0)) })
+        var linker = Linker(files: files.map { (facts: $0.1.facts, module: modules.module(of: $0.0)) }, segues: texts.segues)
         linker.link()
         return linker
     }

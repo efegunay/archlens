@@ -46,7 +46,18 @@ struct Linker {
         name.wholeMatch(of: /(?:UI|NS)(?:[A-Z]\w*)?(?:View|ViewController|WindowController|TabBarController|NavigationController|Cell|Button|Control|Window|Panel|TextField|Label)/) != nil
     }
 
-    init(files: [(facts: FileFacts, module: String)]) { self.files = files }
+    /// Screens that stand alone, such as `UITableViewController`: whoever makes one opens it.
+    private var controllers: Set<String> = []
+    /// What answers the actions of a TCA feature, by its type.
+    private var answers: [String: [(action: [String], function: String)]] = [:]
+    private let segues: [ProjectTexts.Segue]
+    private let folders: [ArraySlice<Substring>]
+
+    init(files: [(facts: FileFacts, module: String)], segues: Set<ProjectTexts.Segue> = []) {
+        self.files = files
+        folders = files.map { $0.facts.path.split(separator: "/").dropLast() }
+        self.segues = segues.sorted { ($0.from, $0.to, $0.kind) < ($1.from, $1.to, $1.kind) }
+    }
 
     mutating func link() {
         addModules()
@@ -57,6 +68,8 @@ struct Linker {
             if let parent = node.parent { edges.append(Edge(from: parent, to: node.id, kind: .contains, confidence: 1)) }
         }
         addEffects()
+        addStarts()
+        linkSegues()
         for file in files.indices {
             linkInheritance(file)
             for use in files[file].facts.uses { link(use, in: file) }
@@ -82,6 +95,80 @@ struct Linker {
                 common = zip(common, parts).prefix { $0 == $1 }.map(\.0)
             }
             nodes.append(Node(id: "module:\(module)", kind: .module, name: module, path: common.joined(separator: "/")))
+        }
+    }
+
+    /// Web addresses, commands and code outside functions: what can be started in a project without screens.
+    private mutating func addStarts() {
+        let places = Dictionary(uniqueKeysWithValues: nodes.indices.map { (nodes[$0].id, $0) })
+        func add(_ trigger: Trigger, to id: String, _ nodes: inout [Node]) {
+            guard let index = places[id] else { return }
+            var trigger = trigger
+            trigger.id = "trigger:\(nodes[index].triggers?.count ?? 0):\(id)"
+            nodes[index].triggers = (nodes[index].triggers ?? []) + [trigger]
+        }
+
+        var mounts: [String: Set<String>] = [:]
+        for (file, entry) in files.enumerated() {
+            for mount in entry.facts.mounts { if let type = resolveType(mount.type, [], file)?.candidate.id { mounts[type, default: []].insert(mount.prefix) } }
+        }
+        for (file, entry) in files.enumerated() {
+            for (route, owner) in entry.facts.routes {
+                let scope = owner.map { entry.facts.declarations[$0].innerScope } ?? []
+                // Two different places for one type: neither is sure.
+                let prefix = enclosingType(owner, file).flatMap { mounts[$0] }.flatMap { $0.count == 1 ? $0.first : nil } ?? "", address = (prefix + route.address).replacing(/\/{2,}/, with: "/")
+                var trigger = Trigger(kind: .web, event: "path", detail: (route.method.isEmpty ? "" : route.method + " ") + (address.isEmpty ? "/" : address), lines: route.lines)
+                if let handler = route.handler.flatMap({ resolveFunction($0, [], scope, file) })?.candidate.id, let lines = places[handler].flatMap({ nodes[$0].lineRange }) {
+                    trigger.lines = lines
+                    add(trigger, to: handler, &nodes)
+                } else { add(trigger, to: owner.map { ids[file][$0] } ?? "file:\(entry.facts.path)", &nodes) }
+            }
+        }
+
+        // A command is written with the names of the ones around it: `swiftlint rules`.
+        var commands: [String: (facts: CommandFacts, name: String, module: String, isEntry: Bool)] = [:], parents: [String: String] = [:], order: [String] = []
+        var registered: [String: String] = [:]
+        for (file, entry) in files.enumerated() {
+            for (type, name) in entry.facts.commandNames { if let id = resolveType(type, [], file)?.candidate.id { registered[id] = name } }
+            for (command, owner) in entry.facts.commands {
+                let id = ids[file][owner], declaration = entry.facts.declarations[owner]
+                commands[id] = (command, declaration.name, entry.module, declaration.isEntry)
+                order.append(id)
+                for child in command.subcommands { if let child = resolveType(child, declaration.innerScope, file)?.candidate.id { parents[child] = id } }
+            }
+        }
+        // Vapor's own commands run in the program that starts the server.
+        let server = files.first { entry in entry.facts.declarations.contains(where: \.isEntry) || entry.facts.loose != nil }?.module
+        for id in order {
+            let command = commands[id]!
+            guard let run = functions[id]?["run"]?.first(where: { command.facts.isVapor ? $0.labels.first == "using" : $0.labels.isEmpty })?.id, let place = places[run], let lines = nodes[place].lineRange else { continue }
+            var words: [String] = []
+            if command.facts.isVapor {
+                guard let name = registered[id] else { continue }
+                words = [server ?? command.module, name]
+            } else {
+                var current: String? = id, seen: Set<String> = []
+                while let each = current, seen.insert(each).inserted, let known = commands[each] {
+                    words.insert(known.facts.name ?? (parents[each] == nil ? known.module : ServerFinder.dashed(known.name)), at: 0)
+                    current = parents[each]
+                }
+            }
+            if nodes[place].doc == nil { nodes[place].doc = command.facts.help }
+            add(Trigger(kind: .script, event: "command", detail: (words + command.facts.options).joined(separator: " "), lines: lines), to: run, &nodes)
+        }
+
+        for entry in files {
+            guard let loose = entry.facts.loose else { continue }
+            let hasWindow = !entry.facts.imports.isDisjoint(with: ["AppKit", "Cocoa", "UIKit", "SwiftUI"]), isMain = entry.facts.path.hasSuffix("main.swift")
+            add(hasWindow ? Trigger(kind: .app, event: "launch", lines: loose) : Trigger(kind: .script, event: "main", detail: isMain ? entry.module : "swift \(entry.facts.path)", lines: loose), to: "file:\(entry.facts.path)", &nodes)
+        }
+    }
+
+    /// The compiler's index knows nothing of a storyboard.
+    private mutating func linkSegues() {
+        for segue in segues {
+            guard let from = types[segue.from]?.first, let to = types[segue.to]?.first else { continue }
+            add(from.id, to.id, .navigates, 0.8, nodes.first { $0.id == from.id }?.lineRange?.start ?? 1, from.file, segue.kind == "embed" ? "inside" : segue.kind == "presentation" ? "present" : segue.kind)
         }
     }
 
@@ -174,6 +261,7 @@ struct Linker {
                 functions[owner, default: [:]][declaration.baseName, default: []].append(Candidate(
                     id: ids[file][index], keyword: declaration.keyword, module: entry.module, file: file,
                     isPrivate: declaration.isPrivate, labels: declaration.labels))
+                if !declaration.answers.isEmpty, let feature = enclosingType(index, file) { answers[feature, default: []] += declaration.answers.map { ($0, ids[file][index]) } }
             }
         }
     }
@@ -192,7 +280,10 @@ struct Linker {
         for (file, entry) in files.enumerated() {
             for (index, declaration) in entry.facts.declarations.enumerated() where declaration.keyword == "class" {
                 guard let parent = declaration.inherited.first else { continue }
-                if Self.isPlatformView(parent.last ?? "") { screens.insert(ids[file][index]) } else { classes.append((ids[file][index], parent, declaration.scope, file)) }
+                if Self.isPlatformView(parent.last ?? "") {
+                    screens.insert(ids[file][index])
+                    if parent.last!.hasSuffix("Controller") { controllers.insert(ids[file][index]) }
+                } else { classes.append((ids[file][index], parent, declaration.scope, file)) }
             }
         }
         var isNew = true
@@ -201,6 +292,7 @@ struct Linker {
             classes.removeAll { item in
                 guard let parent = resolveType(item.parent, item.scope, item.file), screens.contains(parent.candidate.id) else { return false }
                 screens.insert(item.id)
+                if controllers.contains(parent.candidate.id) { controllers.insert(item.id) }
                 isNew = true
                 return true
             }
@@ -222,9 +314,10 @@ struct Linker {
         var found: [String: [Effect]] = [:]
         for (file, entry) in files.enumerated() {
             for (index, declaration) in entry.facts.declarations.enumerated() {
-                let effects = declaration.effects + stateChanges(index, file)
+                let effects = declaration.effects + declaration.libraryEffects + stateChanges(index, file)
                 if !effects.isEmpty { found[ids[file][index]] = effects }
             }
+            if entry.facts.loose != nil, !entry.facts.looseEffects.isEmpty { found["file:\(entry.facts.path)"] = entry.facts.looseEffects }
         }
         let reads = reads()
         for index in nodes.indices { (nodes[index].effects, nodes[index].reads) = (found[nodes[index].id], reads[nodes[index].id]) }
@@ -336,13 +429,28 @@ struct Linker {
             let chain = use.chain.last == "init" ? Array(use.chain.dropLast()) : use.chain
             if let type = resolveType(chain, use.scope, file) {
                 add(source, type.candidate.id, .calls, type.confidence, use.line, file)
+                opens(type.candidate.id, use, file)
             } else if let function = resolveFunction(chain, labels, use.scope, file) {
+                openWithFactory(chain, use, file)
                 add(source, function.candidate.id, .calls, function.confidence, use.line, file)
             } else if let function = resolveMethod(use, labels, file) {
                 add(source, function.candidate.id, .calls, 0.6, use.line, file)
             } else {
+                openWithFactory(chain, use, file)
                 linkReference(use, from: source, in: file)
             }
+        case .sends(let action):
+            guard let from = use.from, let own = enclosingType(from, file) else { return }
+            var feature: String? = use.chain == ["send"] ? own : nil
+            if feature == nil {
+                let store = files[file].facts.declarations[from].values[use.chain.last!].map { (chain: $0, scope: use.scope, file: file) } ?? properties[own]?[use.chain.last!] ?? properties[own]?["store"]
+                feature = store.flatMap { $0.chain.count > 1 ? resolveType(Array($0.chain.dropLast()), $0.scope, $0.file)?.candidate.id : nil }
+            }
+            // `.alert(.presented)` is answered by `case .alert`, better by `case .alert(.presented)`.
+            func shared(_ answer: [String]) -> Int { zip(answer, action).prefix { $0 == $1 }.count }
+            let known = (feature.flatMap { answers[$0] } ?? []).filter { shared($0.action) == min($0.action.count, action.count) }
+            guard let best = known.max(by: { shared($0.action) < shared($1.action) }) else { return }
+            add(source, best.function, .calls, known.count == 1 ? 0.8 : 0.6, use.line, file)
         case .callOnNew(let labels):
             guard let function = resolveFunction(use.chain, labels, use.scope, file) else { return }
             add(source, function.candidate.id, .calls, function.confidence, use.line, file)
@@ -355,6 +463,17 @@ struct Linker {
                   let owner = enclosingType(use.from, file) else { return }
             add(owner, type.candidate.id, .ownsState, type.confidence, use.line, file, detail)
         }
+    }
+
+    private mutating func opens(_ type: String, _ use: Use, _ file: Int) {
+        guard controllers.contains(type), let origin = enclosingType(use.from, file) else { return }
+        add(origin, type, .navigates, 0.6, use.line, file, FactCollector.makes)
+    }
+
+    /// `SettingsViewController.configuredWith(user: user)`
+    private mutating func openWithFactory(_ chain: [String], _ use: Use, _ file: Int) {
+        guard chain.count > 1, chain.last!.contains(/^(instantiate|make|create|configured|new|present|show|load|build)|[cC]ontroller/), let type = resolveType(Array(chain.dropLast()), use.scope, file) else { return }
+        opens(type.candidate.id, use, file)
     }
 
     /// `Theme.Colors.red` refers to the longest part that is a type.
@@ -373,7 +492,11 @@ struct Linker {
         // A type naming itself says nothing; a function calling itself is recursion.
         guard from != to || kind == .calls else { return }
         let key = "\(from)|\(to)|\(kind.rawValue)"
-        if let first = seenEdges[key] { return edges[first].repeated(at: line, in: files[file].facts.path) }
+        if let first = seenEdges[key] {
+            // `present(editor)` says more than `Editor()` before it.
+            if edges[first].detail == FactCollector.makes, let detail { edges[first].detail = detail }
+            return edges[first].repeated(at: line, in: files[file].facts.path)
+        }
         seenEdges[key] = edges.count
         edges.append(Edge(from: from, to: to, kind: kind, confidence: confidence, line: line,
                           path: files[file].facts.path, detail: detail))
@@ -451,7 +574,12 @@ struct Linker {
             $0.file == file || (!$0.isPrivate && ($0.module == module || isVisible(Self.importName($0.module), file)))
         }
         for group in [visible.filter { $0.file == file }, visible.filter { $0.module == module }, visible] {
-            if let first = group.first { return (first, group.count == 1 ? 0.8 : 0.6) }
+            guard let first = group.first else { continue }
+            if group.count == 1 { return (first, 0.8) }
+            // Several programs in one repository can have an `App` with the same types: the one next to the use is meant.
+            let own = folders[file], same = group.filter { $0.labels.count == first.labels.count }
+            func shared(_ other: Int) -> Int { zip(own, folders[other]).prefix { $0 == $1 }.count }
+            return (same.reduce(first) { shared($1.file) > shared($0.file) ? $1 : $0 }, 0.6)
         }
         return nil
     }

@@ -187,8 +187,8 @@ private struct Guide {
                     files.count + flow.story.changes.count + 2 * screens)
         }.enumerated().sorted { (-$0.element.score, $0.offset) < (-$1.element.score, $1.offset) }.map(\.element)
         var picked: [Candidate] = []
-        let kinds: [[Trigger.Kind?]] = [[nil], [.message], [.timer, .gesture, .notification], [nil]]
-        for kinds in graph.metadata.language == "python" ? [[.script], [.queue], [.web], [.message, .timer], [.script]] : kinds {
+        let kinds: [[Trigger.Kind?]] = [[nil], [.message], [.timer, .gesture, .notification], [nil], [.system]]
+        for kinds in graph.metadata.language == "python" || !starts.contains { $0.kind == nil } ? [[.script], [.queue], [.web], [.message, .timer], [.script], [.system, .gesture, .notification]] : kinds {
             for app in order where picked.count < 5 {
                 if let next = all.first(where: { one in one.module == app && kinds.contains(one.kind) && !picked.contains { $0.owner == one.owner } }) { picked.append(next) }
             }
@@ -204,6 +204,7 @@ private struct Guide {
         case .timer: ("A timer runs in \(place)", "\(place) içinde bir zamanlayıcı çalışır")
         case .gesture: ("Someone drags or swipes on \(place)", "Biri \(place) üzerinde sürükler veya kaydırır")
         case .script: ("Someone runs \(place)", "Biri \(place) dosyasını çalıştırır")
+        case .system: ("The system asks for \(place)", "Sistem \(place) bölümünü çalıştırır")
         case .web: ("Someone opens a web address of \(place)", "Biri \(place) içindeki bir web adresini açar")
         case .queue: ("\(place) takes something from a queue", "\(place) kuyruktan bir şey alır")
         default: ("A notice comes to \(place)", "\(place) bir bildirim alır")

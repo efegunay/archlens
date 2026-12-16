@@ -62,6 +62,8 @@ final class FactCollector: SyntaxVisitor {
         collector.findEffects()
         collector.findButtonClosures()
         collector.findEvents(tree)
+        collector.findServer(tree)
+        collector.findLoose(tree)
         for (type, cases) in collector.rawValues {
             collector.facts.formulas.append(Formula(type: type, name: "rawValue", value: .table(.name("self"), cases, otherwise: nil)))
         }
@@ -127,6 +129,7 @@ final class FactCollector: SyntaxVisitor {
 
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
         let isAction = !isLocal && node.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "IBAction" }
+        let isRow = !isLocal && node.body.map { Self.picksRow(node, $0) } == true
         let next = openFunction(node, keyword: "func", base: node.name.text, at: Syntax(node.name),
                                 parameters: node.signature.parameterClause,
                                 body: node.body, modifiers: node.modifiers)
@@ -136,7 +139,15 @@ final class FactCollector: SyntaxVisitor {
             facts.declarations[owner].controls.append(Control(tap: Tap(title: title, lines: lines(of: node),
                                                                           hint: title == nil ? .init(trigger: "IBAction", icon: nil, action: node.name.text + "()") : nil)))
         }
+        if isRow, let owner = stack.last { facts.declarations[owner].controls.append(Control(tap: Tap(title: "A row in the list", lines: lines(of: node)))) }
         return next
+    }
+
+    /// UIKit and AppKit tell the list's delegate which row was picked.
+    private static func picksRow(_ node: FunctionDeclSyntax, _ body: CodeBlockSyntax) -> Bool {
+        let labels = node.signature.parameterClause.parameters.map(\.firstName.text)
+        guard labels.contains("didSelectRowAt") || labels.contains("didSelectItemAt") || ["tableViewSelectionDidChange", "outlineViewSelectionDidChange"].contains(node.name.text) else { return false }
+        return body.statements.contains { !$0.trimmedDescription.contains("deselectRow(") && !$0.trimmedDescription.hasPrefix("super.") }
     }
     override func visitPost(_ node: FunctionDeclSyntax) { closeFunction(Syntax(node)) }
 
@@ -217,7 +228,7 @@ final class FactCollector: SyntaxVisitor {
         let wrappers = node.attributes.compactMap { $0.as(AttributeSyntax.self).flatMap { Self.chain($0.attributeName)?.last } }
         let observable = node.parent?.parent?.parent?.parent?.as(ClassDeclSyntax.self)?.attributes.contains {
             $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Observable"
-        } == true
+        } == true || node.parent?.parent?.parent?.parent?.as(StructDeclSyntax.self)?.attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "ObservableState" } == true
         guard node.bindingSpecifier.tokenKind == .keyword(.var),
               wrappers.contains(where: Self.observedWrappers.contains) || observable && !wrappers.contains("ObservationIgnored") else { return }
         for binding in node.bindings {
@@ -270,7 +281,7 @@ final class FactCollector: SyntaxVisitor {
     }
 
     override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
-        var type = node.typeAnnotation.flatMap { Self.chain(Self.unwrapped($0.type)) }
+        var type = node.typeAnnotation.flatMap { Self.store($0.type) ?? Self.chain(Self.unwrapped($0.type)) }
         if type == nil, var value = node.initializer?.value {
             // `try! NWListener(using: .tcp)`, `try await connect()!`.
             while let inside = value.as(TryExprSyntax.self)?.expression ?? value.as(AwaitExprSyntax.self)?.expression ?? value.as(ForceUnwrapExprSyntax.self)?.expression { value = inside }
@@ -317,12 +328,21 @@ final class FactCollector: SyntaxVisitor {
             guard part.is(AssignmentExprSyntax.self) || ["+=", "-=", "*=", "/="].contains(operation) else { continue }
             recordAssignment(to: parts[index - 1], at: node)
         }
+        // `storyboard.instantiateInitialViewController() as! PlacesViewController`
+        for (index, part) in parts.enumerated().dropFirst() where part.is(UnresolvedAsExprSyntax.self) && index + 1 < parts.count {
+            guard parts[index - 1].trimmedDescription.contains("nstantiate"), let type = parts[index + 1].as(TypeExprSyntax.self).flatMap({ Self.chain($0.type) }) else { continue }
+            record(.navigates(via: Self.makes), type, at: node)
+        }
         return .visitChildren
     }
 
     private func recordAssignment(to target: ExprSyntax, at node: some SyntaxProtocol) {
         guard let owner = stack.last, let name = Self.root(target) else { return }
         facts.declarations[owner].assigned.append((name, start(of: node).line))
+        // A reducer changes the state that its screen shows.
+        if name == "state", let changed = Self.chain(target)?.dropFirst().first, reducerCase(around: Syntax(node)) != nil || isReduce(around: Syntax(node)) {
+            facts.declarations[owner].libraryEffects.append(Effect(kind: .state, what: (scope + ["State", changed]).joined(separator: "."), line: start(of: node).line, source: .syntax))
+        }
     }
 
     /// `x` in `x`, `self.x`, `x.y[0]` and `x?.y`.
@@ -340,7 +360,7 @@ final class FactCollector: SyntaxVisitor {
     /// After the walk: a variable's type can be written below its use.
     private func findEffects() {
         for use in facts.uses {
-            guard case .call(let labels) = use.kind, let owner = use.from, let method = use.chain.last else { continue }
+            guard case .call(let labels) = use.kind, let method = use.chain.last else { continue }
             let name = "\(method)(\(labels.map { $0 + ":" }.joined()))"
             let effect: Effect?
             if use.chain.count == 1 {
@@ -354,11 +374,86 @@ final class FactCollector: SyntaxVisitor {
                 effect = (SystemCalls.isSystemType(first) ? first : valueTypes[first])
                     .flatMap { SystemCalls.effect(type: $0, name: name, line: use.line, source: .syntax) }
             }
-            if let effect { facts.declarations[owner].effects.append(effect) }
+            if let effect { if let owner = use.from { facts.declarations[owner].effects.append(effect) } else { facts.looseEffects.append(effect) } }
         }
     }
 
+    // MARK: The Composable Architecture
+
+    /// `StoreOf<Settings>` holds a `Settings.State`.
+    private static func store(_ type: TypeSyntax) -> [String]? {
+        guard let written = unwrapped(type).as(IdentifierTypeSyntax.self), ["Store", "StoreOf", "ViewStore", "ViewStoreOf"].contains(written.name.text),
+              case .type(let first)? = written.genericArgumentClause?.arguments.first?.argument, let chain = chain(first) else { return nil }
+        return written.name.text.hasSuffix("Of") ? chain + ["State"] : chain
+    }
+
+    /// Inside `Reduce { state, action in … }` or `func reduce(into:action:)`.
+    private func isReduce(around node: Syntax) -> Bool {
+        var current = node.parent
+        while let up = current, !up.is(MemberBlockSyntax.self) {
+            if let call = up.as(FunctionCallExprSyntax.self), call.calledExpression.trimmedDescription.prefix(while: { $0 != "<" }) == "Reduce" { return true }
+            if let function = up.as(FunctionDeclSyntax.self) { return function.name.text == "reduce" && function.signature.parameterClause.parameters.first?.firstName.text == "into" }
+            current = up.parent
+        }
+        return false
+    }
+
+    private func reducerCase(around node: Syntax) -> SwitchCaseSyntax? {
+        var current: Syntax? = node
+        while let up = current, !up.is(MemberBlockSyntax.self) {
+            if let found = up.as(SwitchCaseSyntax.self), handled.contains(found.id) { return found }
+            current = up.parent
+        }
+        return nil
+    }
+
+    /// Each case of a reducer runs by itself when its action is sent: it is a function in all but name.
+    override func visit(_ node: SwitchCaseSyntax) -> SyntaxVisitorContinueKind {
+        guard case .case(let label) = node.label, let choice = node.parent?.parent?.as(SwitchExprSyntax.self), choice.subject.trimmedDescription == "action",
+              isReduce(around: Syntax(node)), reducerCase(around: Syntax(node)) == nil else { return .visitChildren }
+        let answers = label.caseItems.compactMap { Self.action($0.pattern) }.filter { !$0.isEmpty }
+        guard let first = answers.first else { return .visitChildren }
+        shadowed.append([])
+        handled.insert(node.id)
+        push(Declaration(kind: .function, keyword: "case", name: first.joined(separator: " "), scope: scope, parent: stack.last, lines: lines(of: node),
+                         namePosition: start(of: label), start: start(of: node), end: end(of: node), isPrivate: false))
+        facts.declarations[stack.last!].answers = answers
+        return .visitChildren
+    }
+    override func visitPost(_ node: SwitchCaseSyntax) { closeFunction(Syntax(node)) }
+
+    /// `case let .alert(.presented(.openTapped))` is `alert`, `presented`, `openTapped`.
+    private static func action(_ pattern: PatternSyntax) -> [String]? {
+        if let binding = pattern.as(ValueBindingPatternSyntax.self) { return action(binding.pattern) }
+        return pattern.as(ExpressionPatternSyntax.self).flatMap { action($0.expression) }
+    }
+    private static func action(_ value: ExprSyntax) -> [String]? {
+        if let member = value.as(MemberAccessExprSyntax.self), member.base == nil { return [member.declName.baseName.text] }
+        guard let call = value.as(FunctionCallExprSyntax.self), let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.base == nil else { return nil }
+        return [member.declName.baseName.text] + (call.arguments.first.flatMap { action($0.expression) } ?? [])
+    }
+
+    private func recordSend(_ call: FunctionCallExprSyntax) {
+        let member = call.calledExpression.as(MemberAccessExprSyntax.self), name = member?.declName.baseName.text ?? call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text
+        guard name == "send", let action = call.arguments.first.flatMap({ Self.action($0.expression) }) else { return }
+        guard let base = member?.base else { return record(.sends(action: action), ["send"], at: call) }
+        if let receiver = Self.chain(base) { record(.sends(action: action), receiver, at: call) }
+    }
+
     // MARK: Uses
+
+    /// How a screen opens is not known, only that its controller is made here.
+    static let makes = "makes"
+
+    private func recordMade(_ call: FunctionCallExprSyntax, _ name: String) {
+        guard name.contains(/^(instantiate|make|resolve|load|create)/) else { return }
+        for argument in call.arguments {
+            // `Storyboard.Settings.instantiate(SettingsViewController.self)`, `instantiateViewController(withIdentifier: "Settings")`
+            if let type = Self.chain(argument.expression), type.count > 1, type.last == "self" { record(.navigates(via: Self.makes), Array(type.dropLast()), at: call) } else if let id = argument.expression.as(StringLiteralExprSyntax.self)?.representedLiteralValue, name.hasPrefix("instantiate"), let type = texts.scenes[id] {
+                record(.navigates(via: Self.makes), [type], at: call)
+            }
+        }
+    }
 
     override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
         if !handled.contains(node.id) { record(.reference, [node.name.text], at: node) }
@@ -403,6 +498,11 @@ final class FactCollector: SyntaxVisitor {
             }
         }
         recordTap(node)
+        recordSend(node)
+        recordMade(node, callee.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? Self.chain(callee)?.last ?? "")
+        if let effect = LibraryCalls.effect(node, imports: facts.imports, line: start(of: node).line) {
+            if let owner = stack.last { facts.declarations[owner].libraryEffects.append(effect) } else { facts.looseEffects.append(effect) }
+        }
         if let name = Self.chain(callee), name.count == 1, let owner = stack.last, !node.arguments.isEmpty {
             facts.helperCalls.append(HelperCall(callee: name[0], arguments: Self.arguments(node), place: place(of: node), from: owner))
         }
@@ -549,6 +649,30 @@ final class FactCollector: SyntaxVisitor {
         for (branch, at) in finder.branches { if let owner = owner(at) { facts.declarations[owner].branches.append(branch) } }
         for (callback, at) in finder.callbacks { if let owner = owner(at) { facts.declarations[owner].callbacks.append(callback) } }
         for index in facts.declarations.indices { facts.declarations[index].isDrawing = finder.drawing.contains(facts.declarations[index].start) }
+    }
+
+    private func findServer(_ tree: SourceFileSyntax) {
+        guard ServerFinder.matters(facts.imports) else { return }
+        let finder = ServerFinder(imports: facts.imports) { self.lines(of: $0) }
+        finder.walk(tree)
+        func owner(_ at: AbsolutePosition) -> Int? {
+            let location = converter.location(for: at), at = Position(line: location.line, column: location.column)
+            return facts.declarations.lastIndex { $0.start <= at && at < $0.end }
+        }
+        facts.routes = finder.routes.map { ($0.route, owner($0.at)) }
+        facts.mounts = finder.mounts
+        facts.commands = finder.commands.compactMap { found in owner(found.at).map { (found.command, $0) } }
+        facts.commandNames = finder.names
+    }
+
+    /// `main.swift`, and scripts that start with `#!`.
+    private func findLoose(_ tree: SourceFileSyntax) {
+        guard facts.path == "main.swift" || facts.path.hasSuffix("/main.swift") || tree.shebang != nil else { return }
+        let code = tree.statements.filter { !$0.item.is(DeclSyntax.self) || $0.item.is(VariableDeclSyntax.self) }
+        // `Tool.main()`: the command is a start of its own.
+        guard let first = code.first, let last = code.last, code.contains(where: { !$0.item.is(VariableDeclSyntax.self) }),
+              !code.contains(where: { $0.trimmedDescription.contains(/\w\.main\((nil)?\)$/) }) else { return }
+        facts.loose = LineRange(start: lines(of: first).start, end: lines(of: last).end)
     }
 
     private func title(of call: FunctionCallExprSyntax, in label: [Syntax]) -> String? {

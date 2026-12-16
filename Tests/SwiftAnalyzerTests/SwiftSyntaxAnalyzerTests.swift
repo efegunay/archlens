@@ -189,3 +189,156 @@ private extension Graph {
         try await SwiftSyntaxAnalyzer().analyze(root: URL(filePath: "/nonexistent-archlens"), excluding: [])
     }
 }
+
+// MARK: What starts code besides a screen
+
+private extension Graph {
+    /// "kind event detail" of everything that starts code.
+    var starts: Set<String> {
+        Set(nodes.flatMap { $0.triggers ?? [] }.map { [$0.kind.rawValue, $0.event, $0.detail].compactMap(\.self).joined(separator: " ") })
+    }
+}
+
+@Test func findsWebAddressesWithTheirPrefixes() async throws {
+    let graph = try await scan([
+        "App/routes.swift": """
+            import Vapor
+            func routes(_ app: Application) throws {
+                app.get { req in home() }
+                let api = app.grouped("api")
+                api.post("login") { req in home() }
+                try api.register(collection: TodoController())
+            }
+            func home() {}
+            """,
+        "App/TodoController.swift": """
+            import Vapor
+            struct TodoController: RouteCollection {
+                func boot(routes: RoutesBuilder) throws {
+                    let todos = routes.grouped("todos")
+                    todos.get(use: index)
+                    todos.delete(":id", use: self.remove)
+                }
+                func index(req: Request) async throws -> [String] { [] }
+                func remove(req: Request) async throws {}
+            }
+            """,
+        "Bird/Bird.swift": """
+            import Hummingbird
+            func build() {
+                let router = Router()
+                router.addRoutes(PostController().endpoints, atPath: "/posts")
+            }
+            struct PostController {
+                var endpoints: RouteCollection<Context> { RouteCollection(context: Context.self).get(":id", use: show) }
+                func show(request: Request, context: Context) {}
+            }
+            """,
+        "App/Plain.swift": "func plain(cache: Cache) { cache.get(\"no address\") }",
+    ])
+    #expect(graph.starts == ["web path /", "web path POST /api/login", "web path /api/todos", "web path DELETE /api/todos/:id", "web path /posts/:id"])
+    let index = try graph.node("function:App/TodoController.index(req:)")
+    #expect(index.triggers?.map(\.detail) == ["/api/todos"])
+}
+
+@Test func findsCommands() async throws {
+    let graph = try await scan(["Tool/Tool.swift": """
+        import ArgumentParser
+        @main struct Tool: ParsableCommand {
+            static let configuration = CommandConfiguration(commandName: "tool", subcommands: [Copy.self])
+        }
+        struct Copy: ParsableCommand {
+            @Flag var force = false
+            @Option(name: .long) var outputPath: String
+            func run() throws { copy() }
+        }
+        func copy() {}
+        """, "Scripts/make.swift": "#!/usr/bin/swift\nmake()\nfunc make() {}"])
+    #expect(graph.starts == ["script command tool copy --force --output-path", "script main swift Scripts/make.swift"])
+    #expect(graph.pairs(.calls).contains("file:Scripts/make.swift > function:Scripts/make()"))
+}
+
+@Test func findsWhatTheSystemStarts() async throws {
+    let graph = try await scan(["App/System.swift": """
+        import AppIntents
+        import SwiftUI
+        import WidgetKit
+        struct Provider: TimelineProvider {
+            func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) { completion(load()) }
+        }
+        struct AddFeed: AppIntent {
+            static let title: LocalizedStringResource = "Add Feed"
+            func perform() async throws -> some IntentResult { .result() }
+        }
+        struct Home: View {
+            var body: some View { Text("a").onOpenURL { open($0) } }
+            func open(_ url: URL) {}
+        }
+        """])
+    #expect(graph.starts.isSuperset(of: ["system widget", "system intent Add Feed"]))
+    #expect(graph.starts.contains { $0.hasPrefix("system url") })
+}
+
+@Test func followsStoryboardsAndMadeControllers() async throws {
+    let graph = try await scan([
+        "App/Main.storyboard": """
+            <document><scenes><scene><objects>
+            <viewController id="a" sceneMemberID="viewController" customClass="ListController"><connections><segue destination="b" kind="show"/></connections></viewController>
+            </objects></scene><scene><objects><viewController id="b" sceneMemberID="viewController" storyboardIdentifier="Detail" customClass="DetailController"/></objects></scene></scenes></document>
+            """,
+        "App/Controllers.swift": """
+            import UIKit
+            class ListController: UIViewController {
+                func settings() {
+                    let next = SettingsController()
+                    navigationController?.pushViewController(next, animated: true)
+                }
+            }
+            class DetailController: UIViewController {}
+            class SettingsController: UIViewController {}
+            """,
+    ])
+    let opens = graph.pairs(.navigates)
+    #expect(opens.contains { $0.hasSuffix("> type:App/DetailController") || $0.hasSuffix("> screen:App/DetailController") })
+    #expect(opens.contains { $0.hasSuffix("/SettingsController") })
+}
+
+@Test func followsActionsOfTheComposableArchitecture() async throws {
+    let graph = try await scan(["App/Counter.swift": """
+        import ComposableArchitecture
+        import SwiftUI
+        @Reducer struct Counter {
+            @ObservableState struct State { var count = 0 }
+            enum Action { case addTapped, loaded(Int) }
+            var body: some ReducerOf<Self> {
+                Reduce { state, action in
+                    switch action {
+                    case .addTapped:
+                        state.count += 1
+                        return .send(.loaded(1))
+                    case .loaded:
+                        return .none
+                    }
+                }
+            }
+        }
+        struct CounterView: View {
+            let store: StoreOf<Counter>
+            var body: some View { Button("Add") { store.send(.addTapped) } }
+        }
+        """])
+    let reached = graph.pairs(.calls).filter { $0.contains("addTapped") || $0.contains("add tapped") || $0.contains("loaded") }
+    #expect(reached.count == 2, "\(graph.pairs(.calls))")
+    #expect(graph.nodes.contains { $0.effects?.contains { $0.kind == .state } == true })
+}
+
+@Test func findsDatabaseCalls() async throws {
+    let source = """
+        func find(db: Database) async throws { _ = try await Todo.query(on: db).all() }
+        func keep(todo: Todo, db: Database) async throws { try await todo.save(on: db) }
+        func other(list: inout Set<Int>) { list.insert(1) }
+        """
+    let graph = try await scan(["App/Data.swift": "import Fluent\n" + source, "Plain/Data.swift": source])
+    let effects = graph.nodes.flatMap { node in (node.effects ?? []).map { "\(node.id) \($0.kind.rawValue) \($0.what.prefix(5))" } }
+    #expect(Set(effects) == ["function:App/find(db:) database read ", "function:App/keep(todo:db:) database write"])
+}

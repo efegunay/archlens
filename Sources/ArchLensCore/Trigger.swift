@@ -4,6 +4,8 @@ public struct Trigger: Codable, Sendable, Equatable {
         case screen, app, message, timer, gesture, notification
         /// Python: someone runs a file, opens a web address, or something is put in a queue.
         case script, web, queue
+        /// iOS or macOS asks for it: a widget, Siri and Shortcuts, a link to the app, time in the background.
+        case system
     }
 
     /// `Flow` takes it as a start.

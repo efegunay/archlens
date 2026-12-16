@@ -10,6 +10,13 @@ struct FileFacts {
     var uses: [Use] = []
     var formulas: [Formula] = []
     var helperCalls: [HelperCall] = []
+    var routes: [(route: Route, owner: Int?)] = []
+    var mounts: [(type: [String], prefix: String)] = []
+    var commands: [(command: CommandFacts, owner: Int)] = []
+    var commandNames: [(type: [String], name: String)] = []
+    /// Code outside types and functions that runs when the file is started, and what it does.
+    var loose: LineRange?
+    var looseEffects: [Effect] = []
 }
 
 /// 1-based, columns in UTF-8 bytes, as in the index.
@@ -61,6 +68,10 @@ struct Declaration {
     /// Names written to, such as `x` in `x = 1`, `self.x.y = 1` and `x.append(1)`.
     var assigned: [(name: String, line: Int)] = []
     var effects: [Effect] = []
+    /// Known from the libraries a file imports: the compiler's index does not say these.
+    var libraryEffects: [Effect] = []
+    /// The actions that a case of a TCA reducer answers: `alert`, `presented`, `openTapped`.
+    var answers: [[String]] = []
     var triggers: [Trigger] = []
     var branches: [Branch] = []
     var callbacks: [Callback] = []
@@ -98,6 +109,8 @@ struct Use {
         case passed
         case navigates(via: String)
         case ownsState(detail: String)
+        /// `store.send(.alert(.dismiss))`; the chain is who it is sent to.
+        case sends(action: [String])
     }
 
     var kind: Kind

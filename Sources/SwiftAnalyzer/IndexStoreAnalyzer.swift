@@ -133,9 +133,12 @@ private struct IndexMerger {
                 // Each platform's build records it again.
                 if found[id]?.contains(effect) != true { found[id, default: []].append(effect) }
             }
+            let facts = linker.files[file].facts
+            if facts.loose != nil, !facts.looseEffects.isEmpty { found["file:\(facts.path)"] = facts.looseEffects }
             // `x.append(1)` changes x without a write in the index.
             for index in declarations.indices {
                 let id = linker.ids[file][index]
+                if !declarations[index].libraryEffects.isEmpty { found[id, default: []] += declarations[index].libraryEffects }
                 for change in linker.stateChanges(index, file)
                 where found[id]?.contains(where: { $0.what == change.what && $0.line == change.line }) != true {
                     found[id, default: []].append(change)
