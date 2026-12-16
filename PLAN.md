@@ -77,13 +77,12 @@ Benzer yaklaşım: grapha (Index Store → SwiftSyntax → tree-sitter sırası)
 - Derlenmemiş veya derlemeden sonra değişmiş dosyalarda bağlantılar isimle eşleşiyor, yanlış olabilir. “Keep links exact” anahtarı veya `serve --fresh-index` bunu projenin bir kopyasını derleyerek giderir.
 - deckOS, HeadLink, mixr ve ArchLens'in kendisinde denendi. UIKit ağırlıklı, storyboard kullanan veya çok büyük bir projede denenmedi.
 - Swift olmayan kod (HeadLink'teki C++ köprüsü gibi) haritada yok.
-- Kurulum paketi yok; kaynaktan derleniyor.
 
 ### Önerilen yol haritası
 1. ~~**Akış görünümü**~~ Tamam.
 2. ~~**Başka projelerde deneme**~~ Tamam: HeadLink, mixr, ArchLens.
    - **Arayüz iyileştirmesi (Efe'nin onayını bekliyor, başlanmadı):** Türkçe/İngilizce seçeneği, sade ilk ekran, ortak tasarım, satırdan Xcode'a geçiş.
-3. **Kolay kurulum:** tek komutla kurulan sürüm. GitHub'a koyma kararı buna bağlı.
+3. ~~**Kolay kurulum**~~ Tamam: `brew install efegunay/tap/archlens`.
 4. **Daha doğru etki:** okunan property'leri ve silinen kodun eski kullanıcılarını izlemek.
 5. **Katmanlar ve kutu özetleri:** özetler yine yalnızca istenince.
 6. **İkinci dil paketi:** hangisi olacağı ihtiyaca göre.

@@ -12,7 +12,7 @@ struct ArchLens: AsyncParsableCommand {
 
 struct ProjectOptions: ParsableArguments {
     @Argument(help: "The project's directory.", completion: .directory)
-    var path: String
+    var path = "."
 
     @Option(help: "Directories to skip, comma separated: names, or paths inside the project. Hidden ones are always skipped.")
     var exclude = "build,.build,DerivedData"

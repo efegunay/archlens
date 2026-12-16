@@ -2,11 +2,19 @@
 
 Maps the architecture of a codebase, so you can see what is where, how it connects and what a change touches. Languages: Swift and Python (see [Python](#python)). See [PLAN.md](PLAN.md).
 
+## Install
+
 ```bash
-swift run -c release archlens serve ~/MyApp
+brew install efegunay/tap/archlens
 ```
 
-opens the project in the browser, for someone who does not read code. Every page answers one question in plain words; names from the code are small and grey, and the code itself is behind "Show the code" or "Show the technical details".
+Needs a Mac with Apple silicon and macOS 26 or later. Then, in the folder of a project:
+
+```bash
+archlens serve
+```
+
+This opens the project in the browser, for someone who does not read code. Every page answers one question in plain words; names from the code are small and grey, and the code itself is behind "Show the code" or "Show the technical details".
 
 - **The intro**: once for each project, scrolling zooms out from one line of its code to its whole map. Press ArchLens, at the top of the list of pages, to see it again.
 - **What is this app?**: two sentences from the project's readme, one picture, and where to go next.
@@ -150,12 +158,20 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 
 ## Development
 
+Building needs Xcode 27 (Swift 6.4). `swift run -c release archlens serve ~/MyApp` runs it from the source.
+
 ```bash
 swift test
 ```
+
+`scripts/release.sh 0.1.0` makes the file that Homebrew installs, for a GitHub release; then change the version and `sha256` in `Formula/archlens.rb` of [homebrew-tap](https://github.com/efegunay/homebrew-tap).
 
 `scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or an IDE.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
 `ArchLensCore` has the schema and the `Analyzer` protocol, `SwiftAnalyzer` reads Swift (`FactCollector` per file, `Linker` across files, `ModuleMap` for targets, `IndexReader` and `IndexStoreAnalyzer` for the compiler's index), `PythonAnalyzer` reads Python with tree-sitter, `archlens` is the CLI and the pages (`Web/index.html`, plain HTML built into the binary).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
