@@ -485,6 +485,8 @@ button.uml:hover { background: var(--fill); }
   .story > li, .story .cases, .ends { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .ends > .i { transform: rotate(90deg); }
 }
+.motion-dot { position: absolute; top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 5px color-mix(in srgb, var(--link) 28%, transparent); pointer-events: none; z-index: 3; }
+.way .stem { transform-origin: top; }
 </style>
 </head>
 <body>
@@ -2554,6 +2556,142 @@ $("ready").lastChild.onclick = () => location.reload()
 render()
 start()
 followIndex()
+</script>
+<script>
+// MARK: Page animations
+// Plays once when a page opens, for about 1 s (longer with many “Changed” marks). Ends at once on a click, key or scroll. Off with Reduce motion.
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)")
+  const EASE = "cubic-bezier(.2, .8, .2, 1)", POP = "cubic-bezier(.34, 1.56, .64, 1)"
+  let running = [], lastKey = null, round = 0, waiting = false
+  const stopAll = () => { round++; running.forEach(a => { try { a.finish() } catch {} }); running = [] }
+  ;["pointerdown", "keydown", "wheel", "touchstart"].forEach(type => addEventListener(type, stopAll, { capture: true, passive: true }))
+  const play = (node, frames, options) => {
+    if (!node) return null
+    const a = node.animate(frames, { fill: "backwards", easing: EASE, ...options })
+    running.push(a)
+    a.finished.then(() => { running = running.filter(x => x !== a) }, () => {})
+    return a
+  }
+  const rise = (node, delay = 0, by = 12, duration = 380) => play(node, [{ opacity: 0, transform: `translateY(${by}px)` }, { opacity: 1, transform: "none" }], { duration, delay })
+  const pop = (node, delay = 0) => play(node, [{ opacity: 0, transform: "scale(.4)" }, { opacity: 1, transform: "scale(1)" }], { duration: 360, delay, easing: POP })
+  const ping = (node, color, delay = 0) => play(node, [{ boxShadow: `0 0 0 0 ${color}` }, { boxShadow: `0 0 0 10px transparent` }], { duration: 650, delay, fill: "none", easing: "ease-out" })
+  const step = (n, total = 520, most = 70) => Math.min(most, total / Math.max(1, n))
+  const visible = list => [...list].filter(node => { const r = node.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight })
+  const head = page => { const h = page.querySelector(".head"); if (!h) return; rise(h.querySelector("h1"), 0, 16, 420); rise(h.querySelector("p"), 60, 16, 420) }
+  const scenes = {
+    screens(main) {
+      head(main)
+      const stops = visible(main.querySelectorAll(".ways .way > li > div"))
+      const gap = step(stops.length, 560, 45)
+      stops.forEach((box, i) => play(box, [{ opacity: 0, transform: "translateX(-10px) scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 340, delay: 120 + i * gap }))
+      main.querySelectorAll(".way .way > li").forEach(li => {
+        const i = stops.indexOf(li.querySelector(":scope > div"))
+        if (i < 0) return
+        play(li, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 100 + i * gap, pseudoElement: "::before" })
+        play(li.querySelector(":scope > .stem"), [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 260, delay: 100 + i * gap, easing: "linear" })
+        play(li, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 160 + i * gap, pseudoElement: "::after" })
+      })
+      const end = 120 + stops.length * gap
+      main.querySelectorAll(".stamp").forEach((s, i) => { pop(s, end + i * 60); ping(s, "#ff9f0a99", end + 200 + i * 60) })
+      const picked = main.querySelector("#picked") ?? main.querySelector(".seen > :last-child:not(.ways)")
+      if (picked) play(picked, [{ opacity: 0, transform: "translateX(24px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 200 })
+    },
+    flows(main) {
+      const page = main.querySelector(".flowpage .page")
+      if (!page?.querySelector(".story > li")) return false
+      head(page)
+      page.querySelectorAll(".marks .mark").forEach((m, i) => pop(m, 120 + i * 80))
+      const items = visible(page.querySelectorAll(".story > li"))
+      const gap = step(items.length, 600, 110)
+      items.forEach((li, i) => {
+        const at = 180 + i * gap
+        if (i) play(li, [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 160, delay: at - 60, pseudoElement: "::before", easing: "linear" })
+        rise(li.querySelector(":scope > .box, :scope > .cases"), at, 10, 320)
+        li.querySelectorAll(".pills > *").forEach((p, j) => play(p, [{ opacity: 0, transform: "translateX(-16px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: at + 140 + j * 60 }))
+      })
+      const story = page.querySelector(".story"), first = items[0], last = items[items.length - 1]
+      if (story && first && last && items.length > 1) {
+        const s = story.getBoundingClientRect(), a = first.getBoundingClientRect(), b = last.getBoundingClientRect()
+        const x = Math.min(260, s.width / 2) + 1
+        const dot = document.createElement("i")
+        dot.className = "motion-dot"
+        dot.style.left = `${x - 7}px`
+        story.style.position = "relative"
+        story.append(dot)
+        const from = a.bottom - s.top - 7, to = b.top - s.top - 7
+        const run = play(dot, [{ transform: `translateY(${from}px)`, opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .9 }, { transform: `translateY(${to}px)`, opacity: 0 }],
+          { duration: 180 + items.length * gap, delay: 180, easing: "cubic-bezier(.45, 0, .3, 1)", fill: "both" })
+        run.finished.then(() => dot.remove(), () => dot.remove())
+      }
+    },
+    changes(main) {
+      head(main)
+      main.querySelectorAll(".compared li").forEach((li, i) => rise(li, 100 + i * 60, 8))
+      const tries = visible(main.querySelectorAll(".tries > li"))
+      const gap = step(tries.length, 420, 80)
+      tries.forEach((li, i) => { pop(li.querySelector(".nth"), 200 + i * gap); rise(li.querySelector(".stack"), 230 + i * gap, 10, 340) })
+      const side = main.querySelectorAll(".triage > :not(:first-child)")
+      side.forEach((card, i) => play(card, [{ opacity: 0, transform: "translateX(24px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 160 + i * 90 }))
+      main.querySelectorAll(".triage li").forEach(li => {
+        if (li.closest(".tries")) return
+        const dot = [...li.querySelectorAll("*")].find(n => { const r = n.getBoundingClientRect(); return r.width > 6 && r.width < 16 && r.height < 16 && getComputedStyle(n).borderRadius !== "0px" })
+        if (dot) { pop(dot, 420); ping(dot, getComputedStyle(dot).backgroundColor, 620) }
+      })
+    },
+    files(main) {
+      head(main)
+      main.querySelectorAll(".plan .mod").forEach((mod, i) => play(mod, [{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 360, delay: 80 + i * 40 }))
+      const tiles = [...main.querySelectorAll(".plan .tile")].map(t => ({ t, size: t.offsetWidth * t.offsetHeight })).sort((a, b) => b.size - a.size).map(x => x.t)
+      const gap = step(tiles.length, 520, 20)
+      tiles.forEach((t, i) => play(t, [{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 280, delay: 160 + i * gap }))
+      const end = 160 + tiles.length * gap
+      main.querySelectorAll(".plan .tile.red").forEach((t, i) => play(t, [{ filter: "brightness(1.6)", transform: "scale(1.12)" }, { filter: "none", transform: "none" }], { duration: 420, delay: end + i * 50, fill: "none" }))
+    },
+    tour(main, back) {
+      const page = main.querySelector(".page")
+      const by = back ? -32 : 32
+      const h = page.querySelector(".head")
+      play(h, [{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: "none" }], { duration: 380 })
+      const cards = [...page.querySelectorAll(":scope > :not(.block):not(.bar)")]
+      cards.forEach((c, i) => play(c, [{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: "none" }], { duration: 420, delay: 70 + i * 70 }))
+      visible(page.querySelectorAll(".nth, .route > li, ol > li > b.num")).slice(0, 12).forEach((n, i) => pop(n, 240 + i * 50))
+      rise(page.querySelector(":scope > .bar"), 380, 8)
+    },
+    build(main) {
+      head(main)
+      const h1 = main.querySelector(".head h1"), m = h1?.textContent.match(/(\d[\d,]*)/)
+      if (m && !still.matches) {
+        const mine = round, goal = Number(m[1].replace(/,/g, "")), text = h1.textContent, t0 = performance.now(), dur = 600
+        const tick = now => { const k = Math.min(1, (now - t0) / dur), v = Math.round(goal * (1 - Math.pow(1 - k, 3))); h1.textContent = text.replace(m[1], v.toLocaleString("en")); if (k < 1 && mine === round) requestAnimationFrame(tick); else h1.textContent = text }
+        requestAnimationFrame(tick)
+      }
+      main.querySelectorAll(".page > .card, .page > section").forEach((c, i) => rise(c, 140 + i * 80))
+      const meter = document.querySelector("#build .meter i")
+      if (meter) { meter.style.transformOrigin = "left"; play(meter, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 600 }) }
+    },
+    home(main) {
+      head(main)
+      main.querySelectorAll(".page > .card, .asks > .ask").forEach((c, i) => rise(c, 80 + i * 60, 14, 400))
+    },
+  }
+  const main = document.getElementById("main")
+  const run = () => {
+    // Loading and error screens are not pages.
+    if (!D) return
+    const [page, ...rest] = (location.hash.slice(1) || "home").split("/")
+    const key = page === "tour" || page === "flows" ? location.hash : page
+    if (key === lastKey && !waiting) return
+    waiting = false
+    const back = page === "tour" && lastKey?.startsWith("#tour") && Number(rest[0] || 1) < Number(lastKey.split("/")[1] || 1)
+    lastKey = key
+    stopAll()
+    if (still.matches || document.documentElement.dataset.motion === "off" || document.getElementById("intro")?.open) return
+    const scene = scenes[page]
+    if (scene && scene(main, back) === false) waiting = true
+  }
+  new MutationObserver(run).observe(main, { childList: true, subtree: true })
+})()
 </script>
 </body>
 </html>
