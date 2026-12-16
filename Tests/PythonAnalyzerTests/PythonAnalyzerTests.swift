@@ -190,3 +190,19 @@ private final class Project {
     #expect(lines["mail"]?.writers.map(\.id) == ["function:api/users.py/send()"] && lines["mail"]?.readers.map(\.id) == ["function:api/jobs.py/mail()"])
     #expect(lines["mail"]?.readers.map(\.programs) == [[]])
 }
+
+@Test func findsWhatCodeDoesOutside() async throws {
+    let graph = try await Project([
+        "main.py": "import os, subprocess, requests\nfrom selenium import webdriver\nfrom models import Product\nfrom shared import db\nclass Job:\n    def __init__(self):\n        self.driver = webdriver.Chrome()\n        self.jobs = HotQueue('jobs')\n"
+            + "    def run(self, use_it, rows):\n        self.driver.get('https://a.b')\n        if use_it is None:\n            return\n        elif rows:\n            Product.objects.filter(a=1).delete()\n        else:\n            self.jobs.put(1)\n"
+            + "        try:\n            requests.post('x')\n        except Exception:\n            open('log', 'a')\n        os.getcwd().replace('a', 'b')\n        {}.get('x')\n        db.execute('select 1')\n        subprocess.run(['ls'])\nif __name__ == '__main__':\n    Job().run(1, [])\n",
+        "shared.py": "import sqlite3\ndb = sqlite3.connect('x')\n", "models.py": "from django.db import models\nclass Product(models.Model): pass\n",
+    ]).graph()
+    let run = try #require(graph.nodes.first { $0.name == "run()" })
+    #expect(run.effects?.map { "\($0.line) \($0.kind.rawValue) \($0.what)" } == ["10 network browser Chrome.get", "14 database write filter.delete of Product", "14 database read objects.filter of Product", "18 network requests.post", "20 fileWrite open",
+                                                                                   "23 database read connect.execute", "24 process subprocess.run", "16 queue put jobs"])
+    #expect(run.effects?.contains { $0.kind == .fileWrite && $0.line == 21 } == false)
+    #expect(run.branches?.compactMap(\.plain) == ["If the use it is missing", "If the rows are there", "Otherwise", "If something goes wrong"])
+    let trigger = try #require(graph.nodes.first { $0.name == "main.py" }?.triggers?.first?.id), flow = try #require(Flow(from: trigger, in: graph))
+    #expect(flow.start.steps.contains { $0.name == "Job.run()" } && Set(flow.effects.map(\.effect.kind)) == [.network, .database, .fileWrite, .process, .queue])
+}

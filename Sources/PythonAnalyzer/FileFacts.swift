@@ -128,6 +128,10 @@ struct FileFacts {
     /// The queue in a variable or attribute; nil when it holds another kind of queue.
     var queueNames: [String: Word?] = [:]
     var sends: [Send] = []
+    /// Conditions, by the declaration they are in; -1 for the file.
+    var branches: [Int: [Branch]] = [:]
+    /// Lines with an `open` that writes.
+    var writes: Set<Int> = []
     var handed: [Handed] = []
     var mounts: [Mount] = []
     /// `router = APIRouter(prefix="/users")`
@@ -152,6 +156,7 @@ struct FactCollector {
     /// Names that a function takes from the file with `global`.
     private var shared: [Int: Set<String>] = [:]
     private var isInMain = false
+    private var choices = 0
 
     static func collect(path: String, tree: PythonTree) -> FileFacts {
         var collector = FactCollector(facts: FileFacts(path: path))
@@ -167,6 +172,10 @@ struct FactCollector {
         guard let node else { return }
         switch node.type {
         case "comment": return
+        case "try_statement":
+            choices += 1
+            for part in node.children where part.type == "except_clause" || part.type == "except_group_clause" { branch(.catch, [], part.children.last, in: from) }
+            node.children.forEach { visit($0, in: from) }
         case "expression_statement":
             if from == nil, !isInMain { noteLoose(node) }
             node.children.forEach { visit($0, in: from) }
@@ -179,6 +188,7 @@ struct FactCollector {
         case "global_statement", "nonlocal_statement":
             if let from { shared[from, default: []].formUnion(node.children.map(\.text)) }
         case "if_statement":
+            noteIf(node, in: from)
             if from == nil, let condition = node["condition"]?.text, condition.contains("__name__"), condition.contains("__main__") {
                 facts.main = LineRange(start: facts.main?.start ?? node.line, end: node.endLine)
                 isInMain = true
@@ -284,6 +294,40 @@ struct FactCollector {
         return words.range(of: ". ").map { String(words[..<$0.lowerBound]) + "." } ?? words
     }
 
+    // MARK: Conditions
+
+    private mutating func branch(_ kind: Branch.Kind, _ conditions: [String], _ block: Syntax?, in from: Int?) {
+        guard let block, block.type == "block" else { return }
+        let statements = block.children.filter { $0.type != "comment" }, leaving: Set = ["return_statement", "raise_statement", "continue_statement", "break_statement", "pass_statement"]
+        facts.branches[from ?? -1, default: []].append(Branch(kind: kind, conditions: conditions, choice: choices, lines: LineRange(start: block.line, end: block.endLine),
+                                                              onlyLeaves: statements.allSatisfy { leaving.contains($0.type) }))
+    }
+
+    private mutating func noteIf(_ node: Syntax, in from: Int?) {
+        if from == nil, node["condition"]?.text.contains("__name__") == true { return }
+        choices += 1
+        branch(.if, Self.conditions(node["condition"]?.text ?? ""), node["consequence"], in: from)
+        for part in node.children {
+            if part.type == "elif_clause" { branch(.if, Self.conditions(part["condition"]?.text ?? ""), part["consequence"], in: from) }
+            if part.type == "else_clause" { branch(.else, [], part["body"], in: from) }
+        }
+    }
+
+    /// As Swift would write it when it then has plain words, else as it is written.
+    static func conditions(_ text: String) -> [String] {
+        let parts = text.contains(" or ") || text.contains("(") ? [text] : text.components(separatedBy: " and ")
+        let said = parts.map { part in
+            var part = part.trimmingCharacters(in: .whitespacesAndNewlines).replacing(/\ is not None$/, with: " != nil").replacing(/\ is None$/, with: " == nil").replacing("'", with: "\"")
+            if part.hasPrefix("not ") { part = "!" + part.dropFirst(4) }
+            // `if rows` asks if there are any, not if it is on.
+            if part.contains(/^!?[\w.]+$/), !part.contains(/^!?(\w+\.)*(is|has|can|use|should|enable|force|skip|stop|debug|verbose|dry)(_|$)/) {
+                part = part.hasPrefix("!") ? part.dropFirst() + " == nil" : part + " != nil"
+            }
+            return part
+        }
+        return Branch(kind: .if, conditions: said, choice: 0, lines: LineRange(start: 0, end: 0), onlyLeaves: false).plain != nil ? said : [text]
+    }
+
     // MARK: What starts code
 
     /// The first text in some arguments, also inside a call: `rkey("jobs")`. Without the parts that are worked out later.
@@ -360,6 +404,7 @@ struct FactCollector {
         func hand(_ kind: Trigger.Kind, _ event: String, _ detail: String?, to target: Syntax?) {
             if let target, let chain = self.chain(target) { facts.handed.append(.init(kind: kind, event: event, detail: detail, target: chain.filter { $0 != "()" && $0 != "as_view" }, from: from, line: call.line)) }
         }
+        if last == "open", let mode = text(keyword("mode", arguments)) ?? plain.compactMap({ text($0) }).last(where: { $0.count < 4 }), mode.contains(/[wax+]/) { facts.writes.insert(function["attribute"]?.line ?? function.line) }
         let path = text(plain.first), second = plain.count > 1 ? plain[1] : nil
         if chain.count > 1 {
             if Self.reads.contains(last) || Self.writes.contains(last), variable != "()" {

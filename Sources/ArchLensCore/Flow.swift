@@ -75,7 +75,11 @@ public struct Flow: Codable, Sendable {
         init(_ graph: Graph) {
             nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
             extended = Dictionary(graph.edges.filter { $0.detail == "extension" }.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
-            for edge in graph.edges + (graph.callbacks ?? []) where edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) {
+            // Python: to call a class is to call its `__init__`.
+            let makers = graph.metadata.language != "python" ? [:] : Dictionary(graph.nodes.filter { $0.declaration == "init" }.compactMap { node in node.parent.map { ($0, node.id) } }) { first, _ in first }
+            for var edge in graph.edges + (graph.callbacks ?? []) {
+                if edge.kind == .calls, let maker = makers[edge.to] { edge.to = maker }
+                guard edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) else { continue }
                 if edge.detail == "override" { implementations[edge.to, default: []].append(edge) } else { calls[edge.from, default: []].append(edge) }
             }
             for node in graph.nodes {
@@ -216,7 +220,8 @@ public struct Flow: Codable, Sendable {
         }
         let files = Set(opened.keys.compactMap { nodes[$0]?.path })
         let index = graph.metadata.index
-        unbuilt = (index.map { files.intersection($0.staleFiles + $0.missingFiles) } ?? files).sorted()
+        // Only a compiler reads Swift again when it builds.
+        unbuilt = graph.metadata.language == "python" ? [] : (index.map { files.intersection($0.staleFiles + $0.missingFiles) } ?? files).sorted()
         self.title = tap?.title
         self.depth = depth
         self.start = build(id, nil)

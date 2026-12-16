@@ -2,6 +2,8 @@
 public struct Effect: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case network, fileWrite, fileRead, settings, keychain, process, system, state
+        /// `what` starts with `read` or `write`, and `put` or `take`.
+        case database, queue
 
         /// By language code.
         public var words: [String: String] {
@@ -13,6 +15,8 @@ public struct Effect: Codable, Sendable, Equatable {
             case .keychain: ["en": "Keychain", "tr": "Anahtar zinciri"]
             case .process: ["en": "Runs a program or script", "tr": "Program veya betik çalıştırır"]
             case .system: ["en": "Controls the system or another app", "tr": "Sistemi veya başka uygulamayı kontrol eder"]
+            case .database: ["en": "Uses the database", "tr": "Veritabanını kullanır"]
+            case .queue: ["en": "Uses a queue", "tr": "Kuyruk kullanır"]
             case .state: ["en": "Changes state", "tr": "State değiştirir"]
             }
         }

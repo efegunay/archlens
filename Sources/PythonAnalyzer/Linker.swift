@@ -4,27 +4,27 @@ import Foundation
 /// Turns the facts of all files into nodes, and follows names through the imports into edges.
 /// An edge is certain when imports and definitions lead to it, and a guess when the class of a value had to be worked out.
 struct Linker {
-    private(set) var nodes: [Node] = []
+    var nodes: [Node] = []
     private(set) var edges: [Edge] = []
     private(set) var queues: [Queue] = []
     private let commands: [(name: String, module: [String], function: String)]
 
-    private let files: [FileFacts]
+    let files: [FileFacts]
     private let byPath: [String: Int]
     private let directories: Set<String>
-    private var ids: [[String]] = []
+    var ids: [[String]] = []
     /// Top-level functions and classes of each file; the last one of a name counts.
     private var top: [[String: Int]] = []
     /// What is written in each declaration.
     private var inside: [Place: [String: Int]] = [:]
-    private var imports: [[String: FileFacts.Import]] = []
+    var imports: [[String: FileFacts.Import]] = []
     private var methods: [String: [Place]] = [:]
     private var seenEdges: [String: Int] = [:]
 
     struct Place: Hashable { var file: Int, index: Int }
 
     /// What a name stands for.
-    private enum Meaning {
+    enum Meaning {
         case file(Int)
         case package(String)
         case declaration(Place)
@@ -35,7 +35,7 @@ struct Linker {
         /// Not in the project.
         case outside
     }
-    private typealias Found = (meaning: Meaning, isSure: Bool)
+    typealias Found = (meaning: Meaning, isSure: Bool)
 
     init(_ files: [FileFacts], commands: [(name: String, module: [String], function: String)] = []) {
         (self.files, self.commands) = (files, commands)
@@ -73,6 +73,7 @@ struct Linker {
         }
         findQueues()
         addTriggers()
+        addEffects()
     }
 
     // MARK: Nodes
@@ -277,7 +278,10 @@ struct Linker {
         for (address, route, file) in addresses() {
             let detail = "/" + address
             if let chain = route.target, let found = resolve(chain, from: nil, file), case .declaration(let place) = found.meaning {
-                add(.web, "path", detail, to: id(place))
+                // A class answers with a method for each way of asking.
+                let methods = !isClass(place) ? [] : ["get", "post", "put", "patch", "delete"].compactMap { name in method(name, of: place).map { (name, $0) } }
+                for (name, method) in methods { add(.web, "path", (name == "get" ? "" : name.uppercased() + " ") + detail, to: id(method)) }
+                if methods.isEmpty { add(.web, "path", detail, to: id(place)) }
             } else { add(.web, "path", detail, to: "file:\(files[file].path)", lines: route.lines) }
         }
         findPrograms()
@@ -411,7 +415,7 @@ struct Linker {
     // MARK: Names
 
     /// Follows `chain` as far as the source says. `left` is what could not be followed. Nil: nothing is known about the first name.
-    private func resolve(_ chain: [String], from: Int?, _ file: Int, depth: Int = 0) -> (meaning: Meaning, isSure: Bool, left: ArraySlice<String>)? {
+    func resolve(_ chain: [String], from: Int?, _ file: Int, depth: Int = 0) -> (meaning: Meaning, isSure: Bool, left: ArraySlice<String>)? {
         guard depth < 8, let name = chain.first, var found = start(name, from: from, file, depth) else { return nil }
         var rest = chain.dropFirst()
         // `super().save()`
@@ -515,7 +519,7 @@ struct Linker {
         return directories.contains(path) ? .package(path) : nil
     }
 
-    private func module(_ parts: [String], level: Int, from file: Int?) -> Found? {
+    func module(_ parts: [String], level: Int, from file: Int?) -> Found? {
         var directory = file.map { Self.directory(files[$0].path) } ?? ""
         if level > 0 {
             for _ in 1..<level { directory = Self.directory(directory) }
