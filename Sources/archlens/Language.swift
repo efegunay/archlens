@@ -13,7 +13,7 @@ enum Language {
             let name = (path as NSString).lastPathComponent
             if walker?.fileAttributes?[.type] as? FileAttributeType == .typeDirectory {
                 if name.hasPrefix(".") || excluding.contains(name) || excluding.contains(path) || ["node_modules", "site-packages"].contains(name) { walker?.skipDescendants() }
-            } else if [".swift", ".m", ".mm"].contains(where: name.hasSuffix) { swift += 1 } else if name.hasSuffix(".py") { python += 1 }
+            } else if [".swift", ".m", ".mm"].contains(where: name.hasSuffix) { swift += 1 } else if name.hasSuffix(".py") || name.hasSuffix(".ipynb") { python += 1 }
         }
         self = python > swift ? .python : .swift
     }

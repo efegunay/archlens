@@ -117,7 +117,7 @@ func knowsOtherFiles(path: String) { #expect(!Secrets.isSecret(path)) }
 }
 
 @Test func startsOnlyFromItsOwnPage() async {
-    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _ in },
+    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _, _ in },
                            descriptions: { Data("\($0) \($1 ?? "-")".utf8) })
     func answer(_ request: String, origin: String? = nil) async -> String {
         let origin = origin.map { "Origin: \($0)\r\n" } ?? ""

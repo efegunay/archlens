@@ -21,7 +21,7 @@ A file's page (from a part, the map of files or ⌘K) shows what it remembers, w
 
 The words are made from names and comments in the code by fixed rules (`Words.swift`, `Plain.swift`), so the same code always reads the same and nothing is sent anywhere. Claude can write better ones if you ask for it, see below.
 
-A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in Xcode when you pick them.
+A solid line is an exact link, confirmed by the compiler; a dotted one is a best guess by name. The bottom of the sidebar says how many files are up to date with the last build. Places in the code open in your IDE when you pick them: choose one of the installed ones at the bottom of the sidebar. Xcode is the first choice for Swift, PyCharm and then VS Code for Python.
 
 Reload the page to scan again; only files that changed are read. Only this Mac can reach the map (`--port`, default 4170), and nothing is written to the project. `--no-open` leaves the browser alone.
 
@@ -90,15 +90,17 @@ With several indexes, each file uses every build newer than its last edit. A fil
 
 ## Python
 
-A project with more `.py` than `.swift` files is read as Python. Nothing has to be installed, and no code of the project runs. Virtual environments, `node_modules` and hidden folders are skipped.
+A project with more `.py` and `.ipynb` than `.swift` files is read as Python. Nothing has to be installed, and no code of the project runs. Virtual environments, `node_modules` and hidden folders are skipped.
 
-- A link is certain (`source: index`) when imports and definitions lead to it, also through `import *` and for scripts that import files next to them. It is a guess when ArchLens has to work out the class of a variable (`queue = Queue()`), or when only one method in the project has the name.
+- A link is certain (`source: index`) when imports and definitions lead to it, also through `import *` and for scripts that import files next to them. It is a guess when ArchLens has to work out what a variable holds, or when only one method in the project has the name.
+- A value is followed to where it is made: through parameters, results of functions, lists, `with`, `getattr` and `importlib` with a written name. So a worker that gets its browser from a helper still shows what it opens. A program that another one runs (`subprocess`, Scrapy's `crawl`) is a link too, with `detail` `run`.
 - `module` is the first folder of a file, with tests apart. A file with an `if __name__ == "__main__"` has `isEntry`.
-- "How it starts" takes the place of the screens. It finds scripts (`__main__`, code outside functions, `argparse`, Click, Typer, `[project.scripts]`, Django commands, Scrapy, Streamlit), web addresses (Django, Django REST, Flask, FastAPI, Starlette, aiohttp), timers (APScheduler, `schedule`), chat bots, cloud functions and tasks (Celery, RQ, Dramatiq).
-- `queues` joins programs that never call each other, by the name of the queue: Redis lists and channels, HotQueue, scrapy-redis, RabbitMQ, Kafka, SQS, Celery and RQ. `programs` lists what can be started that gets there. A name that comes from a setting or is put together while the program runs is not found.
-- Not found: addresses in Tornado, cron jobs, Docker files and notebooks, and files that another app loads as a plugin can look like scripts.
+- "How it starts" takes the place of the screens. It finds scripts (`__main__`, code outside functions, `argparse`, Click, Typer, `[project.scripts]`, Django commands, Scrapy, Streamlit), web addresses (Django, Django REST, Flask, FastAPI, Starlette, aiohttp), timers (APScheduler, `schedule`), chat bots, cloud functions and tasks (Celery, RQ, Dramatiq). Commands and schedules in Dockerfiles, Compose, Procfile, crontab, shell scripts, systemd, supervisor and GitHub Actions count too: the start then has `by`, the files that do it.
+- `queues` joins programs that never call each other, by the name of the queue: Redis lists and channels, HotQueue, scrapy-redis, RabbitMQ, Kafka, SQS, Celery and RQ. `programs` lists what can be started that gets there. A name can come from a setting, a parameter, a dictionary or the default of an environment variable; one that is put together while the program runs is not found. A list where everything taken is put straight back, such as a pool of proxies, is not a queue.
+- Notebooks are read cell by cell, but "What did AI change?" does not compare them.
+- Not found: addresses in Tornado. A plugin of a program that ArchLens does not know (`hosts` in `Linker.swift`) can look like a script.
 - "What happens when…" follows a command, web address, timer or task step by step, with the conditions. `effects` also has `database` and `queue`. What a call does is known from the library it comes from (`Effects.swift`); for a value that nothing is known about, names such as `cursor.execute` or `driver.get` give a guess. A library that is not in the list is not marked.
-- Names made while the program runs (`getattr`, `importlib`) are not followed.
+- Names put together while the program runs are not followed.
 
 ## The graph
 
@@ -152,7 +154,7 @@ A project with more `.py` than `.swift` files is read as Python. Nothing has to 
 swift test
 ```
 
-`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or Xcode.
+`scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or an IDE.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 

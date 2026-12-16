@@ -48,7 +48,7 @@ struct Serve: AsyncParsableCommand {
             return try MapData(graph: graph, plain: plain, better: plan.better(written), undescribed: plan.changedFiles(written).count, tour: Tour(graph, plain: plain), impact: impact, impactError: found.failure?.localizedDescription,
                                request: request, requestID: await shown.set(request),
                                history: try? git.history(30),
-                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePatterns).isEmpty) ?? false, pictures: .read(project.root)).json()
+                               uncommitted: (try? !git.changedFiles(since: "HEAD", matching: graph.metadata.sourcePatterns).isEmpty) ?? false, pictures: .read(project.root), ides: IDE.installed(for: language)).json()
         }, summary: { id, language in
             guard let request = await shown.request(id), let instructions = request.instructions[language] else {
                 throw Problem("The page was loaded again since. Reload it to see what would be sent now.")
@@ -59,8 +59,10 @@ struct Serve: AsyncParsableCommand {
                 throw Problem("This is not in the project any more. Reload the page.")
             }
             return try JSONEncoder().encode(flow)
-        }, open: { path, line in
-            try await openInXcode(sourceFile(path, in: await shown.graph, root: project.root), line: line)
+        }, open: { path, line, id in
+            let file = try sourceFile(path, in: await shown.graph, root: project.root), installed = IDE.installed(for: language)
+            guard let ide = id == nil ? installed.first : installed.first(where: { $0.id == id }) else { throw Problem("This IDE is not installed any more. Reload the page.") }
+            try await ide.open(file, line: line, root: project.root)
         }, descriptions: { action, id in
             switch action {
             case "preview":
@@ -260,24 +262,6 @@ func sourceFile(_ path: String, in graph: Graph?, root: URL) throws -> URL {
     return root.appending(path: path)
 }
 
-private func openInXcode(_ file: URL, line: Int?) async throws {
-    let process = Process()
-    process.executableURL = URL(filePath: "/usr/bin/xed")
-    process.arguments = (line.map { ["--line", "\($0)"] } ?? []) + [file.path]
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
-    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-        process.terminationHandler = { _ in done.resume() }
-        do { try process.run() } catch {
-            process.terminationHandler = nil
-            done.resume(throwing: error)
-        }
-    }
-    guard process.terminationStatus == 0 else {
-        throw Problem("Xcode could not open \(file.lastPathComponent). Check that Xcode is installed and has been opened once.")
-    }
-}
-
 /// Everything the page shows.
 private struct MapData: Encodable {
     var graph: Graph
@@ -295,6 +279,7 @@ private struct MapData: Encodable {
     var history: History?
     var uncommitted: Bool
     var pictures: ScreenPictures
+    var ides: [IDE]
     /// In the order to show them.
     var effectKinds = Effect.Kind.allCases
     var effectWords = Dictionary(uniqueKeysWithValues: Effect.Kind.allCases.map { ($0.rawValue, $0.words) })
@@ -322,8 +307,8 @@ struct MapServer: Sendable {
     let summary: @Sendable (String, String) async throws -> String
     /// What runs after a function, or after one of a declaration's taps.
     let flow: @Sendable (String, Int?) async throws -> Data
-    /// Opens a file of the project in Xcode, at a line.
-    let open: @Sendable (String, Int?) async throws -> Void
+    /// Opens a file of the project at a line, in the IDE with this id.
+    let open: @Sendable (String, Int?, String?) async throws -> Void
     /// Claude's descriptions: `preview`, `start` with the preview's id, or `progress`.
     var descriptions: @Sendable (String, String?) async throws -> Data = { _, _ in throw Problem("Not available") }
     /// Pictures of the screens: `preview`, `start` with the preview's id and the screens to leave out, `stop` or `progress`.
@@ -446,7 +431,7 @@ struct MapServer: Sendable {
             guard header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
             guard let path = value("path") else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
             do {
-                try await open(path, value("line").flatMap(Int.init))
+                try await open(path, value("line").flatMap(Int.init), value("ide"))
                 return Self.response("200 OK", "text/plain", Data())
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))

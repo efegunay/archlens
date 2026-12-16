@@ -7,7 +7,7 @@ import Testing
 private func get(_ path: String, host: String = "127.0.0.1:4170",
                  map: @escaping @Sendable (String?) async throws -> Data = { Data(($0 ?? "{}").utf8) }) async -> String {
     let server = MapServer(port: 4170, map: map, summary: { _, _ in throw CocoaError(.featureUnsupported) },
-                           flow: { Data("\($0) \($1 ?? -1)".utf8) }, open: { _, _ in })
+                           flow: { Data("\($0) \($1 ?? -1)".utf8) }, open: { _, _, _ in })
     return String(decoding: await server.respond(to: "GET \(path) HTTP/1.1\r\nHost: \(host)\r\n\r\n"), as: UTF8.self)
 }
 
@@ -32,7 +32,7 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
 
 @Test func asksClaudeOnlyByPost() async {
     let server = MapServer(port: 4170, map: { _ in Data("{}".utf8) }, summary: { "\($0) in \($1)" },
-                           flow: { _, _ in Data() }, open: { _, _ in })
+                           flow: { _, _ in Data() }, open: { _, _, _ in })
     func answer(_ request: String) async -> String {
         String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\r\n"), as: UTF8.self)
     }
@@ -49,20 +49,20 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
 
 @Test func opensFilesOnlyForItsOwnPage() async {
     let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() },
-                           open: { throw Problem("\($0) \($1 ?? -1)") })
+                           open: { throw Problem("\($0) \($1 ?? -1) \($2 ?? "any")") })
     func answer(_ request: String, origin: String?) async -> String {
         let origin = origin.map { "Origin: \($0)\r\n" } ?? ""
         return String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\(origin)\r\n"), as: UTF8.self)
     }
-    let request = "POST /open?path=App%2FA%20b.swift&line=12"
-    #expect(await answer(request, origin: "http://127.0.0.1:4170").hasSuffix("\r\n\r\nApp/A b.swift 12"))
+    let request = "POST /open?path=App%2FA%20b.swift&line=12&ide=dev.zed.Zed"
+    #expect(await answer(request, origin: "http://127.0.0.1:4170").hasSuffix("\r\n\r\nApp/A b.swift 12 dev.zed.Zed"))
     #expect(await answer(request, origin: "http://evil.example").hasPrefix("HTTP/1.1 403"))
     #expect(await answer(request, origin: nil).hasPrefix("HTTP/1.1 403"))
     #expect(await answer("GET /open?path=A.swift", origin: "http://127.0.0.1:4170").hasPrefix("HTTP/1.1 404"))
 }
 
 @Test func buildsACopyOnlyForItsOwnPage() async {
-    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _ in }, index: { Data($0.utf8) })
+    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _, _ in }, index: { Data($0.utf8) })
     func answer(_ request: String, origin: String? = nil) async -> String {
         let origin = origin.map { "Origin: \($0)\r\n" } ?? ""
         return String(decoding: await server.respond(to: "\(request) HTTP/1.1\r\nHost: 127.0.0.1:4170\r\n\(origin)\r\n"), as: UTF8.self)
@@ -84,7 +84,7 @@ private func get(_ path: String, host: String = "127.0.0.1:4170",
 }
 
 @Test func readsCodeOnlyThroughItsCheck() async {
-    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _ in },
+    let server = MapServer(port: 4170, map: { _ in Data() }, summary: { _, _ in "" }, flow: { _, _ in Data() }, open: { _, _, _ in },
                            code: { path in
                                guard path == "App/A b.swift" else { throw Problem("no \(path)") }
                                return Data("let a = 1".utf8)

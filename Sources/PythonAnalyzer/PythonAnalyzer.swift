@@ -11,15 +11,26 @@ public struct PythonAnalyzer: Analyzer {
     static let skipped: Set<String> = ["node_modules", "site-packages", "__pycache__", "__pypackages__"]
 
     public func analyze(root: URL, excluding: Set<String>) async throws -> Graph {
-        let paths = try Self.sources(in: root, excluding: excluding)
+        let all = try Self.files(in: root, excluding: excluding), paths = all.filter { $0.hasSuffix(".py") || $0.hasSuffix(".ipynb") }
         let files = try deepMap(paths) { path in
-            FactCollector.collect(path: path, tree: PythonTree(String(decoding: try Data(contentsOf: root.appending(path: path)), as: UTF8.self)))
+            let text = String(decoding: try Data(contentsOf: root.appending(path: path)), as: UTF8.self)
+            return FactCollector.collect(path: path, tree: PythonTree(path.hasSuffix(".ipynb") ? Notebook.code(text) : text))
         }
-        var linker = Linker(files, commands: Self.commands(in: root))
+        // GitHub's schedules are in a hidden folder.
+        let actions = ((try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: ".github/workflows").path)) ?? []).sorted().map { ".github/workflows/" + $0 }
+        let starters = (all + actions).filter { Starter.isOne(($0 as NSString).lastPathComponent) }.flatMap { path -> [Starter] in
+            let file = root.appending(path: path)
+            // A large one holds data, not commands.
+            guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 200_000, let data = try? Data(contentsOf: file) else { return [] }
+            return Starter.find(in: String(decoding: data, as: UTF8.self), path: path)
+        }
+        var linker = Linker(files, commands: Self.commands(in: root), starters: starters)
         linker.link()
         var graph = Graph(metadata: Metadata(root: root.path, language: "python", analyzer: name, filesWithSyntaxErrors: files.filter(\.hasErrors).map(\.path)),
                      nodes: linker.nodes, edges: linker.edges)
-        graph.queues = linker.queues.isEmpty ? nil : linker.queues
+        // A list that every program takes from and puts back into carries no work.
+        let queues = linker.queues.filter { !linker.pools.contains($0.name) }
+        graph.queues = queues.isEmpty ? nil : queues
         return graph
     }
 
@@ -34,8 +45,8 @@ public struct PythonAnalyzer: Analyzer {
         }
     }
 
-    /// The Python files of a project, without its virtual environments.
-    static func sources(in root: URL, excluding: Set<String>) throws -> [String] {
+    /// The Python files of a project and those that can start them, without its virtual environments.
+    static func files(in root: URL, excluding: Set<String>) throws -> [String] {
         guard let walker = FileManager.default.enumerator(atPath: root.path) else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: root.path])
         }
@@ -45,7 +56,7 @@ public struct PythonAnalyzer: Analyzer {
             if type == .typeDirectory {
                 if name.hasPrefix(".") || excluding.contains(name) || excluding.contains(path) || skipped.contains(name)
                     || FileManager.default.fileExists(atPath: root.appending(path: path + "/pyvenv.cfg").path) { walker.skipDescendants() }
-            } else if type == .typeRegular, name.hasSuffix(".py"), !name.hasPrefix("."), !excluding.contains(name), !excluding.contains(path) {
+            } else if type == .typeRegular, name.hasSuffix(".py") || name.hasSuffix(".ipynb") || Starter.isOne(name), !name.hasPrefix("."), !excluding.contains(name), !excluding.contains(path) {
                 found.append(path)
             }
         }
