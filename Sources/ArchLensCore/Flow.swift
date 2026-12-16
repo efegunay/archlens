@@ -79,7 +79,8 @@ public struct Flow: Codable, Sendable {
             let makers = graph.metadata.language != "python" ? [:] : Dictionary(graph.nodes.filter { $0.declaration == "init" }.compactMap { node in node.parent.map { ($0, node.id) } }) { first, _ in first }
             for var edge in graph.edges + (graph.callbacks ?? []) {
                 if edge.kind == .calls, let maker = makers[edge.to] { edge.to = maker }
-                guard edge.from != edge.to && nodes[edge.to]?.kind == .function && (edge.kind == .calls || edge.kind == .references) else { continue }
+                // Python: `python work.py` runs the code of that file.
+                guard edge.from != edge.to && (nodes[edge.to]?.kind == .function || edge.detail == "run") && (edge.kind == .calls || edge.kind == .references) else { continue }
                 if edge.detail == "override" { implementations[edge.to, default: []].append(edge) } else { calls[edge.from, default: []].append(edge) }
             }
             for node in graph.nodes {

@@ -202,7 +202,76 @@ private final class Project {
     #expect(run.effects?.map { "\($0.line) \($0.kind.rawValue) \($0.what)" } == ["10 network browser Chrome.get", "14 database write filter.delete of Product", "14 database read objects.filter of Product", "18 network requests.post", "20 fileWrite open",
                                                                                    "23 database read connect.execute", "24 process subprocess.run", "16 queue put jobs"])
     #expect(run.effects?.contains { $0.kind == .fileWrite && $0.line == 21 } == false)
-    #expect(run.branches?.compactMap(\.plain) == ["If the use it is missing", "If the rows are there", "Otherwise", "If something goes wrong"])
+    #expect(run.branches?.compactMap(\.plain) == ["If “use it” is not set", "If there are rows", "Otherwise", "If something goes wrong"])
     let trigger = try #require(graph.nodes.first { $0.name == "main.py" }?.triggers?.first?.id), flow = try #require(Flow(from: trigger, in: graph))
     #expect(flow.start.steps.contains { $0.name == "Job.run()" } && Set(flow.effects.map(\.effect.kind)) == [.network, .database, .fileWrite, .process, .queue])
+}
+
+/// What a program does is often behind a value that another function made or passed on.
+@Test func followsValuesToWhereTheyAreMade() async throws {
+    let graph = try await Project([
+        "pages.py": "from playwright.sync_api import sync_playwright\ndef make():\n    p = sync_playwright().start()\n    return p.chromium.launch()\ndef visit(page, seen): page.goto('https://a.b')\n"
+            + "def given():\n    page = make().new_page()\n    visit(page, {})\ndef listed():\n    tabs = [make().new_page()]\n    for tab in tabs: tab.goto('x')\nclass Shop:\n    def __init__(self): self.page = make().new_page()\n"
+            + "    def look(self):\n        p = self.page\n        p.goto('y')\ndef size(page): page.viewport_size.get('width')\n",
+        "jobs/work.py": "from threading import Thread\nclass Worker(Thread):\n    def run(self): print(1)\n",
+        "start.py": "import importlib\nif __name__ == '__main__':\n    Kind = getattr(importlib.import_module('jobs.work'), 'Worker')\n    threads = [Kind() for _ in range(3)]\n    for t in threads: t.start()\n",
+        "boot.py": "import subprocess, sys\nif __name__ == '__main__': subprocess.Popen([sys.executable, 'tools/clean.py'])\n",
+        "tools/clean.py": "import shutil\nshutil.rmtree('old')\n",
+    ]).graph()
+    let visits = Set(graph.nodes.filter { $0.effects?.contains { $0.what.hasPrefix("browser") } == true }.map(\.name))
+    #expect(visits.isSuperset(of: ["visit()", "listed()", "look()"]) && !visits.contains("size()"))
+    #expect(graph.edges.contains { $0.from == "file:start.py" && $0.to == "function:jobs/work.py/Worker.run()" })
+    #expect(graph.edges.contains { $0.from == "file:boot.py" && $0.to == "file:tools/clean.py" && $0.detail == "run" })
+}
+
+@Test func findsQueuesByNamesFromElsewhere() async throws {
+    let graph = try await Project([
+        "settings.py": "import os\nJOBS = os.getenv('JOBS', 'jobs')\nNAMES = {'mail': 'mails'}\n",
+        "put.py": "import redis, settings\nfrom settings import NAMES\nr = redis.Redis()\ndef send(name, x): r.lpush(name, x)\nclass Out:\n    key = 'outs'\n    def go(self): r.rpush(self.key, 1)\nr.lpush(settings.JOBS, 1)\nr.lpush(NAMES['mail'], 1)\nsend('given', 2)\n",
+        "take.py": "import redis\nfrom settings import JOBS\nr = redis.Redis()\nwhile True: print(r.brpop(JOBS))\n",
+        // A shared list: what is taken goes straight back. The second one only puts back what failed.
+        "pool.py": "from hotqueue import HotQueue\nproxies = HotQueue('proxies')\ntries = HotQueue('tries')\ndef pick():\n    one = proxies.get()\n    proxies.put(one)\n    return one\ndef work():\n    job = tries.get()\n    try:\n        print(job)\n    except Exception:\n        tries.put(job)\n",
+        "shop/spiders/parts.py": "from scrapy_redis.spiders import RedisSpider\nclass Parts(RedisSpider):\n    name = 'parts'\n    redis_key = 'parts:start_urls'\n    def parse(self, response): yield {}\n",
+        "shop/run.py": "from scrapy.crawler import CrawlerProcess\nfrom shop.spiders.parts import Parts\nif __name__ == '__main__':\n    process = CrawlerProcess()\n    process.crawl(Parts)\n    process.start()\n",
+    ]).graph()
+    let queues = Dictionary(uniqueKeysWithValues: (graph.queues ?? []).map { ($0.name, $0) })
+    #expect(Set(queues.keys) == ["jobs", "mails", "given", "outs", "tries", "parts:start_urls"])
+    #expect(queues["jobs"]?.readers.map(\.id) == ["file:take.py"])
+    #expect(queues["parts:start_urls"]?.readers.first?.programs.contains("file:shop/run.py") == true)
+}
+
+@Test func saysConditionsInWords() async throws {
+    let source = "import sys\ndef go(proxy, use_proxy, rows, status, x):\n" + ["not proxy", "use_proxy", "not use_proxy", "len(rows) > 5", "sys.platform == 'linux'", "status == 'done'", "False", "x[0](1)[2] @ 3"].map { "    if \($0): print(1)\n" }.joined()
+    let words = try await Project(["a.py": source]).graph().nodes.first { $0.name == "go()" }?.branches?.compactMap(\.plain)
+    #expect(words?.prefix(5) == ["If there is no proxy", "If “use proxy” is on", "If “use proxy” is off", "If there are more than 5 rows", "If it runs on Linux"], "\(words ?? [])")
+    #expect(words?.contains("Never, it is switched off in the code") == true, "\(words ?? [])")
+}
+
+@Test func findsWhatStartsAProgramBesidesTheCode() async throws {
+    let graph = try await Project([
+        "Dockerfile": "FROM python:3\n# python old.py\nCMD [\"python\", \"-u\", \"/app/work.py\"]\n",
+        "compose.yml": "services:\n  api:\n    command: uvicorn api:app --port 80\n  mail:\n    command:\n      - python\n      - -m\n      - tools.mail\n",
+        "deploy/crontab": "MAILTO=me\n0 5 * * * cd /srv && /usr/bin/python3 tools/clean.py >> log\n@daily python3 old.py\n",
+        ".github/workflows/night.yml": "on:\n  schedule:\n    - cron: '30 2 * * 1'\njobs:\n  a:\n    steps:\n      - run: python tools/report.py\n",
+        "work.py": "if __name__ == '__main__': print(1)\n", "old.py": "def a(): pass\n", "tools/mail.py": "def a(): pass\n", "tools/clean.py": "print(1)\n", "tools/report.py": "print(1)\n",
+        "api.py": "from fastapi import FastAPI\napp = FastAPI()\n",
+        "fl/device_keys.py": "import channels\nimport mixer\nmixer.x()\n", "blender.py": "import bpy\nbpy.ops.x()\n", "mixer_like.py": "import mixer\nmixer.x()\n",
+    ]).graph()
+    let found = Set(graph.nodes.flatMap { node in (node.triggers ?? []).map { "\($0.kind.rawValue) \($0.detail ?? "-") by \($0.by?.joined(separator: ",") ?? "-") in \(node.name)" } })
+    #expect(found == [
+        "script python work.py by Dockerfile in work.py", "script uvicorn api:app by compose.yml in api.py", "script python tools/mail.py by compose.yml in mail.py",
+        "script python tools/clean.py by - in clean.py", "timer 0 5 * * * by deploy/crontab in clean.py", "timer @daily by deploy/crontab in old.py",
+        "script python tools/report.py by - in report.py", "timer 30 2 * * 1 by .github/workflows/night.yml in report.py", "script python mixer_like.py by - in mixer_like.py",
+    ])
+}
+
+@Test func readsNotebooks() async throws {
+    let cells: [[String: Any]] = [["cell_type": "markdown", "source": ["# Sales\n", "def no(): pass"]], ["cell_type": "code", "outputs": [], "source": ["%matplotlib inline\n", "import requests\n", "def load(url):\n", "    return requests.get(url)"]], ["cell_type": "code", "outputs": [], "source": ["%%bash\n", "ls"]], ["cell_type": "code", "source": ["load('x')"]]]
+    let text = String(decoding: try JSONSerialization.data(withJSONObject: ["cells": cells], options: [.prettyPrinted, .sortedKeys]), as: UTF8.self)
+    let graph = try await Project(["Sales.ipynb": text, "other.ipynb": "not json"]).graph()
+    let load = try #require(graph.nodes.first { $0.name == "load()" })
+    #expect(load.lineRange?.start == text.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains("def load") }.map { $0 + 1 })
+    #expect(load.effects?.map(\.what) == ["requests.get"] && !graph.nodes.contains { $0.name == "no()" })
+    #expect(graph.edges.contains { $0.from == "file:Sales.ipynb" && $0.to == load.id })
+    #expect(graph.nodes.first { $0.name == "Sales.ipynb" }?.triggers?.map(\.detail) == ["jupyter lab Sales.ipynb"])
 }

@@ -15,6 +15,8 @@ public struct Trigger: Codable, Sendable, Equatable {
     public var detail: String?
     /// The code it runs.
     public var lines: LineRange
+    /// Files besides the code that also start it: `Dockerfile`, `crontab`.
+    public var by: [String]?
 
     public init(kind: Kind, event: String, detail: String? = nil, lines: LineRange) {
         (self.kind, self.event, self.detail, self.lines) = (kind, event, detail, lines)
@@ -33,18 +35,21 @@ public struct Branch: Codable, Sendable, Equatable {
     public var lines: LineRange
     /// It only leaves: `return`, `throw`, `break`.
     public var onlyLeaves: Bool
+    /// The plain words, from an analyzer that has its own. Python asks other things than Swift: `if rows`.
+    public var said: String?
 
-    public init(kind: Kind, conditions: [String], choice: Int, lines: LineRange, onlyLeaves: Bool) {
-        (self.kind, self.conditions, self.choice, self.lines, self.onlyLeaves) = (kind, conditions, choice, lines, onlyLeaves)
+    public init(kind: Kind, conditions: [String], choice: Int, lines: LineRange, onlyLeaves: Bool, said: String? = nil) {
+        (self.kind, self.conditions, self.choice, self.lines, self.onlyLeaves, self.said) = (kind, conditions, choice, lines, onlyLeaves, said)
     }
 
     /// The way taken when something is wrong or missing.
     public var isError: Bool {
-        kind == .guard || kind == .catch || conditions.contains { $0.contains(/(^|\.)\w*[eE]rror != nil|^(let|var) \w*[eE]rror(\W|$)|^\.\w*([fF]ail|[eE]rror|[iI]nvalid|[rR]ejected|[dD]enied)/) }
+        kind == .guard || kind == .catch || said == "If something goes wrong" || conditions.contains { $0.contains(/(^|\.)\w*[eE]rror != nil|^(let|var) \w*[eE]rror(\W|$)|^\.\w*([fF]ail|[eE]rror|[iI]nvalid|[rR]ejected|[dD]enied)/) }
     }
 
     /// `If the host name is missing`; nil when the condition has no plain words.
     public var plain: String? {
+        if let said { return said }
         switch kind {
         case .else: return "Otherwise"
         case .catch: return "If something goes wrong"
