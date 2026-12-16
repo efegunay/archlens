@@ -2108,49 +2108,55 @@ const dayOf = iso => new Date(iso).toLocaleDateString("en", { weekday: "long", m
 const timeOf = iso => new Date(iso).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })
 // MARK: How is it started? (Python)
 
-/** A program, its command and what it is for. Opens its file. */
+/** Something that can be started, its command and what it is for. Opens its file. */
 function program(path, command, text) {
-  const [run, options] = (command ?? path).split(/ (?=--)(.*)/s)
+  const [run, options] = command?.startsWith("python ") ? command.split(/ (?=--)(.*)/s) : [command ?? path]
   return el("button", { className: "row", onclick: () => go("file", path) }, el("span", {}, el("b", { textContent: plainName(`file:${path}`) }),
     text ? [el("br"), el("span", { className: "second", textContent: text })] : null, el("br"), el("small", { className: "code", textContent: run }),
     options ? [el("br"), el("small", { className: "second", textContent: `Options: ${options.split(" ").join(", ")}` })] : null))
 }
+const commandOf = path => D.launches.find(each => each.kind === "script" && each.node.path === path)?.detail
 
 /** Queues that carry work from one program to another, not the ones that every program takes from and puts back into. */
 function lines() {
-  const files = uses => [...new Set(uses.map(use => fileOf(nodes.get(use.id))?.path).filter(Boolean))]
+  const isTask = id => nodes.get(id)?.triggers?.some(each => each.event === "task")
+  // A job in a library such as Celery runs in the program that its workers are.
+  const worker = D.launches.find(each => each.event === "server" && each.detail.startsWith("celery "))
+  const files = uses => [...new Set(uses.flatMap(use => use.programs?.length ? use.programs : isTask(use.id) && worker ? [worker.node.id] : [use.id]).map(id => fileOf(nodes.get(id))?.path).filter(Boolean))]
   const found = (D.graph.queues ?? []).map(queue => {
     const to = files(queue.readers), all = files(queue.writers)
     return { name: queue.name, from: all.filter(path => !to.includes(path)), to, back: all.filter(path => to.includes(path)) }
   }).filter(line => line.from.length && line.to.length)
-  return [...group(found, line => JSON.stringify([line.from, [...line.to].sort()])).values()].map(same => ({ ...same[0], names: same.map(line => line.name), back: same.flatMap(line => line.back) }))
+  return [...group(found, line => JSON.stringify([[...line.from].sort(), [...line.to].sort()])).values()].map(same => ({ ...same[0], names: same.map(line => line.name), back: same.flatMap(line => line.back) }))
 }
 
 function launchPage() {
-  const commandOf = path => D.launches.find(each => each.kind === "script" && each.node.path === path)?.detail
   const carried = lines(), inLine = new Set(carried.flatMap(line => [...line.from, ...line.to]))
   const imported = new Set(D.graph.edges.filter(edge => edge.detail === "import").map(edge => edge.to))
-  const scripts = D.launches.filter(each => each.kind === "script" && each.event !== "django" && !inLine.has(each.node.path))
+  const scripts = D.launches.filter(each => each.kind === "script" && !["django", "server"].includes(each.event) && !inLine.has(each.node.path))
   const alone = scripts.filter(each => each.node.kind !== "file" || !imported.has(each.node.id)), shared = scripts.filter(each => !alone.includes(each))
-  const web = D.launches.filter(each => each.kind === "web"), server = D.launches.find(each => each.event === "django"), called = D.launches.filter(each => ["timer", "message"].includes(each.kind) || each.event === "task")
+  const web = D.launches.filter(each => each.kind === "web"), servers = D.launches.filter(each => each.event === "django" || each.event === "server" && !each.detail.startsWith("celery "))
+  const called = D.launches.filter(each => ["timer", "message"].includes(each.kind) || each.event === "task")
   const list = (items, limit) => rows(items, limit, each => el("li", {}, program(each.node.path, each.detail, each.node.doc)))
   const box = (title, paths) => el("div", { className: "box" }, el("h3", { textContent: title }), ...rows(paths, 4, path => el("li", {}, program(path, commandOf(path)))))
-  const ways = [scripts.length + inLine.size ? "by hand" : null, web.length ? "from the web" : null, carried.length ? "by work in a queue" : null, called.length ? "by another program" : null].filter(Boolean)
-  if (!ways.length) return state("Nothing starts this code by itself.", "ArchLens found no script, web address or queue. This looks like code that other projects use.",
+  const ways = [scripts.length + inLine.size ? "by hand" : null, web.length ? "from the web" : null, carried.length ? "by work in a queue" : null, called.length ? "by something else that calls it" : null].filter(Boolean)
+  if (!ways.length) return state("Nothing starts this code by itself.", "ArchLens found no script, web address or queue. This looks like code that another program loads.",
     el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
+  const why = each => each.event === "lambda" ? "A cloud service calls it. The code does not say when." : each.kind === "timer" ? "Runs on a timer." : each.event === "chat" ? each.detail ? `Runs when someone sends ${each.detail}.` : "Runs when something happens in the chat."
+    : each.event === "signal" ? "Runs when another part of the app says that something happened." : "A task runner calls it when its turn comes."
   return el("div", { className: "page" }, head("How is it started?", `${sentence(ways.length > 1 ? `${ways.slice(0, -1).join(", ")} and ${ways.at(-1)}` : ways[0])}. Pick one to see its file.`),
-    carried.length ? card(cardHead("Programs that work together.", "One fills a list of jobs, the others take jobs from it. They run at the same time and never call each other."),
-      ...carried.map(line => el("div", { className: "relay" }, box("Start this to add jobs", line.from),
-        el("div", { className: "hold" }, el("span", { className: "sq big", style: "--c:#af52de" }, icon("queue")), el("b", { textContent: "Jobs wait here" }), line.names.map(name => el("small", { className: "code", textContent: name })),
-          line.back.length ? el("small", { className: "second", textContent: "Workers can put a job back." }) : null),
-        box(line.to.length > 1 ? "One or more of these do the jobs" : "Start this to do the jobs", line.to)))) : null,
-    alone.length ? card(cardHead("Scripts you run yourself.", "You start these in Terminal."), ...list(alone, 8)) : null,
-    web.length ? card(cardHead("Web addresses.", server ? "The code runs when someone opens one of these." : "The code runs when someone opens one of these on the server."),
+    carried.length ? card(cardHead("Programs that work together.", "One side puts things in a queue, the other side takes them out. They do not call each other."),
+      ...carried.map(line => el("div", { className: "relay" }, box("Puts things in", line.from),
+        el("div", { className: "hold" }, el("span", { className: "sq big", style: "--c:#af52de" }, icon("queue")), el("b", { textContent: line.names.length > 1 ? "They wait in these" : "They wait here" }), line.names.map(name => el("small", { className: "code", textContent: name })),
+          line.back.length ? el("small", { className: "second", textContent: "The right side can also put things in." }) : null),
+        box(line.to.length > 1 ? "Any of these takes them out" : "Takes them out", line.to)))) : null,
+    alone.length ? card(cardHead("Commands you run yourself.", "You start these in Terminal."), ...list(alone, 8)) : null,
+    web.length ? card(cardHead("Web addresses.", "The code runs when someone opens one of these."),
       ...rows(web, 8, each => el("li", {}, el("button", { className: "row", onclick: () => go("file", each.node.path) }, el("span", {}, el("b", { className: "code", textContent: each.detail }), el("br"),
         el("span", { className: "second", textContent: each.node.kind === "file" ? "Comes from outside this project" : each.node.doc ?? each.node.name })), el("small", { className: "code second", textContent: base(each.node.path) })))),
-      server ? note("To start the website on this Mac: python manage.py runserver") : null) : null,
-    called.length ? card(cardHead("Started by something else.", "You do not run these. Another program or service calls them."), ...rows(called, 8, each => el("li", {}, program(each.node.path, null,
-        each.event === "lambda" ? "AWS Lambda calls it. The code does not say when." : each.kind === "timer" ? "Runs on a timer." : each.kind === "message" ? "Runs when a message arrives." : "A Celery worker runs it when it is asked for.")))) : null,
+      servers.length ? note(`To start the website on this Mac: ${[...new Set(servers.map(each => each.event === "django" ? "python manage.py runserver" : each.detail))].join(" or ")}`) : null) : null,
+    called.length ? card(cardHead("Started by something else.", "You do not run these yourself."), ...rows(called, 8, each => el("li", {}, el("button", { className: "row", onclick: () => go("file", each.node.path) },
+      el("span", {}, el("b", { className: "code", textContent: each.node.name }), el("br"), el("span", { className: "second", textContent: why(each) })), el("small", { className: "code second", textContent: base(each.node.path) }))))) : null,
     shared.length ? folded(`Show ${plural(shared.length, "helper")} that can also run alone`, card(note("Other files use these. They also have a part that runs when you start them, often to try them out."), ...list(shared, 12))) : null)
 }
 

@@ -44,6 +44,40 @@ struct FileFacts {
         var event: String
         var detail: String?
         var on: Int
+        /// The app or router it belongs to.
+        var holder: String?
+    }
+
+    /// A function given to something that runs it later: `scheduler.add_job(clean, "cron")`.
+    struct Handed {
+        var kind: Trigger.Kind
+        var event: String
+        var detail: String?
+        var target: [String]
+        var from: Int?
+        var line: Int
+    }
+
+    /// `app.include_router(users.router, prefix="/users")`
+    struct Mount {
+        var target: [String]
+        var prefix: String?
+        /// Flask: the address given here is used in place of the blueprint's own.
+        var replaces: Bool
+        var on: String
+    }
+
+    /// Work for another process: `resize.delay(id)`, `queue.enqueue(resize, id)`.
+    struct Send {
+        var target: [String]
+        var queue: String?
+        var from: Int?
+        var line: Int
+    }
+
+    enum Word: Equatable {
+        case text(String)
+        case name([String])
     }
 
     /// `path("report/", views.report)` in Django.
@@ -57,7 +91,7 @@ struct FileFacts {
 
     struct QueueUse {
         /// The name of the queue itself, else the variable it is in.
-        var name: String?
+        var name: Word?
         var variable: String
         var isAttribute: Bool
         var isRead: Bool
@@ -88,9 +122,22 @@ struct FileFacts {
     var routes: [Route] = []
     /// `name = "products"` in a Scrapy spider, by the class.
     var spiderNames: [Int: String] = [:]
+    /// `redis_key = "shop:urls"` in one that reads its addresses from Redis.
+    var redisKeys: [Int: String] = [:]
     var queues: [QueueUse] = []
     /// The queue in a variable or attribute; nil when it holds another kind of queue.
-    var queueNames: [String: String?] = [:]
+    var queueNames: [String: Word?] = [:]
+    var sends: [Send] = []
+    var handed: [Handed] = []
+    var mounts: [Mount] = []
+    /// `router = APIRouter(prefix="/users")`
+    var prefixes: [String: String] = [:]
+    /// `router.register("users", UserViews)` in Django REST, by the router.
+    var registered: [(router: String, route: Route)] = []
+    /// Functions that a cloud service calls: `def handler(event, context)`.
+    var handlers: [Int] = []
+    /// `QUEUE = "jobs"`
+    var texts: [String: String] = [:]
     var declarations: [Declaration] = []
     var imports: [Import] = []
     var uses: [Use] = []
@@ -120,6 +167,9 @@ struct FactCollector {
         guard let node else { return }
         switch node.type {
         case "comment": return
+        case "expression_statement":
+            if from == nil, !isInMain { noteLoose(node) }
+            node.children.forEach { visit($0, in: from) }
         case "decorated_definition":
             guard let definition = node["definition"] else { return }
             declare(definition, around: node, in: from)
@@ -140,7 +190,13 @@ struct FactCollector {
                 let made = node["type"].flatMap { chain($0.children.first ?? $0) } ?? node["right"].flatMap(madeBy)
                 bind(left, to: made, value: node["right"], in: from)
                 if let made, made.last?.hasSuffix("Queue") == true, let variable = chain(left)?.last {
-                    facts.queueNames[variable] = .some(node["right"]?["arguments"].flatMap(firstText))
+                    let arguments = node["right"]?["arguments"]?.children ?? []
+                    facts.queueNames[variable] = .some(word(arguments.first { $0.type != "keyword_argument" && $0.type != "comment" } ?? keyword("name", arguments)))
+                }
+                if from == nil, left.type == "identifier", let right = node["right"] {
+                    if let text = text(right) { facts.texts[left.text] = text }
+                    let arguments = right["arguments"]?.children ?? []
+                    if let prefix = text(keyword("prefix", arguments) ?? keyword("url_prefix", arguments)) { facts.prefixes[left.text] = prefix }
                 }
             }
             visit(node["type"], in: from)
@@ -204,6 +260,8 @@ struct FactCollector {
             }
         } else {
             parameters(node["parameters"], in: index)
+            let names = (node["parameters"]?.children ?? []).map { ($0["name"] ?? ($0.type == "typed_parameter" ? $0.children.first : $0))?.text }
+            if parent == nil, name == "lambda_handler" || names == ["event", "context"] { facts.handlers.append(index) }
             visit(node["return_type"], in: index)
         }
         visit(node["body"], in: index)
@@ -243,43 +301,103 @@ struct FactCollector {
         return node.type == "string" ? node.children.filter { $0.type == "string_content" }.map(\.text).joined() : node.children.compactMap { text($0) }.joined()
     }
 
+    /// A name that is written there, or the constant that holds it.
+    private func word(_ node: Syntax?) -> FileFacts.Word? {
+        guard let node else { return nil }
+        return firstText(node).map { .text($0) } ?? (node.type == "call" ? nil : chain(node).map { .name($0) })
+    }
+
+    private func keyword(_ name: String, _ arguments: [Syntax]) -> Syntax? { arguments.first { $0.type == "keyword_argument" && $0["name"]?.text == name }?["value"] }
+
     private static let methods: Set<String> = ["get", "post", "put", "delete", "patch", "head", "options"]
+    /// Libraries in which `@bot.command()` answers a chat message.
+    private static let bots: Set<String> = ["discord", "disnake", "nextcord", "telebot", "telegram", "aiogram", "pyrogram", "telethon", "slack_bolt", "twitchio"]
+
+    private var isBot: Bool { facts.imports.contains { Self.bots.contains(($0.loads ?? $0.module).first ?? "") } }
+
+    private static func address(_ methods: [String], _ path: String) -> String { (methods.isEmpty || methods == ["GET"] ? "" : methods.joined(separator: ", ") + " ") + path }
 
     private mutating func start(_ index: Int, by node: Syntax) {
         guard let chain = chain(node.type == "call" ? node["function"] ?? node : node), let last = chain.last else { return }
         let arguments = node["arguments"]?.children ?? [], first = text(arguments.first { $0.type != "keyword_argument" }), name = facts.declarations[index].name
-        func add(_ kind: Trigger.Kind, _ event: String, _ detail: String?) { facts.starts.append(.init(kind: kind, event: event, detail: detail, on: index)) }
-        if chain.count > 1, let first, last == "route" || last == "websocket" || last == "api_route" || Self.methods.contains(last) && first.hasPrefix("/") {
-            // `methods=["POST"]`
-            let written = arguments.first { $0.type == "keyword_argument" && $0["name"]?.text == "methods" }?["value"]?.children.compactMap { text($0) }
-            let methods = Self.methods.contains(last) ? [last.uppercased()] : written ?? []
-            add(.web, last, (methods.isEmpty || methods == ["GET"] ? "" : methods.joined(separator: ", ") + " ") + (first.hasPrefix("/") ? first : "/" + first))
-        } else if last == "scheduled_job" || last == "repeat_every" { add(.timer, last, nil)
-        } else if last == "shared_task" || last == "task" || last == "periodic_task" { add(.queue, "task", name)
-        } else if last == "command", chain.count > 1 { add(.script, "command", first ?? name.replacingOccurrences(of: "_", with: "-"))
-        } else if last == "message_handler" || last == "event" && chain.count > 1 { add(.message, last, nil) }
+        func add(_ kind: Trigger.Kind, _ event: String, _ detail: String?, holder: String? = nil) {
+            facts.starts.append(.init(kind: kind, event: event, detail: detail, on: index, holder: holder))
+        }
+        if chain.count > 1, let path = first ?? text(keyword("path", arguments)), ["route", "websocket", "api_route"].contains(last) || Self.methods.contains(last) && (path.isEmpty || path.hasPrefix("/")) {
+            let written = keyword("methods", arguments)?.children.compactMap { text($0) }
+            add(.web, (Self.methods.contains(last) ? [last.uppercased()] : written ?? []).joined(separator: ", "), path, holder: chain[chain.count - 2])
+        } else if chain.count > 1, isBot, ["command", "event", "message", "message_handler", "on_message", "on", "hybrid_command", "callback_query_handler"].contains(last) {
+            add(.message, "chat", last.hasSuffix("command") ? "/" + (first ?? text(keyword("name", arguments)) ?? name) : nil)
+        } else if ["scheduled_job", "repeat_every", "periodic_task", "on_schedule"].contains(last) { add(.timer, last, nil)
+        } else if ["shared_task", "task", "actor", "db_task"].contains(last) { add(.queue, "task", name)
+        } else if last == "command", chain.count > 1 {
+            // `@click.command()` is the whole program, `@cli.command()` a part of one.
+            add(.script, "command", chain[0] == "click" ? nil : first ?? text(keyword("name", arguments)) ?? name.replacingOccurrences(of: "_", with: "-"), holder: chain.contains("cli") && chain.count > 2 ? "flask" : nil)
+        } else if last == "http" || last == "cloud_event", chain[0] == "functions_framework" { add(.message, "lambda", nil)
+        } else if last == "receiver" || last == "listens_for" { add(.message, "signal", nil) }
     }
 
     private static let reads: Set<String> = ["get", "get_nowait", "consume"], writes: Set<String> = ["put", "lput", "put_nowait"]
-    private static let redisReads: Set<String> = ["blpop", "brpop", "lpop", "rpop"], redisWrites: Set<String> = ["lpush", "rpush"]
+    /// The first argument is the name of the list, channel or topic.
+    private static let namedReads: Set<String> = ["blpop", "brpop", "lpop", "rpop", "subscribe", "psubscribe"], namedWrites: Set<String> = ["lpush", "rpush", "publish", "xadd", "produce"]
+    /// Calls that prepare a file and do no work.
+    private static let preparing: Set<String> = ["append", "insert", "extend", "update", "basicConfig", "load_dotenv", "mount", "filterwarnings", "simplefilter", "setdefault", "setup", "seed", "configure", "config", "init_app",
+                                                 "create_all", "getLogger", "connect", "use", "autodiscover_tasks", "config_from_object", "warn", "super"]
+
+    private mutating func noteLoose(_ statement: Syntax) {
+        guard let call = statement.children.first, call.type == "call", let last = call["function"].flatMap(chain)?.last, !Self.preparing.contains(last),
+              !["add_", "set_", "register", "include_"].contains(where: last.hasPrefix) else { return }
+        facts.loose = LineRange(start: facts.loose?.start ?? statement.line, end: max(facts.loose?.end ?? 0, statement.endLine))
+    }
 
     private mutating func look(at call: Syntax, in from: Int?) {
         guard let function = call["function"], let chain = chain(function), let last = chain.last else { return }
-        let arguments = call["arguments"]?.children.filter { $0.type != "comment" } ?? []
-        if from == nil, !isInMain { facts.loose = LineRange(start: facts.loose?.start ?? call.line, end: max(facts.loose?.end ?? 0, call.endLine)) }
+        let arguments = call["arguments"]?.children.filter { $0.type != "comment" } ?? [], plain = arguments.filter { $0.type != "keyword_argument" }
+        let variable = chain.count > 1 ? chain[chain.count - 2] : "", made = from.flatMap { facts.declarations[$0].instances[variable] ?? nil } ?? facts.instances[variable] ?? nil
+        func line(_ name: FileFacts.Word?, isRead: Bool) {
+            if let name { facts.queues.append(.init(name: name, variable: variable, isAttribute: false, isRead: isRead, from: from, line: call.line)) }
+        }
+        func hand(_ kind: Trigger.Kind, _ event: String, _ detail: String?, to target: Syntax?) {
+            if let target, let chain = self.chain(target) { facts.handed.append(.init(kind: kind, event: event, detail: detail, target: chain.filter { $0 != "()" && $0 != "as_view" }, from: from, line: call.line)) }
+        }
+        let path = text(plain.first), second = plain.count > 1 ? plain[1] : nil
         if chain.count > 1 {
-            let variable = chain[chain.count - 2], isRead = Self.reads.contains(last)
-            if isRead || Self.writes.contains(last), variable != "()" {
-                facts.queues.append(.init(variable: variable, isAttribute: chain.count > 2, isRead: isRead, from: from, line: call.line))
-            } else if Self.redisReads.contains(last) || Self.redisWrites.contains(last), let name = arguments.first.flatMap(firstText) {
-                facts.queues.append(.init(name: name, variable: variable, isAttribute: false, isRead: Self.redisReads.contains(last), from: from, line: call.line))
-            } else if last == "add_argument", let name = arguments.compactMap({ text($0) }).last {
-                let holder = from.flatMap { facts.declarations[$0].instances[variable] ?? nil } ?? facts.instances[variable] ?? nil
+            if Self.reads.contains(last) || Self.writes.contains(last), variable != "()" {
+                facts.queues.append(.init(variable: variable, isAttribute: chain.count > 2, isRead: Self.reads.contains(last), from: from, line: call.line))
+            }
+            switch last {
+            case _ where Self.namedReads.contains(last): line(word(plain.first), isRead: true)
+            case _ where Self.namedWrites.contains(last) && plain.count + (last == "produce" ? 1 : 0) > 1: line(word(plain.first), isRead: false)
+            case "send" where made?.last?.hasSuffix("Producer") == true: line(word(plain.first), isRead: false)
+            case "basic_publish": line(word(keyword("routing_key", arguments)), isRead: false)
+            case "basic_consume", "basic_get": line(word(keyword("queue", arguments)), isRead: true)
+            // The address often comes from outside. Its variable is all there is then.
+            case "send_message" where keyword("QueueUrl", arguments) != nil: line(word(keyword("QueueUrl", arguments)), isRead: false)
+            case "receive_message" where keyword("QueueUrl", arguments) != nil: line(word(keyword("QueueUrl", arguments)), isRead: true)
+            case "delay", "apply_async", "send", "kiq", "send_with_options": facts.sends.append(.init(target: Array(chain.dropLast()), from: from, line: call.line))
+            case "enqueue", "enqueue_in", "enqueue_at":
+                if let job = plain.first(where: { self.chain($0) != nil && $0.type != "call" }).flatMap({ self.chain($0) }) { facts.sends.append(.init(target: job, queue: variable, from: from, line: call.line)) }
+            case "add_argument":
                 // Browsers take arguments with the same words.
-                if holder?.last == "ArgumentParser" { facts.arguments.append(name) }
+                if made?.last == "ArgumentParser", let name = arguments.compactMap({ text($0) }).last { facts.arguments.append(name) }
+            case "add_job": hand(.timer, last, nil, to: plain.first ?? keyword("func", arguments))
+            case "do" where chain.contains(where: { $0 == "every" }): hand(.timer, last, nil, to: plain.first)
+            case "add_url_rule": hand(.web, "", path, to: keyword("view_func", arguments) ?? (plain.count > 2 ? plain[2] : nil))
+            case "add_api_route", "add_route", "add_websocket_route": hand(.web, "", path, to: keyword("endpoint", arguments) ?? second)
+            case _ where last.hasPrefix("add_") && Self.methods.contains(String(last.dropFirst(4))): hand(.web, last.dropFirst(4).uppercased(), path, to: second)
+            case _ where variable == "web" && Self.methods.contains(last) && second != nil: hand(.web, last.uppercased(), path, to: second)
+            case "include_router", "register_blueprint":
+                if let target = plain.first.flatMap({ self.chain($0) }) { facts.mounts.append(.init(target: target, prefix: text(keyword("prefix", arguments) ?? keyword("url_prefix", arguments)), replaces: last == "register_blueprint", on: variable)) }
+            case "register" where made?.last?.hasSuffix("Router") == true:
+                if let path, let second { facts.registered.append((variable, .init(pattern: path + "/", target: self.chain(second), lines: LineRange(start: call.line, end: call.endLine)))) }
+            default: break
             }
         }
-        if from == nil, ["path", "re_path", "url"].contains(last), arguments.count > 1, let pattern = text(arguments[0]) {
+        if last == "KafkaConsumer" || last == "AIOKafkaConsumer" { line(word(plain.first), isRead: true) }
+        if last == "Route" || last == "WebSocketRoute" { hand(.web, "", path, to: keyword("endpoint", arguments) ?? second) }
+        if last == "CommandHandler" { hand(.message, "chat", path.map { "/" + $0 }, to: second) }
+        if last == "MessageHandler" || last == "CallbackQueryHandler" { hand(.message, "chat", nil, to: second ?? plain.first) }
+        if from == nil, ["path", "re_path", "url"].contains(last), arguments.count > 1, let pattern = path {
             var route = FileFacts.Route(pattern: pattern, lines: LineRange(start: call.line, end: call.endLine))
             if arguments[1].type == "call", arguments[1]["function"]?.text == "include" {
                 let included = arguments[1]["arguments"]?.children.first
@@ -339,6 +457,7 @@ struct FactCollector {
             if facts.declarations[from].isClass {
                 add(Member(name: name, type: made.map(Self.written)), to: from, value: value)
                 if name == "name", let text = text(value) { facts.spiderNames[from] = text }
+                if name == "redis_key", let text = text(value) { facts.redisKeys[from] = text }
             } else {
                 facts.declarations[from].locals.insert(name)
             }

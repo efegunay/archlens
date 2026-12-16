@@ -144,5 +144,49 @@ private final class Project {
     #expect(Set(found) == ["script python load.py --store in file:load.py", "script python work.py in file:work.py", "queue jobs in function:work.py/Worker.run()",
                            "web /shop/ in function:shop/views.py/home()", "web /shop/cart/ in type:shop/views.py/Cart", "web /admin/ in file:site/urls.py",
                            "web POST /buy in function:api.py/buy()", "web /price in function:api.py/price()"])
-    #expect(graph.queues == [Queue(name: "jobs", writers: [.init(id: "function:load.py/start()", line: 7, confirmed: true)], readers: [.init(id: "function:work.py/Worker.run()", line: 4, confirmed: true)])])
+    #expect(graph.queues?.map(\.name) == ["jobs"])
+    #expect(graph.queues?.first?.writers.map(\.programs) == [["file:load.py"]] && graph.queues?.first?.readers.map(\.programs) == [["file:work.py"]])
+}
+
+/// The usual libraries, each written the way its own guide does.
+@Test func findsStartsInOtherLibraries() async throws {
+    let project = try Project([
+        "pyproject.toml": "[project]\nname = \"shop\"\n[project.scripts]\nshop = \"shop.cli:main\"\nshop-sync = 'shop.sync:run'\n\n[tool.x]\nother = \"a.b:c\"\n",
+        "src/shop/__init__.py": "",
+        "src/shop/__main__.py": "from shop.cli import main\nmain()\n",
+        "src/shop/cli.py": "import click\n@click.group()\ndef main(): pass\n@main.command()\ndef add_item(): pass\n@main.command('drop')\ndef remove(): pass\n",
+        "src/shop/sync.py": "def run(): pass\n",
+        "one.py": "import typer\napp = typer.Typer()\n@app.command()\ndef only(): pass\nif __name__ == '__main__':\n    app()\n",
+        "api/main.py": "from fastapi import FastAPI\nfrom .users import router as users_router\napp = FastAPI()\napp.include_router(users_router, prefix='/v1')\n@app.get('/')\nasync def root(): pass\n",
+        "api/users.py": "from fastapi import APIRouter\nfrom .jobs import mail\nrouter = APIRouter(prefix='/users')\n@router.get('')\ndef all(): pass\n@router.post('/{id}/mail')\ndef send(id): mail.delay(id)\n",
+        "api/jobs.py": "from celery import Celery\napp = Celery('shop')\n@app.task\ndef mail(id): pass\n",
+        "web/app.py": "from flask import Flask\nfrom web.blog import blog\ndef create_app():\n    app = Flask(__name__)\n    app.register_blueprint(blog, url_prefix='/news')\n    return app\n",
+        "web/blog.py": "from flask import Blueprint\nblog = Blueprint('blog', __name__, url_prefix='/blog')\n@blog.route('/<id>', methods=['GET', 'POST'])\ndef post(id): pass\n",
+        "rest/urls.py": "router = DefaultRouter()\nrouter.register('people', People)\nurlpatterns = [path('api/', include(router.urls))]\nclass People(ViewSet): pass\n",
+        "bot.py": "import discord\nbot = discord.Bot()\n@bot.command()\nasync def hello(ctx): pass\nbot.run('x')\n",
+        "timer.py": "import schedule\ndef clean(): pass\nschedule.every().day.at('10:30').do(clean)\nwhile True:\n    schedule.run_pending()\n",
+        "cloud.py": "def handler(event, context): pass\n",
+        "plugin.py": "import host\nhost.add_thing(1)\npart = host.Part()\ndef OnInit(): pass\n",
+        "lines/names.py": "TOPIC = 'orders'\n",
+        "lines/out.py": "from kafka import KafkaProducer\nfrom names import TOPIC\nproducer = KafkaProducer()\ndef push(x): producer.send(TOPIC, x)\n",
+        "lines/make.py": "from out import push\nfor x in range(3):\n    push(x)\n",
+        "lines/take.py": "import names\nfrom kafka import KafkaConsumer\nfor x in KafkaConsumer(names.TOPIC): print(x)\n",
+        "rabbit.py": "def go(c):\n    c.basic_publish(exchange='', routing_key='hello', body='x')\n    c.basic_consume(queue='hello', on_message_callback=go)\n",
+        "page view.py": "import streamlit as st\nst.title('x')\n",
+    ])
+    let graph = try await project.graph()
+    let found = Set(graph.nodes.flatMap { node in (node.triggers ?? []).map { "\($0.kind.rawValue) \($0.detail ?? "-") in \(node.id.split(separator: ":")[1])" } })
+    let expected: Set = [
+        "script shop-sync in src/shop/sync.py/run()", "script python -m shop in src/shop/__main__.py", "script shop add-item in src/shop/cli.py/add_item()", "script shop drop in src/shop/cli.py/remove()", "script python one.py in one.py/only()",
+        "script uvicorn api.main:app in api/main.py", "web / in api/main.py/root()", "web /v1/users in api/users.py/all()", "web POST /v1/users/{id}/mail in api/users.py/send()",
+        "script celery -A api.jobs worker in api/jobs.py", "queue mail in api/jobs.py/mail()", "script flask --app web.app run in web/app.py", "web GET, POST /news/<id> in web/blog.py/post()", "web /api/people/ in rest/urls.py/People",
+        "message /hello in bot.py/hello()", "script python bot.py in bot.py", "timer - in timer.py/clean()", "script python timer.py in timer.py", "message - in cloud.py/handler()",
+        "script python lines/make.py in lines/make.py", "script python lines/take.py in lines/take.py", "queue orders in lines/take.py", "queue hello in rabbit.py/go()", "script streamlit run \"page view.py\" in page view.py",
+    ]
+    #expect(found.subtracting(expected) == [])
+    #expect(expected.subtracting(found) == [])
+    let lines = Dictionary(uniqueKeysWithValues: (graph.queues ?? []).map { ($0.name, $0) })
+    #expect(lines["orders"]?.writers.map(\.programs) == [["file:lines/make.py"]] && lines["orders"]?.readers.map(\.programs) == [["file:lines/take.py"]])
+    #expect(lines["mail"]?.writers.map(\.id) == ["function:api/users.py/send()"] && lines["mail"]?.readers.map(\.id) == ["function:api/jobs.py/mail()"])
+    #expect(lines["mail"]?.readers.map(\.programs) == [[]])
 }

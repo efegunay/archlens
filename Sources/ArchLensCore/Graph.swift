@@ -32,6 +32,8 @@ public struct Queue: Codable, Sendable, Equatable {
         public var line: Int
         /// False when only the name of the variable says which queue it is.
         public var confirmed: Bool
+        /// What can be started that leads here: nodes with a trigger.
+        public var programs: [String] = []
 
         public init(id: String, line: Int, confirmed: Bool) { (self.id, self.line, self.confirmed) = (id, line, confirmed) }
     }

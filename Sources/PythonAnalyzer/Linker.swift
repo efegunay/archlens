@@ -7,6 +7,7 @@ struct Linker {
     private(set) var nodes: [Node] = []
     private(set) var edges: [Edge] = []
     private(set) var queues: [Queue] = []
+    private let commands: [(name: String, module: [String], function: String)]
 
     private let files: [FileFacts]
     private let byPath: [String: Int]
@@ -36,8 +37,8 @@ struct Linker {
     }
     private typealias Found = (meaning: Meaning, isSure: Bool)
 
-    init(_ files: [FileFacts]) {
-        self.files = files
+    init(_ files: [FileFacts], commands: [(name: String, module: [String], function: String)] = []) {
+        (self.files, self.commands) = (files, commands)
         byPath = Dictionary(uniqueKeysWithValues: files.enumerated().map { ($1.path, $0) })
         var directories: Set<String> = []
         for file in files {
@@ -132,21 +133,84 @@ struct Linker {
 
     // MARK: What starts code
 
+    /// The text of a name in a queue: written there, or in a constant of this or another file.
+    private func text(_ word: FileFacts.Word?, _ file: Int) -> String? {
+        switch word {
+        case nil: return nil
+        case .text(let text): return text
+        case .name(let chain):
+            if chain.count == 1, let own = files[file].texts[chain[0]] { return own }
+            return holder(chain, file).flatMap { files[$0.file].texts[$0.name] }
+        }
+    }
+
+    /// The file and the name in it of a variable such as `users.router`, also after `import router as users`.
+    private func holder(_ chain: [String], _ file: Int) -> (file: Int, name: String)? {
+        guard let last = chain.last else { return nil }
+        if chain.count == 1 {
+            if files[file].globals.contains(last) { return (file, last) }
+            guard let item = files[file].imports.last(where: { $0.name == last }), let member = item.member,
+                  case .file(let other) = module(item.module, level: item.level, from: file)?.meaning, files[other].globals.contains(member) else { return nil }
+            return (other, member)
+        }
+        guard case .file(let other) = resolve(Array(chain.dropLast()), from: nil, file)?.meaning else { return nil }
+        return (other, last)
+    }
+
     private mutating func findQueues() {
         // `obj.jobs = Queue("jobs")` in a helper names the attribute for every file.
         var shared: [String: Set<String>] = [:]
-        for facts in files { for (variable, name) in facts.queueNames { if let name { shared[variable, default: []].insert(name) } } }
+        for (file, facts) in files.enumerated() { for (variable, name) in facts.queueNames { if let name = text(name ?? nil, file) { shared[variable, default: []].insert(name) } } }
         var found: [String: Queue] = [:]
+        func add(_ name: String, _ id: String, _ line: Int, _ isSure: Bool, _ list: WritableKeyPath<Queue, [Queue.Use]>) {
+            if found[name]?[keyPath: list].contains(where: { $0.id == id }) != true { found[name, default: Queue(name: name)][keyPath: list].append(.init(id: id, line: line, confirmed: isSure)) }
+        }
+        let tasks = Set(files.enumerated().flatMap { file, facts in facts.starts.filter { $0.event == "task" }.map { ids[file][$0.on] } })
         for (file, facts) in files.enumerated() where !Self.isTest(facts.path) {
+            func place(_ from: Int?) -> String { from.map { ids[file][$0] } ?? "file:\(facts.path)" }
             for use in facts.queues {
                 let own = facts.queueNames[use.variable], isSure = use.name != nil || own != nil
-                guard let name = use.name ?? (own != nil ? own! : use.isAttribute && shared[use.variable]?.count == 1 ? shared[use.variable]!.first : nil) else { continue }
-                let place = Queue.Use(id: use.from.map { ids[file][$0] } ?? "file:\(facts.path)", line: use.line, confirmed: isSure)
-                let list = use.isRead ? \Queue.readers : \Queue.writers
-                if found[name]?[keyPath: list].contains(where: { $0.id == place.id }) != true { found[name, default: Queue(name: name)][keyPath: list].append(place) }
+                guard let name = use.name != nil ? text(use.name, file) : own != nil ? text(own!, file)
+                        : use.isAttribute && shared[use.variable]?.count == 1 ? shared[use.variable]!.first : nil else { continue }
+                add(name, place(use.from), use.line, isSure, use.isRead ? \.readers : \.writers)
+            }
+            for send in facts.sends {
+                guard let target = resolve(send.target, from: send.from, file), target.left.isEmpty, case .declaration(let job) = target.meaning, send.queue != nil || tasks.contains(id(job)) else { continue }
+                // Each kind of job is its own line: which one a worker takes is what matters.
+                let name = files[job.file].declarations[job.index].name
+                add(name, place(send.from), send.line, target.isSure, \.writers)
+                add(name, id(job), files[job.file].declarations[job.index].lines.start, target.isSure, \.readers)
+            }
+            for (index, spider) in facts.declarations.enumerated() where spider.isClass && spider.bases.contains(where: { $0.last?.hasPrefix("Redis") == true && $0.last?.hasSuffix("Spider") == true }) {
+                // scrapy-redis waits for addresses in this list.
+                if let name = facts.redisKeys[index] ?? facts.spiderNames[index].map({ $0 + ":start_urls" }) { add(name, ids[file][index], spider.lines.start, true, \.readers) }
             }
         }
         queues = found.values.sorted { $0.name < $1.name }
+    }
+
+    private static func quoted(_ path: String) -> String { path.contains(" ") ? "\"\(path)\"" : path }
+
+    /// `shop.api` for shop/api.py, as a command takes it.
+    private static func dotted(_ path: String) -> String {
+        let name = path.hasSuffix("/__init__.py") ? String(path.dropLast(12)) : String(path.dropLast(3))
+        return (name.hasPrefix("src/") ? String(name.dropFirst(4)) : name).replacingOccurrences(of: "/", with: ".")
+    }
+
+    /// How a server or worker is started that the code only describes.
+    private func servers(_ facts: FileFacts) -> [String] {
+        let path = Self.dotted(facts.path)
+        // `def create_app(): app = Flask(__name__)`
+        let factories = facts.declarations.filter { $0.name == "create_app" || $0.name == "make_app" }.flatMap { $0.instances.values }
+        if factories.contains(where: { $0?.last == "Flask" }) { return ["flask --app \(path) run"] }
+        return facts.instances.sorted { $0.key < $1.key }.compactMap { name, made in
+            switch made?.last {
+            case "FastAPI", "Starlette", "Litestar", "Quart": "uvicorn \(path):\(name)"
+            case "Flask": "flask --app \(path) run"
+            case "Celery": "celery -A \(path) worker"
+            default: nil
+            }
+        }
     }
 
     private mutating func addTriggers() {
@@ -157,29 +221,58 @@ struct Linker {
             trigger.id = "trigger:\(nodes[place].triggers?.count ?? 0):\(id)"
             nodes[place].triggers = (nodes[place].triggers ?? []) + [trigger]
         }
+        // `[project.scripts]` names a command for a function.
+        var named: [Int: String] = [:], taken: Set<String> = []
+        for command in commands {
+            guard let module = module(command.module, level: 0, from: nil), case .file(let file) = module.meaning else { continue }
+            named[file] = command.name
+            guard let index = top[file][command.function], !files[file].starts.contains(where: { $0.event == "command" }) else { continue }
+            add(.script, "command", command.name, to: ids[file][index])
+            taken.insert(ids[file][index])
+        }
         let imported = Set(edges.filter { $0.detail == "import" }.map(\.to))
         for (file, facts) in files.enumerated() where !Self.isTest(facts.path) {
             let fileID = "file:\(facts.path)", name = (facts.path as NSString).lastPathComponent
-            for start in facts.starts {
-                let detail = start.event == "command" ? "python \(facts.path) \(start.detail ?? "")" : start.detail
-                add(start.kind, start.event, detail, to: ids[file][start.on])
+            let run = "python " + (name == "__main__.py" ? "-m " + (facts.path.contains("/") ? Self.dotted(Self.directory(facts.path) + ".py") : ".") : Self.quoted(facts.path))
+            let commands = facts.starts.filter { $0.event == "command" }
+            for start in facts.starts where !taken.contains(ids[file][start.on]) {
+                var event = start.event, detail = start.detail
+                if start.kind == .web {
+                    detail = addresses(of: start.holder, file).first.map { before in
+                        let path = before + (start.detail ?? "")
+                        return (event.isEmpty || event == "GET" ? "" : event + " ") + (path.hasPrefix("/") ? path : "/" + path)
+                    }
+                    event = "route"
+                } else if event == "command" {
+                    // A program with one command does not ask for its name.
+                    let word = commands.count == 1 && facts.instances.values.contains { $0?.last == "Typer" } ? nil : start.detail
+                    detail = [start.holder == "flask" ? "flask" : named[file] ?? run, word].compactMap { $0 }.joined(separator: " ")
+                }
+                add(start.kind, event, detail, to: ids[file][start.on])
             }
-            let hasCommands = facts.starts.contains { $0.event == "command" }
+            for handed in facts.handed {
+                let detail = handed.kind != .web ? handed.detail : (handed.event.isEmpty || handed.event == "GET" ? "" : handed.event + " ") + (handed.detail ?? "")
+                if handed.kind == .web, handed.detail?.hasPrefix("/") != true { continue }
+                if let found = resolve(handed.target, from: handed.from, file), case .declaration(let place) = found.meaning { add(handed.kind, handed.kind == .web ? "route" : handed.event, detail, to: id(place)) }
+            }
+            let servers = servers(facts)
             if facts.path.contains("management/commands/"), let command = top[file]["Command"] {
                 let handle = method("handle", of: Place(file: file, index: command)).map(id) ?? ids[file][command]
                 add(.script, "command", "python manage.py \(name.dropLast(3))", to: handle)
-            } else if let main = facts.main, !hasCommands {
-                add(.script, name == "manage.py" ? "django" : "main", (["python \(facts.path)"] + facts.arguments).joined(separator: " "), to: fileID, lines: main)
-            } else if let loose = facts.loose, !hasCommands, facts.main == nil, !imported.contains(fileID), facts.routes.isEmpty, facts.starts.isEmpty, !Self.isLoaded(facts.path) {
-                add(.script, "file", "python \(facts.path)", to: fileID, lines: loose)
+            } else if let main = facts.main {
+                if commands.isEmpty { add(.script, name == "manage.py" ? "django" : "main", ([run] + facts.arguments).joined(separator: " "), to: fileID, lines: main) }
+            } else if !servers.isEmpty {
+                for server in servers { add(.script, "server", server, to: fileID, lines: LineRange(start: 1, end: facts.lineCount)) }
+            } else if let loose = facts.loose, commands.isEmpty, !imported.contains(fileID), facts.routes.isEmpty, !facts.starts.contains(where: { $0.kind == .web || $0.kind == .queue }), !Self.isLoaded(facts.path) {
+                let isStreamlit = facts.imports.contains { ($0.loads ?? $0.module).first == "streamlit" }
+                add(.script, "file", isStreamlit ? "streamlit run \(Self.quoted(facts.path))" : ([run] + facts.arguments).joined(separator: " "), to: fileID, lines: loose)
             }
-            for (index, declaration) in facts.declarations.enumerated() {
-                if declaration.isClass, declaration.bases.contains(where: { $0.last?.hasSuffix("Spider") == true }), let spider = facts.spiderNames[index] {
-                    let first = ["start_requests", "start", "parse"].compactMap { method($0, of: Place(file: file, index: index)) }.first
-                    add(.script, "scrapy", "scrapy crawl \(spider)", to: first.map(id) ?? ids[file][index])
-                }
-                if declaration.parent == nil, !declaration.isClass, declaration.name == "lambda_handler" { add(.message, "lambda", nil, to: ids[file][index]) }
+            for (index, declaration) in facts.declarations.enumerated() where declaration.isClass && declaration.bases.contains(where: { $0.last?.hasSuffix("Spider") == true }) {
+                guard let spider = facts.spiderNames[index] else { continue }
+                let first = ["start_requests", "start", "parse"].compactMap { method($0, of: Place(file: file, index: index)) }.first
+                add(.script, "scrapy", "scrapy crawl \(spider)", to: first.map(id) ?? ids[file][index])
             }
+            for handler in facts.handlers { add(.message, "lambda", nil, to: ids[file][handler]) }
         }
         for (address, route, file) in addresses() {
             let detail = "/" + address
@@ -187,12 +280,48 @@ struct Linker {
                 add(.web, "path", detail, to: id(place))
             } else { add(.web, "path", detail, to: "file:\(files[file].path)", lines: route.lines) }
         }
-        for queue in queues { for reader in queue.readers { add(.queue, "get", queue.name, to: reader.id) } }
+        findPrograms()
+        for queue in queues { for reader in queue.readers where nodes[places[reader.id]!].triggers?.contains(where: { $0.event == "task" }) != true { add(.queue, "get", queue.name, to: reader.id) } }
+    }
+
+    /// Which programs get to a queue: the code that puts something in it is often in a helper.
+    private mutating func findPrograms() {
+        guard !queues.isEmpty else { return }
+        let functions = Set(nodes.filter { $0.kind == .function }.map(\.id)), makers = Dictionary(nodes.filter { $0.declaration == "init" }.compactMap { node in node.parent.map { ($0, node.id) } }) { first, _ in first }
+        // `resize.delay(id)` does not run `resize` here.
+        let tasks = Set(nodes.filter { $0.triggers?.contains { $0.event == "task" } == true }.map(\.id))
+        let next = Dictionary(grouping: edges.filter { !tasks.contains($0.to) && ($0.kind == .calls || $0.kind == .references && functions.contains($0.to)) }, by: \.from)
+        var programs: [String: Set<String>] = [:]
+        for node in nodes {
+            let starts = (node.triggers ?? []).filter { $0.kind != .queue }
+            guard !starts.isEmpty else { continue }
+            var seen: Set = [node.id], open = [node.id]
+            while let id = open.popLast() {
+                for to in (next[id] ?? []).map(\.to) + [makers[id]].compactMap({ $0 }) where seen.insert(to).inserted { open.append(to) }
+            }
+            for id in seen { programs[id, default: []].insert(node.id) }
+        }
+        for queue in queues.indices {
+            for list in [\Queue.writers, \Queue.readers] {
+                for use in queues[queue][keyPath: list].indices { queues[queue][keyPath: list][use].programs = programs[queues[queue][keyPath: list][use].id]?.sorted() ?? [] }
+            }
+        }
+    }
+
+    /// What comes before the addresses of a router, through every place that takes it in.
+    private func addresses(of router: String?, _ file: Int, depth: Int = 0) -> [String] {
+        guard let router, depth < 5 else { return [""] }
+        let own = files[file].prefixes[router] ?? ""
+        let found = files.indices.flatMap { other in
+            files[other].mounts.filter { mount in mount.target.last.map { _ in holder(mount.target, other).map { $0.file == file && $0.name == router } ?? false } ?? false }
+                .flatMap { mount in addresses(of: mount.on, other, depth: depth + 1).map { $0 + (mount.replaces ? mount.prefix ?? own : (mount.prefix ?? "") + own) } }
+        }
+        return found.isEmpty ? [own] : found
     }
 
     /// Files that a framework or a tool loads, so running them by hand does nothing.
     private static func isLoaded(_ path: String) -> Bool {
-        ["__init__.py", "settings.py", "urls.py", "wsgi.py", "asgi.py", "admin.py", "apps.py", "models.py", "setup.py", "conftest.py"].contains((path as NSString).lastPathComponent) || path.contains("migrations/")
+        ["__init__.py", "settings.py", "urls.py", "wsgi.py", "asgi.py", "admin.py", "apps.py", "models.py", "setup.py", "conftest.py", "noxfile.py", "fabfile.py"].contains((path as NSString).lastPathComponent) || path.contains("migrations/")
     }
 
     /// Every web address of Django's `urlpatterns`, with what comes before it through `include`.
@@ -207,7 +336,9 @@ struct Linker {
             for route in files[file].routes {
                 // `^login/$` is login/.
                 let address = before + route.pattern.replacing(/^\^|\$$/, with: "")
-                if route.included == nil { found.append((address, route, file)) } else if depth < 5, let other = target(route, file) { walk(other, address, depth + 1) }
+                if let router = route.included, router.last == "urls", case let own = files[file].registered.filter({ $0.router == router[0] }), !own.isEmpty {
+                    found += own.map { (address + $0.route.pattern, $0.route, file) }
+                } else if route.included == nil { found.append((address, route, file)) } else if depth < 5, let other = target(route, file) { walk(other, address, depth + 1) }
             }
         }
         for file in files.indices where !included.contains(file) && !Self.isTest(files[file].path) { walk(file, "", 0) }
@@ -384,8 +515,8 @@ struct Linker {
         return directories.contains(path) ? .package(path) : nil
     }
 
-    private func module(_ parts: [String], level: Int, from file: Int) -> Found? {
-        var directory = Self.directory(files[file].path)
+    private func module(_ parts: [String], level: Int, from file: Int?) -> Found? {
+        var directory = file.map { Self.directory(files[$0].path) } ?? ""
         if level > 0 {
             for _ in 1..<level { directory = Self.directory(directory) }
             if parts.isEmpty { return directory.isEmpty ? (.package(""), true) : at(directory).map { ($0, true) } }

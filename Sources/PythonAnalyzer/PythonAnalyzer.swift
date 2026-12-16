@@ -15,12 +15,23 @@ public struct PythonAnalyzer: Analyzer {
         let files = try deepMap(paths) { path in
             FactCollector.collect(path: path, tree: PythonTree(String(decoding: try Data(contentsOf: root.appending(path: path)), as: UTF8.self)))
         }
-        var linker = Linker(files)
+        var linker = Linker(files, commands: Self.commands(in: root))
         linker.link()
         var graph = Graph(metadata: Metadata(root: root.path, language: "python", analyzer: name, filesWithSyntaxErrors: files.filter(\.hasErrors).map(\.path)),
                      nodes: linker.nodes, edges: linker.edges)
         graph.queues = linker.queues.isEmpty ? nil : linker.queues
         return graph
+    }
+
+    /// Commands that installing the project gives: `[project.scripts]`, Poetry's, and `console_scripts`.
+    static func commands(in root: URL) -> [(name: String, module: [String], function: String)] {
+        ["pyproject.toml", "setup.cfg", "setup.py"].flatMap { file -> [(name: String, module: [String], function: String)] in
+            guard let text = try? String(contentsOf: root.appending(path: file), encoding: .utf8) else { return [] }
+            let start = text.range(of: file == "pyproject.toml" ? "(?m)^\\[(project|tool\\.poetry)\\.scripts\\]" : "console_scripts", options: .regularExpression)
+            guard let start else { return [] }
+            let rest = text[start.upperBound...], end = file == "setup.py" ? rest.firstIndex(of: "]") : rest.range(of: "\n[")?.lowerBound
+            return rest[..<(end ?? rest.endIndex)].matches(of: /([\w.\-]+)["']?\s*=\s*["']?([\w.]+):(\w+)/).map { (String($0.1), $0.2.split(separator: ".").map(String.init), String($0.3)) }
+        }
     }
 
     /// The Python files of a project, without its virtual environments.
