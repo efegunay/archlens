@@ -64,20 +64,31 @@ struct Serve: AsyncParsableCommand {
             let file = try sourceFile(path, in: await shown.graph, root: project.root), installed = IDE.installed(for: language)
             guard let ide = id == nil ? installed.first : installed.first(where: { $0.id == id }) else { throw Problem("This IDE is not installed any more. Reload the page.") }
             try await ide.open(file, line: line, root: project.root)
-        }, descriptions: { action, id in
+        }, told: { id, tap, title, place in
+            guard let graph = await shown.graph, let flow = Flow(from: id, tap: tap, in: graph) else { throw Problem("This is not in the project any more. Reload the page.") }
+            guard let telling = Telling(flow, title: title, place: place, in: graph, source: { try? String(contentsOf: project.root.appending(path: $0), encoding: .utf8) }) else { return try JSONEncoder().encode(ToldAnswer()) }
+            if let known = cache.read()[telling.key]?.answer.flatMap(telling.read) { return try JSONEncoder().encode(ToldAnswer(told: known)) }
+            return try JSONEncoder().encode(ToldAnswer(id: await shown.offer(telling), text: Telling.instructions + "\n\n" + telling.text))
+        }, tell: { id in
+            guard let telling = await shown.accept(telling: id) else { throw Problem("The page is old. Reload it to see what would be sent now.") }
+            let answer = try await Claude().answer(to: telling.text, instructions: Telling.instructions, model: "opus")
+            guard let told = telling.read(answer) else { throw Problem("Claude’s answer could not be read. Try again.") }
+            try cache.add([telling.key: Written(answer: answer)])
+            return try JSONEncoder().encode(ToldAnswer(told: told))
+        }, descriptions: { action, id, kinds in
             switch action {
             case "preview":
                 // From the files as they are now, not as they were when the page loaded.
                 let plan = project.plan(try await project.scan())
-                return try JSONEncoder().encode(DescriptionOffer(id: await shown.offer(plan, cache: cache.read()), await shown.preview))
+                return try JSONEncoder().encode(DescriptionOffer(id: await shown.offer(plan, cache: cache.read()), await shown.previews, leftOut: plan.leftOut))
             case "start":
-                guard let (plan, requests) = await shown.accept(id) else {
+                guard let (plan, requests) = await shown.accept(id, Set(kinds.compactMap(DescriptionRequest.Kind.init))) else {
                     throw Problem("This was already started, or the page is old. Reload it to see what would be sent now.")
                 }
                 Task {
                     let found: (any Error)?
                     do {
-                        try await describe(requests, cache: cache) { await shown.describing(done: $0) }
+                        try await describe(requests, cache: cache, read: { plan.read($0, for: $1) }) { await shown.describing(done: $0) }
                         found = nil
                     } catch { found = error }
                     let written = cache.read()
@@ -159,20 +170,30 @@ private actor Shown {
 
     // The same for descriptions: only what was looked at is sent, and only once.
     private var offered: (id: String, plan: DescriptionPlan)?
-    private(set) var preview: DescriptionPreview?
+    private(set) var previews: [DescriptionPreview] = []
     private(set) var progress = DescriptionProgress()
 
     func offer(_ plan: DescriptionPlan, cache: [String: Written]) -> String {
         let id = UUID().uuidString
-        (offered, preview) = ((id, plan), DescriptionPreview(plan, cache: cache))
+        (offered, previews) = ((id, plan), DescriptionRequest.Kind.allCases.map { DescriptionPreview(plan, $0, cache: cache) })
         return id
     }
-    func accept(_ id: String?) -> (DescriptionPlan, [DescriptionRequest])? {
-        guard !progress.running, let offered, offered.id == id, let requests = preview?.requests else { return nil }
-        (self.offered, preview) = (nil, nil)
+    func accept(_ id: String?, _ kinds: Set<DescriptionRequest.Kind>) -> (DescriptionPlan, [DescriptionRequest])? {
+        let requests = previews.filter { kinds.contains($0.kind) }.flatMap(\.requests)
+        guard !progress.running, let offered, offered.id == id, !requests.isEmpty else { return nil }
+        (self.offered, previews) = (nil, [])
         progress = DescriptionProgress(running: true, total: requests.count)
         return (offered.plan, requests)
     }
+    // And for the stories of flows, one by one.
+    private var tellings: [String: Telling] = [:]
+    func offer(_ telling: Telling) -> String {
+        let id = UUID().uuidString
+        tellings[id] = telling
+        return id
+    }
+    func accept(telling id: String) -> Telling? { tellings.removeValue(forKey: id) }
+
     func describing(done: Int) { progress.done = done }
     func described(_ better: Better, undescribed: Int, problem: String?) {
         progress = DescriptionProgress(running: false, done: progress.done, total: progress.total, problem: problem, better: better, undescribed: undescribed)
@@ -243,21 +264,24 @@ private struct DescriptionProgress: Encodable {
 
 /// What the page shows before anything is sent.
 private struct DescriptionOffer: Encodable {
+    struct Kind: Encodable { var kind: DescriptionRequest.Kind, files: [String], characters: Int, tokensToSend: Int, tokensToWrite: Int, requests: Int, text: String }
     var id: String
-    var files: [String]
+    var kinds: [Kind]
     var leftOut: [String]
-    var characters: Int
-    var tokensToSend: Int
-    var tokensToWrite: Int
-    var requests: Int
-    var text: String
     var hasClaude = Claude.isInstalled
 
-    init(id: String, _ preview: DescriptionPreview?) {
-        self.id = id
-        (files, leftOut, requests) = (preview?.files ?? [], preview?.leftOut ?? [], preview?.requests.count ?? 0)
-        (characters, tokensToSend, tokensToWrite, text) = (preview?.characters ?? 0, preview?.tokensToSend ?? 0, preview?.tokensToWrite ?? 0, preview?.text ?? "")
+    init(id: String, _ previews: [DescriptionPreview], leftOut: [String]) {
+        (self.id, self.leftOut) = (id, leftOut)
+        kinds = previews.map { Kind(kind: $0.kind, files: $0.files, characters: $0.characters, tokensToSend: $0.tokensToSend, tokensToWrite: $0.tokensToWrite, requests: $0.requests.count, text: $0.requests.isEmpty ? "" : $0.text) }
     }
+}
+
+/// The story of a flow when Claude wrote it before, else what would be sent for it. Neither for a flow that is too small.
+private struct ToldAnswer: Encodable {
+    var told: Told?
+    var id: String?
+    var text: String?
+    var hasClaude = Claude.isInstalled
 }
 
 /// Where `path` is on this Mac. Only a file of the map: the page cannot open anything else.
@@ -317,8 +341,12 @@ struct MapServer: Sendable {
     let flow: @Sendable (String, Int?) async throws -> Data
     /// Opens a file of the project at a line, in the IDE with this id.
     let open: @Sendable (String, Int?, String?) async throws -> Void
-    /// Claude's descriptions: `preview`, `start` with the preview's id, or `progress`.
-    var descriptions: @Sendable (String, String?) async throws -> Data = { _, _ in throw Problem("Not available") }
+    /// Claude's story of a flow, or what would be sent for it: the flow's id and tap, and what the page calls it and its screen.
+    var told: @Sendable (String, Int?, String, String) async throws -> Data = { _, _, _, _ in throw Problem("Not available") }
+    /// Asks Claude for it, with the id of what was looked at.
+    var tell: @Sendable (String) async throws -> Data = { _ in throw Problem("Not available") }
+    /// Claude's descriptions: `preview`, `start` with the preview's id and the kinds, or `progress`.
+    var descriptions: @Sendable (String, String?, [String]) async throws -> Data = { _, _, _ in throw Problem("Not available") }
     /// Pictures of the screens: `preview`, `start` with the preview's id and the screens to leave out, `stop` or `progress`.
     var screens: @Sendable (String, String?, [String]) async throws -> Data = { _, _, _ in throw Problem("Not available") }
     var picture: @Sendable (String) async -> Data? = { _ in nil }
@@ -407,7 +435,15 @@ struct MapServer: Sendable {
             let isStart = target.hasPrefix("POST")
             guard !isStart || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
             do {
-                return Self.response("200 OK", "application/json", try await descriptions(isStart ? "start" : target.hasSuffix("preview") ? "preview" : "progress", value("id")))
+                return Self.response("200 OK", "application/json", try await descriptions(isStart ? "start" : target.hasSuffix("preview") ? "preview" : "progress", value("id"), query.filter { $0.name == "kind" }.compactMap(\.value)))
+            } catch {
+                return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
+            }
+        case "GET /told", "POST /tell":
+            guard target.hasPrefix("GET") || header("origin") == "http://\(host)" else { return Self.response("403 Forbidden", "text/plain", Data("Unknown page".utf8)) }
+            guard let id = value("id") else { return Self.response("404 Not Found", "text/plain", Data("Not found".utf8)) }
+            do {
+                return Self.response("200 OK", "application/json", try await target.hasPrefix("GET") ? told(id, value("tap").flatMap(Int.init), value("title") ?? "", value("place") ?? "") : tell(id))
             } catch {
                 return Self.response("500 Internal Server Error", "text/plain", Data(error.localizedDescription.utf8))
             }

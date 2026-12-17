@@ -327,7 +327,7 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 
 .seen { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
 .seen > aside { position: sticky; top: 20px; }
-.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px; }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 28px; }
 .relay { display: grid; grid-template-columns: minmax(0, 1fr) 236px minmax(0, 1fr); align-items: center; padding-top: 20px; border-top: 1px solid var(--line); }
 .relay .box { background: var(--well); border-radius: 18px; padding: 18px 20px; min-width: 0; }
 .relay .hold { position: relative; display: grid; justify-items: center; gap: 6px; padding: 0 22px; text-align: center; }
@@ -336,6 +336,9 @@ dialog input[type=search] { height: 60px; border-radius: 0; padding: 0 24px; fon
 @media (max-width: 1100px) { .relay { grid-template-columns: minmax(0, 1fr); gap: 16px; } .relay .hold::before, .relay .hold::after { content: "↓"; } }
 .ways h3 { margin-bottom: 14px; }
 .way { position: relative; display: grid; gap: 14px; }
+/* A tree too deep for its column scrolls by itself. */
+.ways > div { min-width: 0; overflow-x: auto; padding: 4px 4px 12px; }
+.ways .way { grid-template-columns: minmax(190px, 1fr); }
 .way .way { margin: 14px 0 0 22px; padding-left: 26px; }
 .way .way > li::before { content: ""; position: absolute; left: -26px; top: -14px; width: 18px; height: 50px; border: solid var(--wire); border-width: 0 0 1.75px 1.75px; border-radius: 0 0 0 10px; }
 .way .way > li::after { content: ""; position: absolute; left: -15px; top: 31.5px; width: 7px; height: 7px; border: solid var(--wire); border-width: 1.75px 1.75px 0 0; rotate: 45deg; }
@@ -583,6 +586,44 @@ button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
 @media (max-width: 900px) { .vbody { grid-template-columns: minmax(0, 1fr); } .vpick { position: static; } }
 @media (max-width: 760px) { .vrow .id { display: none; } }
 :root[data-motion="off"] .vpage * { transition: none !important; }
+/* Claude's layer: indigo is only used for what Claude made. */
+.by { display: inline-flex; gap: 6px; align-items: center; color: var(--indigo); font-size: 13px; line-height: 18px; font-weight: 500; }
+.by svg { width: 14px; height: 14px; }
+.parts { display: grid; gap: 2px; border-radius: 16px; background: var(--well); padding: 8px 16px; }
+.parts label { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; align-items: baseline; }
+.parts label + label { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.parts input { accent-color: var(--blue); width: 16px; height: 16px; margin: 0; align-self: start; translate: 0 3px; }
+.parts span small { display: block; font-size: 13px; line-height: 18px; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; max-width: 520px; }
+.dots i { width: 12px; height: 12px; border-radius: 4px; background: var(--c, var(--tile)); }
+.dots.busy i { animation: think 1.2s var(--ease) infinite alternate; animation-delay: calc(var(--n) * -90ms); }
+@keyframes think { to { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .dots.busy i { animation: none; } }
+.tidy { display: grid; gap: 14px; justify-items: start; padding: 20px 24px; border-radius: 20px; background: color-mix(in srgb, var(--indigo) 8%, var(--card)); }
+.tidy > p { max-width: 60ch; }
+.tidy details, .told details { width: 100%; }
+.story .box b.name { font-size: 17px; line-height: 23px; color: var(--text); margin: 0; }
+.story .box .dots { margin-top: 6px; }
+.story .box details { font-size: 14px; }
+.story .box details > div { display: grid; gap: 6px; justify-items: start; padding-top: 8px; }
+.found { display: grid; gap: 4px; justify-items: start; width: 100%; margin-top: 8px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--indigo) 8%, var(--card)); }
+.story .box .found p { font-size: 15px; line-height: 20px; }
+.found .ok { color: var(--green); font-size: 13px; line-height: 18px; display: inline-flex; gap: 6px; align-items: center; }
+.found .ok svg { width: 13px; height: 13px; stroke-width: 2.5; }
+.story .box.maybe { background: none; box-shadow: none; border: 1.5px dashed var(--indigo); }
+.story > li.unsure::before { background: none !important; border-left: 2px dashed var(--indigo); }
+.told { display: grid; gap: 20px; }
+.told > p:not(.second) { font-size: 19px; line-height: 27px; max-width: 46em; text-wrap: pretty; }
+.left { border-radius: 14px; background: var(--well); padding: 12px 18px; }
+.left .dots { margin-top: 10px; }
+.left .dots i { opacity: .45; }
+.left ul { display: grid; gap: 12px; padding-top: 12px; }
+.left li > div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.tap[aria-current] .by { color: #fff; }
+.found.unsure { background: none; border: 1.5px dashed var(--indigo); }
+.parts label:has(:disabled) { color: var(--second); }
+.fixes li { display: grid; gap: 2px; padding: 8px 0; }
+.fixes del { color: var(--second); }
 </style>
 </head>
 <body>
@@ -623,6 +664,7 @@ const svg = (tag, attributes, text = "") => {
   return node
 }
 const ICONS = {
+  spark: "M12 3l1.900 6.100L20 11l-6.100 1.900L12 19l-1.900-6.100L4 11l6.100-1.900zM19 17v4M17 19h4", tick: "M5 12.500l4.500 4.500L19 7.500",
   version: "M6 3v18M6 21a0 0 0 0 0 0 0M18 6a2.500 2.500 0 1 0 0 .01M18 8.500c0 5-12 3-12 8M6 6a2.500 2.500 0 1 0 0 .01",
   home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", how: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", phone: "M7 2h10v20H7zM11 18.500h2", person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-9 16-9 16 0", apps: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   queue: "M4 6h16M4 12h16M4 18h16", database: "M12 3c4.400 0 8 1.300 8 3s-3.600 3-8 3-8-1.300-8-3 3.600-3 8-3zM4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3", map: "M3 3h18v18H3zM3 10h10M13 3v18M13 14h8", screens: "M3 4h13v10H3zM8 18h13V8",
@@ -702,7 +744,7 @@ const xcode = (path, line) => el("button", { className: "xcode", title: "Open in
 /** What the server sent, and what the pages need of it. */
 let D, nodes
 /** What the person chose on the pages; gone after a reload. */
-const ui = { view: "Step by step", filter: "", screen: null, zoom: null, hot: false, tests: false, app: null, keep: false }
+const ui = { view: "Step by step", filter: "", screen: null, zoom: null, hot: false, tests: false, app: null, keep: false, sorted: true, want: { parts: true, pages: true, texts: false } }
 
 const ancestor = (node, ...kinds) => {
   while (node && !kinds.includes(node.kind)) node = nodes.get(node.parent)
@@ -765,17 +807,16 @@ function load(data) {
   const ownerOf = node => { const type = ancestor(node, "type", "screen"); return nodes.get(extended.get(type?.id)) ?? type ?? node }
   D.ownerOf = ownerOf
   D.fromNames = D.plain
-  useBetter()
   nameJobs()
+  useBetter()
   D.fileName = file => D.plain.names[`file:${file.path}`] ?? file.name
   const reach = reachOf([...links, ...graph.callbacks ?? []])
   D.missing = new Set()
-  D.taps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
+  D.allTaps = graph.nodes.filter(node => node.taps && fileOf(node) && !moduleOf(node).test).flatMap(node => node.taps.map((tap, index) =>
     ({ ...tap, index, node, owner: ownerOf(node), module: moduleOf(node), line: tap.lines.start, kinds: reach(node, tap) })))
 
   // A drag that ends is in the list of gestures, not of buttons.
   D.dragOf = tap => tap.hint?.trigger === "onEnded" ? tap.node.triggers?.find(each => each.kind === "gesture" && each.lines.start <= tap.line && tap.line <= each.lines.end) : null
-  D.buttons = D.taps.filter(tap => !D.dragOf(tap))
   const triggers = graph.nodes.filter(node => node.triggers && fileOf(node) && !moduleOf(node).test)
     .flatMap(node => node.triggers.map(each => ({ ...each, node, owner: ownerOf(node), module: moduleOf(node), line: each.lines.start })))
   // Something to run instead of an app to look at: a script, a command line tool or a server. An example can still have a screen.
@@ -784,7 +825,7 @@ function load(data) {
   // A worker that waits for a queue is started by its command; the queue alone does not start it.
   D.starts = triggers.filter(each => !["django", "server"].includes(each.event) && !(each.kind === "queue" && each.event === "get"))
   D.launches = D.runs ? triggers : []
-  for (const each of D.starts) Object.assign(each, startNames(each))
+  pickTaps()
 
   D.changes = impact?.changeSet.changes ?? []
   D.commits = impact?.changeSet.commits ?? []
@@ -805,11 +846,21 @@ function load(data) {
   D.tests = new Set([...D.changes.filter(inTests), ...hit.filter(each => each.isTest)].map(each => each.path)).size
   const added = new Set(D.changes.filter(change => change.status === "added").map(change => change.id))
   D.screens = (impact?.screens ?? []).map(screen => ({ ...screen, node: nodes.get(screen.id), module: moduleOf(nodes.get(screen.id)), isNew: added.has(screen.id),
-    tap: screen.tap && D.taps.find(tap => tap.node.id === screen.tap.id && tap.index === screen.tap.index) }))
+    tap: screen.tap && D.allTaps.find(tap => tap.node.id === screen.tap.id && tap.index === screen.tap.index) }))
   const changers = [D.commits.length && plural(D.commits.length, "commit"), D.uncommitted && "your uncommitted work"].filter(Boolean)
   D.range = changers.length ? listed(changers) : "the compared code"
 
 }
+
+/** What the pages list: everything, without what Claude left out as not used. */
+function pickTaps() {
+  D.taps = D.allTaps.filter(tap => !unusedWhy(tap))
+  D.buttons = D.taps.filter(tap => !D.dragOf(tap))
+  D.meeting = null
+  for (const each of D.starts) Object.assign(each, startNames(each))
+}
+const tapKey = tap => `${tap.node.id}|${tap.index}`
+const unusedWhy = tap => D.unused[tap.owner.id] ?? D.unused[tapKey(tap)]
 
 /** Python has no build: there each link is sure or a guess by itself. */
 const sureLinks = () => D.links.filter(edge => edge.source === "index").length
@@ -1354,6 +1405,8 @@ function actionsFor(apps, drawn) {
     && (first ? tap.kinds.includes("network") && !tap.kinds.some(kind => kind === "keychain" || kind === "settings") : tap.kinds.some(kind => kind !== "state")))
   return [...group(own, tap => tap.owner.id).values()].map(taps => taps.find(tap => tap.title) ?? taps[0]).sort((a, b) => !a.title - !b.title || (meeting().get(a.owner.id)?.place ?? Infinity) - (meeting().get(b.owner.id)?.place ?? Infinity)).slice(0, 5)
 }
+/** What a step does. Between Claude's parts, their own sentence says more than one made from the name of a function. */
+const stopSays = (id, part) => isClaudeMap() && !D.better.purposes[id] ? part.purpose : purposeOf(id)
 /** The stops of an action on a drawn map: `{ part, line, back, text }`. From the other app on it is the usual way: no code says which message it is. */
 function stopsOf(tap, flow, drawn) {
   const steps = new Map(), partOf = id => { for (let node = nodes.get(id); node; node = nodes.get(node.parent)) { const type = D.ownerOf(node).id, part = D.plain.parts.find(part => part.types.includes(type)); if (part) return part } }
@@ -1362,7 +1415,7 @@ function stopsOf(tap, flow, drawn) {
   for (const [part, own] of steps) {
     const before = stops.findLast(stop => line(stop.part.id, part.id) || line(part.id, stop.part.id))
     if (stops.length && !before) continue
-    stops.push({ part, from: before?.part.id, text: stops.length ? purposeOf(own[0].id) : `You use “${tapName(tap)}” on ${plainName(tap.owner.id)}.` })
+    stops.push({ part, from: before?.part.id, text: stops.length ? stopSays(own[0].id, part) : `You use “${tapName(tap)}” on ${plainName(tap.owner.id)}.` })
   }
   const cross = crossing(), over = cross && stops.some(stop => stop.part.id === cross.from) && drawn.spots.has(cross.to)
   if (over) {
@@ -1451,13 +1504,13 @@ const svgArrow = () => { const line = svg("svg", { class: "i", viewBox: "0 0 56 
 const HOW = { WindowGroup: "opens first", MenuBarExtra: "menu bar", Window: "window", Settings: "settings", NavigationLink: "goes to", navigationDestination: "goes to", NSHostingView: "shows", NSHostingController: "shows",
   UIHostingController: "shows", sheet: "pop-up", fullScreenCover: "full screen", popover: "small pop-up", Tab: "tab", inside: "part of it" }
 const SCENES = ["WindowGroup", "MenuBarExtra", "Window", "Settings"]
-const ways = () => D.graph.edges.filter(edge => edge.kind === "navigates")
+const ways = () => D.graph.edges.filter(edge => edge.kind === "navigates" && !D.unused[edge.to] && !D.unused[edge.from])
 /** How the screens of one app open each other: `roots`, and `kids(id)` with `{ id, way }`. Null when no way between them was found. */
 function screenWays(app) {
   const own = ways().filter(edge => moduleOf(nodes.get(edge.from))?.id === app.id), from = group(own, edge => edge.from)
   if (!own.length) return null
   const scenes = own.filter(edge => SCENES.includes(edge.detail)).sort((a, b) => SCENES.indexOf(a.detail) - SCENES.indexOf(b.detail))
-  const inside = group(D.graph.edges.filter(edge => ["calls", "references"].includes(edge.kind) && nodes.get(edge.to)?.kind === "screen" && from.has(edge.to) && D.ownerOf(nodes.get(edge.from)).id !== edge.to)
+  const inside = group(D.graph.edges.filter(edge => ["calls", "references"].includes(edge.kind) && nodes.get(edge.to)?.kind === "screen" && !D.unused[edge.to] && from.has(edge.to) && D.ownerOf(nodes.get(edge.from)).id !== edge.to)
     .map(edge => ({ id: edge.to, way: "inside", owner: D.ownerOf(nodes.get(edge.from)).id })), each => each.owner)
   const all = id => [...(from.get(id) ?? []).map(edge => ({ id: edge.to, way: edge.detail })), ...inside.get(id) ?? []]
   // Nearest first: a screen is drawn once, where a person meets it first.
@@ -1893,20 +1946,26 @@ function explain() {
 
 /** `offer` is what would be sent, while the person looks at it; `progress` while Claude writes. */
 const texts = { offer: null, progress: null, problem: null, loading: false }
-const hasBetter = () => ["names", "purposes", "words", "parts"].some(kind => Object.keys(D.better[kind]).length)
+const hasBetter = () => D.better.sorted.length > 0 || ["names", "purposes", "words", "parts", "taps"].some(kind => Object.keys(D.better[kind]).length)
 /** Off until there are texts, which only the person can ask for: here, or with `archlens describe`. */
 const isBetter = () => hasBetter() && localStorage.better !== "off"
-/** Claude's texts over the ones made from names, or only those. */
+const isClaudeMap = () => isBetter() && D.better.sorted.length > 0 && ui.sorted
+const by = text => el("span", { className: "by" }, icon("spark"), text)
+/** Claude's texts, names and parts over the ones made from the code, or only those. */
 function useBetter() {
-  const { fromNames, better } = D
-  D.plain = !isBetter() ? fromNames : { ...fromNames, names: { ...fromNames.names, ...better.names }, purposes: { ...fromNames.purposes, ...better.purposes }, words: { ...fromNames.words, ...better.words },
-    parts: fromNames.parts.map(part => better.parts[part.id] ? { ...part, purpose: better.parts[part.id] } : part) }
+  const { fromNames, better } = D, on = isBetter(), taps = { ...fromNames.taps }
+  for (const [place, name] of Object.entries(on ? better.taps : {})) { const cut = place.lastIndexOf("|"), id = place.slice(0, cut); if (taps[id]) (taps[id] = [...taps[id]])[place.slice(cut + 1)] = name }
+  D.unused = on ? better.unused : {}
+  D.plain = !on ? fromNames : { ...fromNames, taps, names: { ...fromNames.names, ...better.names }, purposes: { ...fromNames.purposes, ...better.purposes }, words: { ...fromNames.words, ...better.words }, summary: better.summary ?? fromNames.summary, apps: fromNames.apps.map(app => ({ ...app, name: better.names[app.id] ?? app.name })),
+    ...isClaudeMap() ? { parts: better.sorted, links: better.links, path: [] } : { parts: fromNames.parts.map(part => better.parts[part.id] ? { ...part, purpose: better.parts[part.id] } : part) } }
+  if (D.starts) pickTaps()
 }
-const askServer = async (path, options) => {
-  const answer = await fetch(`/descriptions/${path}`, options).catch(() => { throw new Error(STOPPED) })
+const askJSON = async (path, options) => {
+  const answer = await fetch(path, options).catch(() => { throw new Error(STOPPED) })
   if (!answer.ok) throw new Error(await answer.text())
   return answer.json()
 }
+const askServer = (path, options) => askJSON(`/descriptions/${path}`, options)
 async function offerTexts(draw) {
   Object.assign(texts, { loading: true, problem: null })
   draw()
@@ -1914,11 +1973,11 @@ async function offerTexts(draw) {
   texts.loading = false
   draw()
 }
-async function writeTexts(draw) {
+async function writeTexts(kinds, draw) {
   const { id } = texts.offer
   texts.offer = null
   try {
-    texts.progress = await askServer(`start?id=${id}`, { method: "POST" })
+    texts.progress = await askServer(`start?id=${id}${kinds.map(({ kind }) => `&kind=${kind}`).join("")}`, { method: "POST" })
     localStorage.better = "on"
     draw()
     await followTexts()
@@ -1940,41 +1999,160 @@ async function followTexts() {
   ui.keep = true
   render()
 }
+const JOBS = { parts: ["The big parts of the app", "Sorts everything into a few parts with a job. Sends the names and first comments of all types."],
+  pages: ["Screens and buttons", "Corrects names, says what each screen is for and leaves out what is not used. Sends the code of buttons without a text."],
+  texts: ["A sentence for every file and function", "Sends names, comments and the first lines of functions."] }
+/** What Claude says differently from the names in the code, and what it left out. */
+function corrections() {
+  const { better, fromNames } = D
+  const names = Object.entries(better.names).filter(([id, name]) => ["type", "screen"].includes(nodes.get(id)?.kind) && fromNames.names[id] !== name).map(([id, name]) => ({ from: fromNames.names[id], name, open: () => go("file", nodes.get(id).path) }))
+  const taps = D.allTaps.filter(tap => better.taps[tapKey(tap)] && !unusedWhy(tap)).map(tap => ({ from: fromNames.taps[tap.node.id][tap.index], name: better.taps[tapKey(tap)], where: plainName(tap.owner.id), open: () => openTap(tap) })).filter(each => each.from !== each.name)
+  const unused = [...Object.keys(better.unused).filter(id => nodes.has(id)).map(id => ({ name: plainName(id), why: better.unused[id], path: nodes.get(id).path, line: nodes.get(id).lineRange.start })),
+    ...D.allTaps.filter(tap => better.unused[tapKey(tap)] && !better.unused[tap.owner.id]).map(tap => ({ name: `${tapName(tap)} on ${plainName(tap.owner.id)}`, why: better.unused[tapKey(tap)], path: tap.node.path, line: tap.line }))]
+  const fixed = [...names, ...taps].sort((a, b) => a.name.localeCompare(b.name)), list = (title, text, items, row) => items.length ? el("details", {}, el("summary", { textContent: title }), note(text), el("div", { className: "fixes" }, ...rows(items, 12, row))) : null
+  return [list(plural(fixed.length, "corrected name"), "The old name is the one that ArchLens made from the code.", fixed, ({ from, name, where, open }) =>
+      el("li", {}, el("button", { className: "link", style: "justify-self:start;text-align:left", textContent: name, onclick: open }), el("small", {}, where ? `on ${where}, was ` : "was ", el("del", { textContent: from })))),
+    list(`${plural(unused.length, "thing")} left out`, "ArchLens checked in the code that nothing uses them. They are only left out of these pages: your code is never changed.", unused, ({ name, why, path, line }) =>
+      el("li", {}, el("span", { textContent: name }), el("small", {}, why, " ", xcode(path, line))))]
+}
 /** The switch, what would be sent, and how far Claude is. Nothing is sent before "Generate". */
 function describing() {
   const box = el("div", { className: "explain", id: "describing", style: "gap:20px" })
   const draw = () => {
     const { offer, progress, problem, loading } = texts, on = isBetter(), count = D.undescribed, busy = loading || !!progress
+    const picked = offer?.kinds.filter(each => each.requests && ui.want[each.kind]) ?? [], sum = of => picked.reduce((all, each) => all + each[of], 0)
     const change = event => {
       if (!event.target.checked) { localStorage.better = "off"; texts.offer = texts.problem = null }
       else if (hasBetter()) localStorage.better = "on"
       else return offerTexts(draw)
       useBetter()
-      draw()
+      ui.keep = true
+      render()
     }
-    const cancel = btn("Cancel", () => { texts.offer = null; draw() }), thousand = number => `${Math.max(1, Math.round(number / 1000)).toLocaleString("en")},000`
+    const cancel = btn("Cancel", () => { texts.offer = null; draw() }), thousand = number => `${Math.max(1, Math.round(number / 1000)).toLocaleString("en")},000`, size = characters => `${Math.ceil(characters / 1024).toLocaleString("en")} KB`
     box.replaceChildren(...[
-      el("label", { className: "bar spread" }, el("span", {}, el("b", { textContent: "Better descriptions with Claude" }), el("br"), el("span", { className: "second", textContent: on ? "Claude wrote the descriptions. It can be wrong."
-        : offer || busy ? "Not on yet." : "Off. The descriptions are made from names in the code, on this Mac." })), el("input", { type: "checkbox", className: "switch", checked: on || busy || !!offer, disabled: busy, onchange: change, data: { role: "switch" } })),
+      el("label", { className: "bar spread" }, el("span", {}, el("b", { textContent: "Make it clearer with Claude" }), el("br"), el("span", { className: "second", textContent: on ? "On, for every page. Claude can be wrong. Links between parts come from the code."
+        : offer || busy ? "Not on yet." : "Off. Everything is made from the code, on this Mac." })), el("input", { type: "checkbox", className: "switch", checked: on || busy || !!offer, disabled: busy, onchange: change, data: { role: "switch" } })),
       problem ? notice(problem) : null,
       loading ? note("Finding what would be sent…") : null,
-      progress ? el("div", { className: "block", style: "gap:8px", data: { "aria-live": "polite" } }, note(`Claude is writing: ${progress.done} of ${progress.total} done. You can look around; keep ArchLens running.`),
+      progress ? el("div", { className: "block", style: "gap:8px", data: { "aria-live": "polite" } }, note(`Claude is working: ${progress.done} of ${progress.total} done. You can look around; keep ArchLens running.`),
         el("div", { className: "meter" }, el("i", { style: `width:${Math.max(3, progress.done / Math.max(1, progress.total) * 100)}%` }))) : null,
-      offer && !offer.requests ? el("div", { className: "bar" }, note("Everything is already described."), cancel) : null,
-      offer?.requests ? el("div", { className: "block", style: "gap:16px" },
-        el("p", { textContent: `Send parts of ${plural(offer.files.length, "file")} to Anthropic?` }),
-        note(`${Math.ceil(offer.characters / 1024).toLocaleString("en")} KB in ${plural(offer.requests, "request")}: roughly ${thousand(offer.tokensToSend)} tokens to send and ${thousand(offer.tokensToWrite)} for the answers. It counts toward your Claude plan. Nothing is sent until you press Generate.`),
+      offer && !offer.kinds.some(each => each.requests) ? el("div", { className: "bar" }, note("Everything is up to date."), cancel) : null,
+      offer?.kinds.some(each => each.requests) ? el("div", { className: "block", style: "gap:16px" },
+        el("p", { textContent: "What should Claude do? This goes to Anthropic and counts toward your Claude plan." }),
+        el("div", { className: "parts" }, offer.kinds.map(each => el("label", {}, el("input", { type: "checkbox", checked: picked.includes(each), disabled: !each.requests, onchange: event => { ui.want[each.kind] = event.target.checked; draw() } }),
+          el("span", {}, JOBS[each.kind][0], el("small", { textContent: JOBS[each.kind][1] })), el("small", { className: "num", textContent: each.requests ? `${size(each.characters)}${each.requests > 1 ? `, ${each.requests} requests` : ""}` : "Up to date" })))),
+        note(picked.length ? `${size(sum("characters"))} in ${plural(sum("requests"), "request")}: roughly ${thousand(sum("tokensToSend"))} tokens to send and ${thousand(sum("tokensToWrite"))} for the answers. Nothing is sent until you press Generate. After an edit, only what changed is asked again.` : "Pick at least one."),
+        note("The steps of a button are not part of this. They are sent one button at a time, when you press “Tidy up with Claude” there."),
         offer.leftOut.length ? note(`Never sent, because the names sound secret: ${offer.leftOut.map(base).join(", ")}.`) : null,
         offer.hasClaude ? null : notice("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again."),
-        el("details", {}, el("summary", { textContent: "See the files" }), el("pre", { textContent: offer.files.join("\n"), tabIndex: 0 })),
-        el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { textContent: offer.text, tabIndex: 0 })),
-        el("div", { className: "bar", style: "gap:12px" }, el("button", { className: "btn first", textContent: "Generate", disabled: !offer.hasClaude, onclick: () => writeTexts(draw) }), cancel)) : null,
-      on && count && !offer && !busy ? el("div", { className: "bar", style: "gap:12px" }, note(`${plural(count, "file")} changed.`), more("Update descriptions?", () => offerTexts(draw))) : null,
+        picked.length ? el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { textContent: picked.map(each => each.text).join("\n\n"), tabIndex: 0 })) : null,
+        el("div", { className: "bar", style: "gap:12px" }, el("button", { className: "btn first", textContent: "Generate", disabled: !offer.hasClaude || !picked.length, onclick: () => writeTexts(picked, draw) }), cancel)) : null,
+      ...on && !offer && !busy ? corrections() : [],
+      on && !offer && !busy ? el("div", { className: "bar", style: "gap:12px" }, count ? note(`${plural(count, "file")} changed.`) : null, more(count ? "Update?" : "What else can Claude do?", () => offerTexts(draw))) : null,
     ].filter(Boolean))
   }
   box.draw = draw
   draw()
   return box
+}
+
+// MARK: Claude's parts and stories
+
+const mapPick = () => isBetter() && D.better.sorted.length ? el("div", { className: "seg", style: "justify-self:start", data: { role: "group", "aria-label": "Who sorted the parts" } }, [["Sorted by Claude", true], ["From the code", false]].map(([text, on]) =>
+  el("button", { textContent: text, data: { "aria-pressed": String(ui.sorted === on) }, onclick: () => { ui.sorted = on; ui.app = null; ui.follow = null; useBetter(); go("how") } }))) : null
+/** Claude's parts in the same rows. Lines are counted in the code: the two strongest ways out of each part, without the weaker ones that would cross them. */
+function claudeMap(picked) {
+  const { parts, links } = D.plain, left = 132, W = 1048, pad = 16, inner = 24, top = 20, h = 150, gap = 64, spots = new Map(), boxes = [], lines = [], partBoxes = new Map(), app = { id: "claude" }
+  const rows = Object.keys(LAYERS).filter(layer => parts.some(part => part.layer === layer))
+  boxes.push(el("div", { className: "lane", style: at(left, 0, W - left, top + rows.length * (h + gap) - gap + pad) }))
+  rows.forEach((layer, row) => {
+    const own = parts.filter(part => part.layer === layer), w = (W - left - pad * 2 - inner * (own.length - 1)) / own.length, y = top + row * (h + gap), [name, text] = LAYERS[layer]
+    boxes.push(el("div", { className: "rowname", style: at(0, y + h / 2 - 20, left - 16) }, el("b", { textContent: name }), el("small", { textContent: text })))
+    own.forEach((part, index) => {
+      const spot = { x: left + pad + index * (w + inner), y, w, h, row, app }, box = partBox(part, spot.x, y, w, h, false, picked)
+      spots.set(part.id, spot); partBoxes.set(part.id, box); boxes.push(box, changedTypes(part).length ? stampAt(spot.x + w, y) : null)
+    })
+  })
+  const down = [...spots].flatMap(([id, a]) => links.filter(link => link.from === id && spots.get(link.to)?.row === a.row + 1).sort((x, y) => y.count - x.count).slice(0, 2)).sort((x, y) => y.count - x.count).reduce((kept, link) => {
+    const [x, to] = [link.from, link.to].map(id => spots.get(id).x)
+    return kept.some(other => spots.get(other.from).row === spots.get(link.from).row && (spots.get(other.from).x - x) * (spots.get(other.to).x - to) < 0) ? kept : [...kept, link]
+  }, [])
+  // Each line has a place of its own on both boxes and in the gap between the rows.
+  const outs = group(down, link => link.from), ins = group(down, link => link.to), lanes = group(down, link => spots.get(link.from).row)
+  for (const all of outs.values()) all.sort((x, y) => spots.get(x.to).x - spots.get(y.to).x)
+  for (const all of ins.values()) all.sort((x, y) => spots.get(x.from).x - spots.get(y.from).x)
+  // Lines to the right turn earlier the further right they start, lines to the left the other way round: then none crosses another.
+  for (const all of lanes.values()) {
+    const turn = link => spots.get(link.from).x + spots.get(link.from).w / 2 - spots.get(link.to).x - spots.get(link.to).w / 2
+    all.sort((x, y) => spots.get(x.from).x - spots.get(y.from).x || spots.get(x.to).x - spots.get(y.to).x)
+    const right = all.filter(link => turn(link) < 0).reverse(), left = all.filter(link => turn(link) >= 0)
+    all.splice(0, all.length, ...right, ...left)
+  }
+  const port = (spot, all, link) => spot.x + spot.w * (all.indexOf(link) + 1) / (all.length + 1)
+  for (const link of down) {
+    const a = spots.get(link.from), b = spots.get(link.to), x = port(a, outs.get(link.from), link), to = port(b, ins.get(link.to), link), all = lanes.get(a.row), mid = a.y + h + 12 + (gap - 28) * (all.indexOf(link) + 1) / (all.length + 1)
+    lines.push({ points: Math.abs(x - to) < 3 ? [[x, a.y + h], [x, b.y]] : [[x, a.y + h], [x, mid], [to, mid], [to, b.y]], kind: link.isGuess ? "name" : "", from: link.from, to: link.to })
+  }
+  let height = top + rows.length * (h + gap) - gap + pad
+  for (const [index, shared] of parts.filter(part => part.layer === "shared").entries()) {
+    boxes.push(index ? null : el("div", { className: "rowname", style: at(0, height + 36, left - 16) }, el("b", { textContent: "Shared" }), el("small", { textContent: "used by every part" })),
+      el("button", { className: "band", style: at(left, height + 20, W - left, 72), onclick: () => { ui.keep = true; go("how", shared.id) } }, el("b", { textContent: shared.name }), el("span", { className: "second", textContent: shared.purpose })))
+    height += 92
+  }
+  return Object.assign(board(W, height, boxes, lines), { spots, lines, boxes: partBoxes, width: W, height, guessed: lines.some(line => line.kind.includes("name")) })
+}
+
+const KIND_COLOR = step => { const kind = step?.effects?.find(effect => effect.kind !== "state")?.kind ?? step?.effects?.[0]?.kind; return kind ? COLORS[kind] ?? "var(--blue)" : null }
+const dotsOf = (ids, all) => el("div", { className: "dots", data: { "aria-hidden": "true" } }, ids.map((id, n) => el("i", { style: `--n:${n};${KIND_COLOR(all.get(id)) ? `--c:${KIND_COLOR(all.get(id))}` : ""}`, data: { "data-id": id } })))
+/** Every step of a flow once, with everything it does. */
+function piecesOf(flow) {
+  const steps = new Map(), put = (id, step) => { const old = steps.get(id); steps.set(id, { ...step, effects: [...old?.effects ?? [], ...step.effects ?? []], order: old?.order ?? steps.size }) }
+  const walk = step => { for (const next of step.steps) { put(next.id, next); walk(next) } for (const helper of step.helpers) if (!steps.has(helper.id)) put(helper.id, helper) }
+  walk(flow.start)
+  return steps
+}
+
+/** The offer over a flow that Claude has not told yet. The dots are its steps; they move into Claude's stages. */
+function tidyCard(offer, all, done) {
+  const box = el("section", { className: "tidy" }), dots = dotsOf([...all.keys()], all), problem = el("div", { data: { "aria-live": "polite" } })
+  const start = Object.assign(btn("Tidy up with Claude", async () => {
+    dots.classList.add("busy"); start.disabled = true; start.textContent = "Claude is reading…"; problem.replaceChildren()
+    try {
+      const { told } = await askJSON(`/tell?id=${offer.id}`, { method: "POST" }), from = new Map([...dots.children].map(dot => [dot.dataset.id, dot.getBoundingClientRect()])), isHere = box.isConnected
+      done(told)
+      if (!isHere || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+      for (const dot of document.querySelectorAll(".told .dots i")) {
+        const a = from.get(dot.dataset.id), b = dot.getBoundingClientRect()
+        if (a && b.width) dot.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: "none" }], { duration: 700, delay: Number(dot.style.getPropertyValue("--n")) * 12, easing: "cubic-bezier(.3, 1.2, .4, 1)", fill: "backwards" })
+      }
+    } catch (error) { dots.classList.remove("busy"); start.textContent = "Tidy up with Claude"; problem.replaceChildren(notice(`${error.message} Open this page again to try once more.`)) }
+  }, true), { disabled: !offer.hasClaude })
+  box.append(el("p", {}, `This runs ${plural(all.size, "piece")} of code. Claude can tell it in a few steps and leave out the rest.`), dots, problem,
+    el("div", { className: "bar", style: "gap:12px" }, start, el("small", { textContent: offer.hasClaude ? `Sends ${Math.ceil(offer.text.length / 1024)} KB to Anthropic: names, comments and a few single lines of code.` : "The claude command was not found. Install Claude Code and run claude once to sign in." })),
+    el("details", {}, el("summary", { textContent: "See exactly what is sent" }), el("pre", { tabIndex: 0, textContent: offer.text })))
+  return box
+}
+
+function claudeStory(flow, told, all, says, kind) {
+  const code = id => { const node = nodes.get(id); return el("button", { className: "xcode", title: "Open in IDE", onclick: () => openInIDE(node.path, node.lineRange.start) }, fullName(node)) }
+  const place = (path, line) => el("button", { className: "xcode", title: "Open in IDE", onclick: () => openInIDE(path, line) }, `${base(path)}:${line}`)
+  const found = link => el("div", { className: "found" + (link.isFound ? "" : " unsure") }, by(link.isFound ? "Claude found this link" : "AI suggestion"), el("p", { textContent: link.text }), code(link.to),
+    link.isFound ? el("span", { className: "ok" }, icon("tick"), "This line is in the code:", place(link.path, link.line)) : el("small", {}, "More than one function has this name, so ArchLens can’t confirm it. ", place(link.path, link.line)))
+  const maybe = each => el("li", { className: "unsure" }, el("div", { className: "box maybe" }, by("AI suggestion"), el("p", { textContent: each.text }), el("small", { textContent: "No line in the code shows this." })))
+  const items = told.stages.flatMap((stage, index) => {
+    const effects = stage.steps.flatMap(id => all.get(id)?.effects ?? []), marks = stage.steps.some(id => isNew(all.get(id)?.mark))
+    return [el("li", {}, el("div", { className: "box" }, stage.only ? el("span", { className: "when", textContent: sentence(stage.only) }) : null,
+      el("p", {}, el("b", { className: "num", textContent: index + 1 }), el("b", { className: "name", textContent: stage.name }), marks ? [" ", el("span", { className: "mark now", textContent: "Changed" })] : null), el("span", { className: "second", textContent: stage.text }),
+      told.links.filter(link => link.stage === stage.name).map(found),
+      el("details", {}, el("summary", {}, plural(stage.steps.length, "piece") + " of code"), el("div", {}, stage.steps.map(code))), dotsOf(stage.steps, all)),
+    el("div", { className: "pills" }, storyTold(effects).map(pill))), ...told.maybe.filter(each => stage.steps.includes(each.after)).map(maybe)]
+  })
+  const left = told.left.reduce((sum, group) => sum + group.steps.length, 0)
+  return el("div", { className: "told" }, by("Told by Claude"), el("p", { textContent: told.summary }),
+    el("ol", { className: "story" }, el("li", {}, el("div", { className: "box begin", style: `--c:${STARTS[kind].color}` }, el("p", {}, el("b", { textContent: "Starts" }), says)), el("div", { className: "pills" })), items),
+    left ? el("div", { className: "left" }, el("details", {}, el("summary", { textContent: `Claude left out ${plural(left, "piece")} of code` }), el("ul", {}, told.left.map(group => el("li", {}, el("b", { textContent: sentence(group.why) }), el("div", {}, group.steps.map(code)))))), dotsOf(told.left.flatMap(group => group.steps), all)) : null,
+    note("Claude chose, ordered and named the steps, and can be wrong. The pieces of code and the coloured squares come from ArchLens. “Step by step” shows it without Claude."))
 }
 
 // MARK: Pictures of the screens
@@ -2557,13 +2735,13 @@ const pages = {
   how(id) {
     const { apps, parts } = D.plain, part = parts.find(part => part.id === id)
     if (part?.app && ui.app !== part.app && !mainApps().some(app => app.id === part.app)) ui.app = part.app
-    const one = apps.find(app => app.id === ui.app) ?? (apps.length === 1 ? apps[0] : null), shown = one ? [one] : mainApps(), drawn = layers(shown, { each: one ? 2 : 1, picked: id, live: true }), trip = journey(drawn, shown)
-    const tabs = apps.length > 1 ? el("div", { className: "seg", style: "flex-wrap:wrap;justify-self:start", data: { role: "group", "aria-label": "Show" } }, [null, ...apps].map(app =>
+    const one = apps.find(app => app.id === ui.app) ?? (apps.length === 1 ? apps[0] : null), shown = one ? [one] : mainApps(), drawn = isClaudeMap() ? claudeMap(id) : layers(shown, { each: one ? 2 : 1, picked: id, live: true }), trip = journey(drawn, shown)
+    const tabs = apps.length > 1 && !isClaudeMap() ? el("div", { className: "seg", style: "flex-wrap:wrap;justify-self:start", data: { role: "group", "aria-label": "Show" } }, [null, ...apps].map(app =>
       el("button", { textContent: app ? app.name : "Together", data: { "aria-pressed": String((app?.id ?? null) === (one?.id ?? null)) }, onclick: () => { ui.app = app?.id ?? null; go("how") } }))) : null
     const row = part => el("li", {}, el("button", { className: "row", onclick: () => { ui.keep = false; go("how", part.id) } }, named(part.name, codeNames(part), part.purpose), el("small", { className: "num", textContent: plural(part.types.length, "piece") })))
-    const listed = one ? Object.entries(LAYERS).map(([layer, [title, text]]) => ({ title, text, list: partsOf(one, layer) })).filter(({ list }) => list.length) : []
-    return el("div", { className: "page" }, el("div", { className: "block" }, head("How does it work?", trip ? "Pick something you do and watch it go through the app. Pick a box to look inside." : "From what you see at the top to what it talks to at the bottom. Pick a box to look inside."), tabs),
-      el("section", { className: "card block" }, trip?.picks, drawn, trip?.below, drawn.guessed ? el("div", { className: "key" }, el("span", {}, GUESS)) : null),
+    const listed = one && !isClaudeMap() ? Object.entries(LAYERS).map(([layer, [title, text]]) => ({ title, text, list: partsOf(one, layer) })).filter(({ list }) => list.length) : []
+    return el("div", { className: "page" }, el("div", { className: "block" }, head("How does it work?", trip ? "Pick something you do and watch it go through the app. Pick a box to look inside." : "From what you see at the top to what it talks to at the bottom. Pick a box to look inside."), mapPick(), tabs),
+      el("section", { className: "card block" }, trip?.picks, drawn, trip?.below, isClaudeMap() ? el("div", { className: "bar" }, by("Claude chose the parts and wrote their sentences. The lines are counted in the code.")) : null, drawn.guessed ? el("div", { className: "key" }, el("span", {}, GUESS)) : null),
       id === "talk" ? talkCard() : part ? partCard(part) : id === "shared" ? card(cardHead("Shared.", "Rules and details that the apps use. They have no screens."), ...rows(parts.filter(part => part.layer === "shared"), 8, row)) : null,
       listed.map(({ title, text, list }) => card(cardHead(`${title}.`, sentence(text)), ...rows(list, 6, row))),
       el("div", { className: "bar" }, more("All files, as a map", () => zoom(null))))
@@ -2618,32 +2796,33 @@ const pages = {
     if (!D.views) return state("No screens here.", "ArchLens looks for SwiftUI screens and how they open each other. This project has none.",
       el("div", { className: "bar" }, btn("See how it works", () => go("how"), true)))
     const maps = D.plain.apps.map(screenWays).filter(Boolean), drawn = new Set(maps.flatMap(map => map.ids))
-    const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test)
+    const others = D.graph.nodes.filter(node => node.kind === "screen" && !drawn.has(node.id) && moduleOf(node) && !moduleOf(node).test && !D.unused[node.id])
       .map(node => ({ node, count: D.taps.filter(tap => tap.owner === node).length })).sort((a, b) => b.count - a.count || a.node.name.localeCompare(b.node.name))
     const open = node ? id : maps[0]?.roots[0]?.id
     return el("div", { className: "page" }, head("What can I see?", "Start at the top and follow the arrows. Pick a screen to see what is on it."),
       maps.length ? el("div", { className: "seen" }, el("section", { className: "card ways" }, maps.map(map => el("div", {}, el("h3", { textContent: map.app.name }), wayList(map, map.roots, open, true)))),
         open ? el("aside", {}, screenPanel(open)) : null) : note("ArchLens could not see how the screens of this project open each other."),
       card(shooting()),
-      others.length ? card(cardHead("Other screens and pieces.", "Most are pieces of the screens above."), ...rows(others, 6, ({ node, count }) =>
+      (isBetter() && D.better.pieces.length ? [["Other screens.", "No way to them was found in the code.", others.filter(({ node }) => !D.better.pieces.includes(node.id))], ["Pieces.", "Parts of other screens.", others.filter(({ node }) => D.better.pieces.includes(node.id))]]
+        : [["Other screens and pieces.", "Most are pieces of the screens above.", others]]).map(([title, text, others]) => others.length ? card(cardHead(title, text), ...rows(others, 6, ({ node, count }) =>
         el("li", {}, el("button", { className: "row", onclick: () => go("screens", node.id) }, showsShots() ? el("span", { className: "bar", style: "gap:16px;flex-wrap:nowrap" }, D.pictures.pictures[node.id] ? el("img", { className: "thumb", src: `/screen.png?name=${encodeURIComponent(D.pictures.pictures[node.id].file)}`, alt: "", loading: "lazy" }) : null, named(plainName(node.id), node.name, purposeOf(node.id))) : named(plainName(node.id), node.name, purposeOf(node.id)),
-          el("small", { className: "num", textContent: count ? plural(count, "button") : "" }))))) : null)
+          el("small", { className: "num", textContent: count ? plural(count, "button") : "" }))))) : null))
   },
 
   flows(id, index) {
     // The first page of a project without buttons: what starts the work of the others.
     if (!id && (D.python || !D.taps.length)) id = (D.starts.find(each => each.kind === "script" && lines().some(line => line.from.includes(each.node.path))) ?? D.starts.find(each => D.links.some(edge => edge.from === each.node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function")) ?? D.starts[0])?.id
     // A drag is in the list as a gesture.
-    const drag = index == null ? null : D.dragOf(D.taps.find(tap => tap.node.id === id && tap.index === Number(index)) ?? {})
+    const drag = index == null ? null : D.dragOf(D.allTaps.find(tap => tap.node.id === id && tap.index === Number(index)) ?? {})
     if (drag) [id, index] = [drag.id]
-    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.taps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.taps.find(labeled) ?? D.taps[0])
+    const trigger = D.starts.find(each => each.id === id), node = trigger?.node ?? nodes.get(id), tap = trigger ? null : D.allTaps.find(tap => tap.node === node && tap.index === Number(index)) ?? (node?.kind === "function" ? null : firstTap() ?? D.taps.find(labeled) ?? D.taps[0])
     const bar = el("div", { className: "only" }), list = el("ul", {}), current = trigger ?? tap
     if (!current && !node) return state("Nothing that starts code was found.", "ArchLens found no button, timer or message in this project. Any action can be followed too: find it with the search.", btn("Search", openSearch, true))
     if (ui.screen !== current?.owner) ui.screen = null
     if (tap && !matches(tap, ui.filter.trim().toLowerCase()) || trigger && !fits(trigger, ui.filter.trim().toLowerCase())) ui.filter = ""
     const filter = el("input", { type: "search", placeholder: D.runs ? "Search: “load”, “/login”…" : "Search: “zoom”, “pair”, “opens”…", value: ui.filter, data: { "aria-label": "Find what starts it" } })
     const entry = (each, where) => el("button", { className: "tap", onclick: () => go("flows", each.node.id, each.index), data: { "aria-current": each === tap ? "true" : null } },
-      symbol(each), el("span", { className: "say", textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : each.isIconOnly ? el("small", { textContent: "icon only" }) : null)
+      symbol(each), el("span", { className: "say", textContent: where ? `${plainName(each.owner.id)}, ${lower(tapName(each))}` : tapName(each) }), !where && isTwin(each) ? el("small", { className: "num", textContent: `line ${each.line}` }) : isBetter() && D.better.taps[tapKey(each)] ? Object.assign(by(""), { title: "Claude named this" }) : each.isIconOnly ? el("small", { textContent: "icon only" }) : null)
     // The ones outside any part first, then the parts as they are in the code.
     const parts = taps => [...group(taps, sectionName)].sort(([a], [b]) => (a ? 1 : 0) - (b ? 1 : 0)).flatMap(([section, taps]) => [section ? el("h4", { textContent: section }) : null, ...taps.map(each => entry(each))]).filter(Boolean)
     const reveal = () => setTimeout(() => { const current = list.querySelector("[aria-current]"); if (current) list.scrollTop = current.offsetTop - list.offsetTop - 160 })
@@ -2690,7 +2869,7 @@ const pages = {
     title.firstChild.classList.add("hinted")
     const says = trigger?.says ?? (tap ? `You use “${name}” on ${owner}.` : `${name} starts.`)
     return el("div", { className: "split" }, el("div", { className: "listing" }, el("div", {}, filter, el("h2", { textContent: "Pick what starts it" }), bar), list),
-      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), trigger?.id ?? (tap?.node ?? node).id, tap?.index, flow => route(flow, name, starter, says, trigger?.kind ?? "button")), tap ? shotWith(tap) : null,
+      el("div", { className: "flowpage" }, el("div", { className: "page" }, title, fill(el("div", { className: "block", style: "gap:28px" }), trigger?.id ?? (tap?.node ?? node).id, tap?.index, flow => route(flow, name, starter, says, trigger?.kind ?? "button", trigger?.id ?? (tap?.node ?? node).id, tap?.index)), tap && unusedWhy(tap) ? note(`Claude left this out of the list as not used. ${unusedWhy(tap)}`) : null, tap ? shotWith(tap) : null,
         current ? null : callers(node))))
   },
 
@@ -2787,8 +2966,9 @@ function partCard(part) {
     starts.length ? el("div", {}, el("h3", { textContent: "What starts something here" }), ...rows(starts, 5, startRow)) : null)
 }
 
+const BY_CLAUDE = "By Claude"
 /** What happens, in three ways: plain steps, who asks whom, and everything with its code. */
-function route(flow, name, starter, says, kind) {
+function route(flow, name, starter, says, kind, id, tap) {
   const all = stepsOf(flow.start), distinct = test => new Set(all.filter(test).map(step => step.name)).size, sure = distinct(step => isNew(step.mark)), near = distinct(step => step.mark === "uses")
   const mark = kind => kind ? el("span", { className: "mark" + (isNew(kind) ? " now" : ""), textContent: MARK[kind] }) : null
   const item = (step, depth) => el("li", { className: step.effects.length ? "on" : "" },
@@ -2812,19 +2992,31 @@ function route(flow, name, starter, says, kind) {
     },
     "Show the code": () => el("ol", { className: "route" }, item(flow.start, 0)),
   }
-  const body = card(), tabs = Object.keys(views).map(view => el("button", { textContent: view, onclick: () => show(view) }))
+  const tab = view => el("button", { textContent: view, onclick: () => show(view) })
+  const body = card(), seg = el("div", { className: "seg", style: "justify-self:start;flex-wrap:wrap", data: { role: "group", "aria-label": "View" } }, Object.keys(views).map(tab))
+  const offer = el("div"), short = el("div", { className: "short" }, el("h3", { textContent: "In short" }), el("p", { textContent: inShort(flow) }))
   const show = view => {
-    ui.view = view
-    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.textContent === view))
+    if (view !== BY_CLAUDE) ui.view = view
+    for (const tab of seg.children) tab.setAttribute("aria-pressed", String(tab.textContent === view))
     body.replaceChildren(views[view]())
   }
   show(ui.view)
+  const tell = told => {
+    views[BY_CLAUDE] = () => claudeStory(flow, told, piecesOf(flow), says, kind)
+    seg.prepend(tab(BY_CLAUDE))
+    // It is made by rules and can say less than Claude's sentence.
+    short.remove()
+    offer.remove()
+    show(BY_CLAUDE)
+  }
+  // A problem here only means that the offer is missing; the flow itself is complete.
+  if (isBetter()) askJSON(`/told?${new URLSearchParams({ id, title: name, place: plainName(starter.id), ...tap == null ? {} : { tap } })}`)
+    .then(answer => answer.told ? tell(answer.told) : answer.id ? offer.replaceChildren(tidyCard(answer, piecesOf(flow), tell)) : offer.remove()).catch(() => offer.remove())
   return [
     D.changes.length && sure + near ? el("div", { className: "marks" }, sure ? [mark("modified"), `${plural(sure, "step")} new or changed in ${D.range}`] : null,
       near ? [mark("uses"), `${plural(near, "step")} directly ${near === 1 ? "uses" : "use"} changed code`] : null) : null,
     flow.unbuilt.length ? notice("Some steps can be missing or wrong: part of this code was edited after its last build.") : null,
-    el("div", { className: "seg", style: "justify-self:start", data: { role: "group", "aria-label": "View" } }, tabs), body, storyEnd(flow),
-    el("div", { className: "short" }, el("h3", { textContent: "In short" }), el("p", { textContent: inShort(flow) })),
+    isBetter() ? offer : null, seg, body, storyEnd(flow), short,
   ]
 }
 

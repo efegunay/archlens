@@ -24,7 +24,7 @@ private func problem(_ work: () async throws -> String) async -> String {
 
 @Test func explainsWhatWentWrong() async {
     #expect(await problem { try await Claude(command: "archlens-no-such-command").answer(to: "", instructions: "") }.contains("was not found"))
-    #expect(await problem { try await ask("echo Not logged in; exit 1") } == "Claude could not write the summary: Not logged in")
+    #expect(await problem { try await ask("echo Not logged in; exit 1") } == "Claude could not answer: Not logged in")
     #expect(await problem { try await ask("exit 0") }.contains("empty answer"))
     #expect(await problem { try await ask("exec sleep 30", timeout: .milliseconds(300)) }.contains("did not finish"))
 }

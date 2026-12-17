@@ -48,14 +48,22 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 - `claude` runs without tools, plugins, project files or a saved session.
 - At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
 
-## Better descriptions with Claude
+## Make it clearer with Claude
 
-The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Claude write the sentences for parts, types, functions and properties. It is off until you ask for it, and uses the same `claude` command.
+The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Claude correct what the pages say. It is off until you ask for it, and uses the same `claude` command. It only changes the pages, never your code.
 
-- You first see the files, the size, a rough number of tokens and the exact text. Nothing is sent before you press Generate, or answer `y` in the terminal. `--dry-run` only shows it; `--out sent.txt` writes the exact text to a file.
-- Sent to Anthropic: file paths, names, property types, the first sentence of comments, and the first lines of functions without a comment. Tests are not sent. Files whose names sound secret (`Secrets.swift`, `APIKeys.swift`, `.env`...) are never read for this, and what looks like a key or password in code is cut out. A short password in a plain string is not recognized: look at the text first.
-- The texts are kept in `~/Library/Caches/ArchLens`, not in the project. After an edit, changed code shows the texts made from its names until you press “Update descriptions?”; only changed files are sent again.
-- At most 15 functions a file and 5 properties a type are described; the rest keep the texts made from names. Claude can be wrong. Switching it off brings the others back at once.
+- **Parts** (`--only parts`): sorts the types into parts named by what they do for a person. The lines between the parts are still counted in the code, and “From the code” shows the old map.
+- **Names** (`--only pages`): corrects the names and sentences of screens, controls and code that starts by itself. A control with a real text keeps it. The card lists every corrected name with the old one.
+- **Unused** (with the names): screens that nothing names and controls with an empty action leave the pages. Claude can only choose from the ones that ArchLens found in the code itself: never a button of an alert, which closes it, and never a screen that a package offers to other projects. The card lists each one with the reason and a link to the code. Not for Python, which finds code by name while it runs, and not for Objective-C screens.
+- **Sentences** (`--only texts`): a sentence for types, functions and properties. At most 15 functions a file and 5 properties a type; the rest keep the texts made from names.
+- **One action**: “Tidy up with Claude” on “What happens when…” tells a long action in a few steps and shows what it left out. A link that Claude adds counts as found only when that line is in the code. Anything else is marked “AI suggestion”.
+
+Before you use it:
+
+- You first see the size and the exact text. Nothing is sent before you press the button, or answer `y` in the terminal. `--dry-run` only shows it; `--out sent.txt` writes the exact text to a file.
+- Sent to Anthropic: file paths, names, property types, the first sentence of comments, the code lines of controls, single lines of an action, and the first lines of code without a comment. Tests are not sent. Files whose names sound secret (`Secrets.swift`, `APIKeys.swift`, `.env`...) are never read for this, and what looks like a key or password in code is cut out. A short password in a plain string is not recognized: look at the text first.
+- The answers are kept in `~/Library/Caches/ArchLens`, not in the project. After an edit only what changed is sent again, when you ask for it.
+- Claude can be wrong. Switching it off brings everything back at once.
 
 ## Pictures of the real screens
 

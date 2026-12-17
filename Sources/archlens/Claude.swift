@@ -17,7 +17,8 @@ struct Claude: Sendable {
         (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/claude") }
     }
 
-    func answer(to text: String, instructions: String) async throws -> String {
+    /// `model`: `opus` or `sonnet`; nil for the one the person uses.
+    func answer(to text: String, instructions: String, model: String? = nil) async throws -> String {
         // An empty directory and no tools or customizations: nothing but `text` and `instructions` can be sent.
         let directory = URL.temporaryDirectory.appending(path: "archlens-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -33,7 +34,7 @@ struct Claude: Sendable {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/env")
         process.arguments = [command, "--print", "--safe-mode", "--tools", "", "--no-session-persistence",
-                             "--output-format", "text", "--system-prompt", instructions]
+                             "--output-format", "text", "--system-prompt", instructions] + (model.map { ["--model", $0] } ?? [])
         process.currentDirectoryURL = directory
         process.standardInput = try file("input", text)
         process.standardOutput = output
@@ -67,6 +68,6 @@ struct Claude: Sendable {
         }
         // `claude` reports some problems, such as a missing login, as its answer.
         let problem = try [read(errors), answer].first { !$0.isEmpty } ?? "it stopped with code \(process.terminationStatus)"
-        throw Problem("Claude could not write the summary: \(problem)")
+        throw Problem("Claude could not answer: \(problem)")
     }
 }

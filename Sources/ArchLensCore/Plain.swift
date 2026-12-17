@@ -16,7 +16,7 @@ public struct Plain: Codable, Sendable {
     }
 
     /// Types with one purpose, in one app.
-    public struct Part: Codable, Sendable {
+    public struct Part: Codable, Sendable, Equatable {
         public var id: String
         /// The app's module; nil for shared code.
         public var app: String?
@@ -27,7 +27,7 @@ public struct Plain: Codable, Sendable {
         public var types: [String]
     }
 
-    public struct Link: Codable, Sendable {
+    public struct Link: Codable, Sendable, Equatable {
         public var from: String
         public var to: String
         public var count: Int
