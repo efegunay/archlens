@@ -154,6 +154,22 @@ private func compare(_ root: URL, _ answer: String) async throws -> Comparison {
     }
 }
 
+@Test func aRedrawnScreenEndsTheWay() async throws {
+    try await project { root in
+        var graph = try await scan(root)
+        func id(_ name: String) -> String { graph.nodes.first { $0.name.hasPrefix(name) && $0.kind != .file }!.id }
+        // `send` changes what the cart shows; the cart's button runs `buy` only after a tap.
+        graph.callbacks = [Edge(from: id("send"), to: id("CartView"), kind: .updates, confidence: 0.6, detail: "Store.items")]
+        func step(_ path: String, _ line: Int, _ symbol: String) -> String { #"{"text": "x", "evidence": {"path": "\#(path)", "line": \#(line), "symbol": "\#(symbol)"}}"# }
+        func verdicts(_ steps: String...) throws -> [Comparison.Verdict] {
+            Comparison(try Reading(answer: answer(steps: "[\(steps.joined(separator: ","))]")), graph: graph, source: projectSource(root)).flows[0].map(\.verdict)
+        }
+        let send = step("App/Net.swift", 4, "Sender.send")
+        #expect(try verdicts(send, step("App/Cart.swift", 2, "CartView")).last == .match)
+        #expect(try verdicts(send, step("App/Cart.swift", 5, "CartView.buy")).last == .only)
+    }
+}
+
 @Test func checksPythonTheSameWay() async throws {
     let files = ["shop/cart.py": "from shop.store import save\n\ndef buy():\n    save(1)\n\nif __name__ == \"__main__\":\n    buy()\n",
                  "shop/store.py": "def save(count):\n    open(\"cart\", \"w\").write(str(count))\n\ndef lonely():\n    pass\n"]

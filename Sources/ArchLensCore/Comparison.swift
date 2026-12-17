@@ -290,9 +290,10 @@ private final class Code {
     func canReach(_ targets: Set<String>, from starts: Set<String>) -> Bool {
         var seen = starts, level = starts
         for _ in 0..<Comparison.reach {
-            var next: Set<String> = []
-            for id in level { for edge in outgoing[id] ?? [] where seen.insert(edge.to).inserted { next.insert(edge.to) } }
-            if !next.isDisjoint(with: targets) { return true }
+            var next: Set<String> = [], redrawn: Set<String> = []
+            for id in level { for edge in outgoing[id] ?? [] where seen.insert(edge.to).inserted { if edge.kind == .updates { redrawn.insert(edge.to) } else { next.insert(edge.to) } } }
+            if !next.isDisjoint(with: targets) || !redrawn.isDisjoint(with: targets) { return true }
+            // A screen drawn again runs nothing more by itself: what it calls waits for a tap.
             level = next
         }
         return false

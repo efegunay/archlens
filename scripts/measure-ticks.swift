@@ -55,9 +55,11 @@ struct Answer: Decodable { var reading: Reading }
                     }
                 }
             }
-            for checks in Comparison(control, graph: graph, source: { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }).flows {
+            for (flow, checks) in zip(control.flows, Comparison(control, graph: graph, source: { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }).flows) {
                 wrong.count += 1
-                if checks.last?.verdict == .match { wrong.ticked += 1 }
+                guard checks.last?.verdict == .match else { continue }
+                wrong.ticked += 1
+                if CommandLine.arguments.contains("--list") { print("wrong ✓ \(flow.steps.dropLast().last.map { "\($0.evidence.path):\($0.evidence.line ?? 0)" } ?? "") -> \(flow.steps.last!.evidence.path):\(flow.steps.last!.evidence.line ?? 0) \(flow.steps.last!.evidence.symbol ?? "-")") }
             }
             print("\(URL(filePath: file).lastPathComponent): \(ticked) of \(count) steps, \(result.matched) of \(reading.links.count) links")
         }
