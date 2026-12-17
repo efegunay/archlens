@@ -67,7 +67,7 @@ private struct Guide {
         self.graph = graph
         self.plain = plain
         nodes = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0) })
-        edges = graph.edges.filter { $0.kind != .contains }
+        edges = graph.edges.filter { $0.kind != .contains && $0.kind != .network }
         extended = Dictionary(edges.filter { $0.detail == "extension" }.map { ($0.from, $0.to) }, uniquingKeysWith: { first, _ in first })
     }
 

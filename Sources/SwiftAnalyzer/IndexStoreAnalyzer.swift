@@ -46,18 +46,17 @@ public struct IndexStoreAnalyzer: Analyzer {
             }
         }
 
-        var graph = linker.graph(root: root, analyzer: name)
+        var graph = linker.unfinished(root: root, analyzer: name)
         graph.metadata.index = info
         let merger = IndexMerger(linker: linker, occurrences: occurrences, stale: stale)
         let targets = merger.definitions()
         graph.edges = merger.edges(targets)
-        graph.callbacks = linker.callbacks(graph.edges)
         let effects = merger.effects(targets)
         for index in graph.nodes.indices where effects.files.contains(graph.nodes[index].path) {
             graph.nodes[index].effects = effects.found[graph.nodes[index].id]
             graph.nodes[index].reads = effects.reads[graph.nodes[index].id]
         }
-        return graph
+        return linker.finish(graph, cases: merger.cases())
     }
 }
 
@@ -201,6 +200,18 @@ private struct IndexMerger {
             }
         }
         return edges
+    }
+
+    /// The enum and the name of every case that the compiler saw, by where it is written.
+    func cases() -> Linker.KnownCases {
+        var names: [String: String] = [:]
+        for (file, occurrences) in occurrences {
+            let places = Dictionary(zip(linker.files[file].facts.declarations, linker.ids[file]).flatMap { declaration, id in declaration.cases.map { ($0.position, "\(id).\($0.name)") } },
+                                    uniquingKeysWith: { first, _ in first })
+            guard !places.isEmpty else { continue }
+            for occurrence in occurrences where occurrence.roles.contains(.definition) { if let name = places[occurrence.position] { names[occurrence.usr] = name } }
+        }
+        return occurrences.mapValues { Dictionary($0.compactMap { use in names[use.usr].map { (use.position, $0) } }, uniquingKeysWith: { first, _ in first }) }
     }
 
     /// Node id by USR. An implicit initializer is placed at its type's name, so it stands for the type.
