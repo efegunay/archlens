@@ -658,6 +658,7 @@ final class FactCollector: SyntaxVisitor {
         facts.given = messages.given.compactMap { found in owner(found.at).map { (found, $0) } }
         facts.answered = messages.answered.compactMap { found in owner(found.at).map { (found, $0) } }
         facts.coded = messages.coded.compactMap { found in owner(found.at).map { (found, $0) } }
+        facts.sockets = messages.sockets.compactMap { found in owner(found.at).map { (found.name, found.isScript, $0) } }
         for index in facts.declarations.indices { facts.declarations[index].isDrawing = finder.drawing.contains(facts.declarations[index].start) }
     }
 

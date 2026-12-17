@@ -26,7 +26,8 @@ extension Graph {
         var found: [String: Int] = [:], edges: [Edge] = []
         for sender in senders {
             for handler in answers[sender.message] ?? [] where handler.side != sender.side {
-                for target in [handler.id] + handler.runs where target != sender.id {
+                // What runs for this message only; the function that answers every message only when nothing does.
+                for target in (handler.runs.isEmpty ? [handler.id] : handler.runs) where target != sender.id {
                     let confidence = sender.isSure && handler.isSure ? 0.8 : 0.6
                     if let known = found["\(sender.id)|\(target)"] {
                         edges[known].confidence = max(edges[known].confidence, confidence)

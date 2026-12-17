@@ -23,7 +23,47 @@ extension Linker {
     func handOvers(_ edges: [Edge], cases known: KnownCases = [:]) -> (callbacks: [Edge], network: [Edge]) {
         let closures = callbacks(edges), calls = Calls(edges + closures)
         let enums = Enums(self, known)
-        return (closures + answers(calls, enums), network(edges, calls, enums))
+        return (closures + answers(calls, enums), network(edges, calls, enums) + sockets(edges))
+    }
+
+    // MARK: Sockets
+
+    /// A script kept as text (`#!`) that talks to a Unix socket, and the code that takes the socket's connections:
+    /// a type that writes the socket's name itself, or else uses a type that does.
+    private func sockets(_ edges: [Edge]) -> [Edge] {
+        var named: [String: Set<String>] = [:], listeners: [String: [String]] = [:], typeOf: [String: String] = [:]
+        var scripts: [(name: String, id: String, line: Int, path: String)] = []
+        for (file, entry) in files.enumerated() where !isTest(file) {
+            for (index, declaration) in entry.facts.declarations.enumerated() {
+                let id = ids[file][index], type = enclosingType(index, file) ?? id
+                typeOf[id] = type
+                if declaration.triggers.contains(where: { $0.kind == .message && $0.event == "socket" }) { listeners[type, default: []].append(id) }
+            }
+            for socket in entry.facts.sockets {
+                let id = ids[file][socket.owner]
+                if socket.isScript {
+                    scripts.append((socket.name, id, entry.facts.declarations[socket.owner].start.line, entry.facts.path))
+                } else {
+                    named[enclosingType(socket.owner, file) ?? id, default: []].insert(socket.name)
+                }
+            }
+        }
+        guard !scripts.isEmpty, !listeners.isEmpty else { return [] }
+        func names(_ type: String) -> Set<String> {
+            if let own = named[type] { return own }
+            let used = Set(edges.lazy.filter { $0.kind != .contains && typeOf[$0.from] == type }.map { typeOf[$0.to] ?? $0.to })
+            return used.reduce(into: Set()) { $0.formUnion(named[$1] ?? []) }
+        }
+        var found: [Edge] = [], seen = Set<String>()
+        for (type, ids) in listeners.sorted(by: { $0.key < $1.key }) {
+            let heard = names(type)
+            for script in scripts where heard.contains(script.name) && typeOf[script.id] != type {
+                for id in ids where seen.insert("\(script.id)|\(id)").inserted {
+                    found.append(Edge(from: script.id, to: id, kind: .network, confidence: 0.6, line: script.line, path: script.path, detail: "socket"))
+                }
+            }
+        }
+        return found
     }
 
     // MARK: Closures

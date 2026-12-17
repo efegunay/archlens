@@ -21,6 +21,7 @@ struct FileFacts {
     var given: [(case: GivenCase, owner: Int)] = []
     var answered: [(cases: AnsweredCases, owner: Int)] = []
     var coded: [(value: Coded, owner: Int)] = []
+    var sockets: [(name: String, isScript: Bool, owner: Int)] = []
 }
 
 /// 1-based, columns in UTF-8 bytes, as in the index.

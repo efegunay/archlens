@@ -59,9 +59,29 @@ private let wire = """
         """)
     let network = found.edges.filter { $0.kind == .network }
     // `ping` is left to someone else, and the code that decodes a message does not send it.
-    #expect(pairs(network) == ["Remote.press() > Host.receive(_:)", "Remote.press() > Host.run(_:)", "Phone.tap() > Mac.listen()"])
+    // Not to `receive`, which answers every message: from there every answer would look reachable.
+    #expect(pairs(network) == ["Remote.press() > Host.run(_:)", "Phone.tap() > Mac.listen()"])
     #expect(network.filter { $0.detail == "message" }.allSatisfy { $0.confidence == 0.8 && $0.source == .syntax })
     #expect(network.first { $0.detail == "connection" }?.confidence == 0.6)
+}
+
+@Test func aScriptReachesTheCodeThatListensOnItsSocket() async throws {
+    let found = try await graph(#"""
+        import Foundation
+        enum Paths { static let hook = "run/hook.sock"; static let other = "run/other.sock" }
+        enum Hook { static let script = """
+            #!/bin/sh
+            curl --unix-socket "$HOME/run/hook.sock" http://x/
+            """ }
+        final class Listener {
+            let path = Paths.hook
+            func start() { let source = DispatchSource.makeReadSource(fileDescriptor: socket(AF_UNIX, SOCK_STREAM, 0)); source.setEventHandler { self.read() } }
+            func read() {}
+        }
+        """#)
+    let sockets = (found.edges + (found.callbacks ?? [])).filter { $0.detail == "socket" }
+    #expect(pairs(sockets).allSatisfy { $0.hasPrefix("Hook > Listener.") })
+    #expect(!sockets.isEmpty)
 }
 
 @Test func withoutANetworkNothingIsSent() async throws {
@@ -74,7 +94,7 @@ private let wire = """
         MessageEnd(message: "Message.press", id: id, side: side, line: 1, path: "a.py", isSure: sure, runs: runs)
     }
     let edges = Graph.network(from: [end("send", "phone"), end("guess", "web", sure: false)], to: [end("receive", "mac", runs: ["run"]), end("echo", "phone")])
-    #expect(edges.map { "\($0.from) > \($0.to) \($0.confidence)" } == ["send > receive 0.8", "send > run 0.8", "guess > receive 0.6", "guess > run 0.6", "guess > echo 0.6"])
+    #expect(edges.map { "\($0.from) > \($0.to) \($0.confidence)" } == ["send > run 0.8", "guess > run 0.6", "guess > echo 0.6"])
 }
 
 @Test func aCaseThatIsHandedOnRunsTheCodeThatAnswersIt() async throws {

@@ -44,6 +44,8 @@ final class MessageFinder: SyntaxVisitor {
     private(set) var given: [GivenCase] = []
     private(set) var answered: [AnsweredCases] = []
     private(set) var coded: [Coded] = []
+    /// `"run/claude.sock"`: the name of a Unix socket, and whether the text is a script (`#!`) that talks to it.
+    private(set) var sockets: [(name: String, isScript: Bool, at: Position)] = []
     private let converter: SourceLocationConverter
 
     init(_ converter: SourceLocationConverter) {
@@ -156,6 +158,12 @@ final class MessageFinder: SyntaxVisitor {
             coded.append(Coded(isDecoded: name == "decode", type: type, callee: FactCollector.chain(node.calledExpression), at: position(node)))
         }
         return .visitChildren
+    }
+
+    override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {
+        let text = node.segments.compactMap { $0.as(StringSegmentSyntax.self)?.content.text }.joined()
+        for match in text.matches(of: #/[A-Za-z0-9_-]+\.sock\b/#) { sockets.append((String(match.output), text.hasPrefix("#!"), position(node))) }
+        return .skipChildren
     }
 
     private func position(_ node: some SyntaxProtocol) -> Position {
