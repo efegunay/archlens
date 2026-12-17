@@ -14,7 +14,7 @@ Needs a Mac with Apple silicon and macOS 26 or later. Then, in the folder of a p
 archlens serve
 ```
 
-This opens the project in the browser, for someone who does not read code. Every page answers one question in plain words; names from the code are small and grey, and the code itself is behind "Show the code" or "Show the technical details".
+This opens the project in the browser, for someone who does not read code. Every page answers one question in plain words; names from the code are small and grey, and the code itself is behind "Show the code".
 
 - **The intro**: once for each project, scrolling zooms out from one line of its code to its whole map. Press ArchLens, at the top of the list of pages, to see it again.
 - **What is this app?**: two sentences from the project's readme, one picture, and where to go next.
@@ -23,7 +23,7 @@ This opens the project in the browser, for someone who does not read code. Every
 - **What happens when…**: pick a button, or any action with ⌘K, and follow it in numbered steps with what each one does outside the code. "Who asks whom" draws the same as a UML sequence diagram, "Show the code" lists every call.
 - **What did AI change?**: what could break since the last commit and in your uncommitted work: the screens to try first and what to do there, the risks, and the two commits that are compared. Open a changed file to see where it changed, and which lines were removed and added. `--since <commit>` and `--working-tree` choose what the page starts with.
 - **Which version?**: the last 30 commits as a tree, with the side branches. Drag the line or pick a commit: it and everything after it show as Changed on every page.
-- **I’m new here**: the same in up to five stops.
+- **I’m new here**: the same in up to eight stops.
 
 A file's page (from a part, the map of files or ⌘K) shows what it remembers, what it can do, who uses it and what it uses, and the types in it as a UML diagram.
 
@@ -37,7 +37,7 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 
 `archlens diff ~/MyApp` prints the same changes: new, changed and deleted code, the screens, code and test files they can affect, and why. Screens are in the order to check them: first the ones whose own code changed, then by how many changes they have or use, then by what that code can do (network, files, keychain). It takes `--since`, `--working-tree` and `--depth` (steps to follow, default 3) like the map, `--language en` for an English summary (default Turkish), and `--out` for JSON. Comments, formatting and moved code do not count as changes. The repository is only read.
 
-`archlens flow ~/MyApp "Add"` prints the Flow of a button as Markdown; without a name it lists the buttons. It also takes `Type.method(_:)`, a bare function name or `File.swift:120`, with `--depth` (default 6), `--language en` and `--out`. Nothing leaves your Mac.
+`archlens flow ~/MyApp "Add"` prints the Flow of a button as Markdown; without a name it lists the buttons. It also takes `Type.method(_:)`, a bare function name, a screen or `File.swift:120`, with `--depth` (default 6), `--language en` and `--out`. Nothing leaves your Mac.
 
 ## Claude's explanation
 
@@ -52,11 +52,11 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 
 “Who draws the map” on the left switches “How it works” and “What happens when…” from ArchLens's own map to one that Claude writes. `archlens read --level 1 ~/MyApp` does the same in the terminal. It is off until you ask for it, and works the same for every language.
 
-- **Level 1** sends ArchLens's map as text (paths, names, comments, who calls whom), then the files Claude asks for: at most 12% of the code and 200,000 characters, in at most 4 requests.
+- **Level 1** sends ArchLens's map as text (paths, names, comments, who calls whom), then the files Claude asks for: at most 12% of the code (at least 30,000 characters on small projects, at most 200,000), in at most 4 requests.
 - **Level 2** (`--level 2`) sends all code, one piece after the other, and never anything that ArchLens found: Claude writes notes about each file, then draws the map from its notes. So a tick is a second opinion. You see the files, the size and a rough time first, and can leave out files or folders (`--skip Some/Folder/`). It takes much more of your plan than level 1.
 - The notes of level 2 are kept as they arrive. If you stop it, or your plan's limit is reached, the next start goes on from there; later only changed files are read again.
 - **Level 3** (`--level 3`) is level 2 with a team: ArchLens splits the files into at most 12 pieces, several Claudes read them at the same time (5, or `--helpers 1` to `8`), and one puts all notes together. Faster, for about the same usage. ArchLens's map only decides who reads which files; it is not sent. Levels 2 and 3 share their notes, so after one the other has little left to read. `--fresh` reads everything again.
-- You first see the exact text and the limit. Nothing is sent before you press Start, or answer `y`. `--dry-run` only shows it. Claude gets no tools; ArchLens reads the files itself, and only source files of the map inside the project. Tests and files whose names sound secret are never sent, and what looks like a key is cut out.
+- You first see the exact text and the limit. Nothing is sent before you press Start, or answer `y`. `--dry-run` only shows it; `--out sent.txt` writes the exact text of the first request to a file. Claude gets no tools; ArchLens reads the files itself, and only source files of the map inside the project. Tests and files whose names sound secret are never sent, and what looks like a key is cut out.
 - ArchLens then checks every link and step: **✓** it found that call too, **?** the code is there but ArchLens has no such link (often two programs that talk over a network), **!** the file or name is not in the project, **+** a link that Claude left out. A tick is about the link, not the sentence. Level 1 starts from ArchLens's map, so many ticks are expected. “How it works” shows the parts without lines; press one to see what it talks to.
 - The result is kept in `~/Library/Caches/ArchLens`. The ticks are made again for the code as it is now; after an edit only the changed files are sent again, when you ask for it.
 
@@ -68,7 +68,7 @@ The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Clau
 - **Names** (`--only pages`): corrects the names and sentences of screens, controls and code that starts by itself. A control with a real text keeps it. The card lists every corrected name with the old one.
 - **Unused** (with the names): screens that nothing names and controls with an empty action leave the pages. Claude can only choose from the ones that ArchLens found in the code itself: never a button of an alert, which closes it, and never a screen that a package offers to other projects. The card lists each one with the reason and a link to the code. Not for Python, which finds code by name while it runs, and not for Objective-C screens.
 - **Sentences** (`--only texts`): a sentence for types, functions and properties. At most 15 functions a file and 5 properties a type; the rest keep the texts made from names.
-- **One action**: “Tidy up with Claude” on “What happens when…” tells a long action in a few steps and shows what it left out. A link that Claude adds counts as found only when that line is in the code. Anything else is marked “AI suggestion”.
+- **One action**: “Tidy up with Claude” on “What happens when…” tells a long action in a few steps and shows what it left out. A link that Claude adds counts as found only when that line is in the code and only one function has that name. Anything else is marked “AI suggestion”.
 
 Before you use it:
 
@@ -83,7 +83,7 @@ The switch on “What you can see” shows how the screens really look, with mad
 
 - ArchLens copies the project to its own folder in `~/Library/Caches/ArchLens`, builds the copy with Xcode in place of the app's own start, shows one screen after another and deletes the copy. The project itself is not changed. Building can download packages and run the project's build scripts.
 - Screens that start something real just by being shown are left out: the network, a server, the camera, sound, other programs. ArchLens reads this from the code, so a call it does not know or cannot follow is not found. Leave out more yourself under “Choose the screens”; the list is kept.
-- A Mac app runs without the network, the Keychain, other programs and your files. An iPhone or iPad app runs in a simulator of its own (“ArchLens iPhone”), where the network cannot be switched off.
+- A Mac app runs without the network, the Keychain, other programs and your files. An iPhone or iPad app runs in a simulator of its own (“ArchLens iPhone” or “ArchLens iPad”), where the network cannot be switched off.
 - A screen without a picture says why: its values cannot be made up, it stops without real data, or it shows nothing.
 - Where a button on the picture has the same text as one in the code, pressing it opens what it does.
 
@@ -118,7 +118,7 @@ With several indexes, each file uses every build newer than its last edit. A fil
 
 ## Python
 
-A project with more `.py` and `.ipynb` than `.swift` files is read as Python. Nothing has to be installed, and no code of the project runs. Virtual environments, `node_modules` and hidden folders are skipped.
+A project with more `.py` and `.ipynb` than `.swift`, `.m` and `.mm` files is read as Python. Nothing has to be installed, and no code of the project runs. Virtual environments, `node_modules` and hidden folders are skipped.
 
 - A link is certain (`source: index`) when imports and definitions lead to it, also through `import *` and for scripts that import files next to them. It is a guess when ArchLens has to work out what a variable holds, or when only one method in the project has the name.
 - A value is followed to where it is made: through parameters, results of functions, lists, `with`, `getattr` and `importlib` with a written name. So a worker that gets its browser from a helper still shows what it opens. A program that another one runs (`subprocess`, Scrapy's `crawl`) is a link too, with `detail` `run`.
@@ -140,7 +140,7 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 | `screen` | any SwiftUI `View`, and any class that inherits from a UIKit or AppKit view, controller or window, small components included; `state` lists its property wrappers |
 | `function` | methods, initializers, free functions |
 
-`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. For UIKit and AppKit: `@IBAction`, `action: #selector(…)`, `UIAction` and `UIAlertAction`. Texts that are only a key are looked up in the project's `.xcstrings` and English `.strings` files, and the title of an `@IBAction` in its `.storyboard` or `.xib`. A helper or own view such as `iconButton(_ key:)` gives one tap for each call, with the `title`, `icon` (SF Symbol) and `section` it gets there; `isIconOnly` means that nothing is written on it, and `keywords` are the names in the code that also describe it. One without a text has a `hint`: what it is, its icon and the first thing it does. `members` lists what a type stores, or the cases of an enum, and `imports` what a file imports. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...) and `state` (a property that SwiftUI watches changes).
+`taps` lists the buttons, tap gestures and controls (`Toggle`, `Slider`, `Picker`... with a `set:` of their own) in a type or function, also those made by the project's own button views. For UIKit and AppKit: `@IBAction`, `action: #selector(…)`, `UIAction` and `UIAlertAction`. Texts that are only a key are looked up in the project's `.xcstrings` and English `.strings` files, and the title of an `@IBAction` in its `.storyboard` or `.xib`. A helper or own view such as `iconButton(_ key:)` gives one tap for each call, with the `title`, `icon` (SF Symbol) and `section` it gets there; `isIconOnly` means that nothing is written on it, and `keywords` are the names in the code that also describe it. One without a text has a `hint`: what it is, its icon and the first thing it does. `members` lists what a type stores, or the cases of an enum, and `imports` what a file imports. `isEntry` marks `@main`, `doc` is the first sentence of its `///` comment. `effects` lists what a type or function does outside the code: `network`, `fileWrite`, `fileRead`, `settings`, `keychain`, `process`, `system` (other apps, clipboard...), `database`, `queue` and `state` (a property that SwiftUI watches changes).
 
 | Edge | |
 |---|---|
@@ -150,7 +150,7 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 | `conforms`, `inherits` | between project types only; `inheritedTypes` has the rest |
 | `navigates` | `Tab`, sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, `present`, `pushViewController` and the like, and `NSHostingView` or `UIHostingController` to theirs |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
-| `network` | from code that sends a message to the code that answers it in another program, for Swift: an enum or type that one side encodes and the other decodes. `detail` is `message`, or `connection` between the functions that send and receive the bytes. Always a guess |
+| `network` | from code that sends a message to the code that answers it in another program, for Swift: an enum or type that one side encodes and the other decodes. `detail` is `message`, `connection` between the functions that send and receive the bytes, or `socket` between a script and a Unix socket listener. Always a guess |
 
 `source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1. `otherLines` has the repeated uses of the same connection.
 
@@ -172,14 +172,14 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 - Plain names are only as good as the names in the code, and parts are grouped by the last word of a type's name (`Store`, `Monitor`, `Client`...). The arrow from a phone app to a Mac app means that both use the network, not that a link was found.
 - The tour shows at most 5 flows, from up to two apps: the ones that go through the most files and can update the most screens, each from another screen. The most code is not always what people use most.
 
-- A Flow shows everything that can run, not what runs each time: conditions are not read. Closures kept in a property and enum cases that other code answers are followed as guesses. Not followed: messages to another program (the graph has them as `network`), closures passed to a part that is used in more than 8 places, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
+- A Flow shows everything that can run, not which branch runs each time. Closures kept in a property and enum cases that other code answers are followed as guesses. Not followed: messages to another program (the graph has them as `network`), closures passed to a part that is used in more than 8 places, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
 - The text and icon of a shared button are worked out from what is written in the code: cases, lists and `switch`es. What comes from a file, the network or a setting is not known, and such buttons stay one line.
 - Pictures of SF Symbols are drawn by this Mac while you look. A “?” means that the symbol does not exist here: often a wrong name in the code.
 - Taps are told apart by line: two buttons on one line share a Flow. `flow.json` also marks steps that changed in the compared commits (`added`, `modified`, or `uses` for direct users of changed code); for the tapped control only its own lines count. A control bound directly to a state (`$on`) and `.onChange` are not listed.
 - An index made before the project was moved to another directory does not count. Build once in the new place.
-- Network, file and system calls come from a list of common Apple APIs (`SystemCalls.swift`). Anything else, such as a third-party library, is not marked: "no effect found" does not mean that there is none.
+- Network, file and system calls come from a list of common Apple APIs (`SystemCalls.swift`) and a few common libraries (`LibraryCalls.swift`). Anything not in those lists is not marked: "no effect found" does not mean that there is none.
 
-- Messages between programs are found when the source shows both ends: encoding and an enum case here, decoding and a `switch` there. Raw bytes, text protocols and scripts inside strings are not read. An enum counts as a message only when a case carries a value, and a state shown in more than 3 places gets no `updates`.
+- Messages between programs are found when the source shows both ends: encoding and an enum case here, decoding and a `switch` there. Raw bytes and text protocols are not read (except `#!` scripts in strings that talk to a Unix socket). An enum counts as a message only when a case carries a value, and a state shown in more than 3 places gets no `updates`.
 
 ## Development
 
