@@ -19,7 +19,7 @@ public struct Risk: Sendable {
 
     public init(_ graph: Graph) {
         nodes = Dictionary(graph.nodes.map { ($0.id, $0) }) { first, _ in first }
-        edges = Dictionary(grouping: graph.edges.filter { $0.kind != .contains }, by: \.from)
+        edges = Dictionary(grouping: graph.edges.filter { $0.kind != .contains && $0.kind != .network }, by: \.from)
         children = Dictionary(grouping: graph.nodes.filter { $0.parent != nil }) { $0.parent! }
         extensions = Dictionary(grouping: graph.edges.filter { $0.detail == "extension" }, by: \.to).mapValues { $0.map(\.from) }
     }

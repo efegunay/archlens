@@ -17,6 +17,11 @@ struct FileFacts {
     /// Code outside types and functions that runs when the file is started, and what it does.
     var loose: LineRange?
     var looseEffects: [Effect] = []
+    /// What is handed to other code without a call, with the innermost declaration around it.
+    var given: [(case: GivenCase, owner: Int)] = []
+    var answered: [(cases: AnsweredCases, owner: Int)] = []
+    var coded: [(value: Coded, owner: Int)] = []
+    var sockets: [(name: String, isScript: Bool, owner: Int)] = []
 }
 
 /// 1-based, columns in UTF-8 bytes, as in the index.
@@ -60,6 +65,14 @@ struct Declaration {
     var closures: [String: String] = [:]
     /// The labels of the closures that its own buttons run: whoever passes one makes a button.
     var buttonClosures: [(label: String, title: String?)] = []
+    /// Properties that hold a closure of any kind.
+    var closureProperties: Set<String> = []
+    /// Of an enum: where each case is written.
+    var cases: [(name: String, position: Position)] = []
+    /// One of its cases has values with it: `play(id)`.
+    var carriesValues = false
+    /// Functions only: the type of the result.
+    var result: [String]?
     /// Calls that pass a closure: buttons when they go to a declaration with `buttonClosures`.
     var handlers: [Handler] = []
     var doc: String?
@@ -99,6 +112,8 @@ struct Handler {
     /// For a button without a title, by the closure's lines.
     var hints: [LineRange: Tap.Hint]
     var look = Look()
+    /// Arguments that are only names: `onDown` in `KeyPress(onDown: onDown)`.
+    var passed: [String: [String]] = [:]
 }
 
 /// A name used somewhere, still unresolved.

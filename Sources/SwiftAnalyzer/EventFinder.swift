@@ -6,6 +6,10 @@ struct Callback {
     var receiver: [String]
     var property: String
     var lines: LineRange
+    /// Where the property is named.
+    var line: Int
+    /// Set without a closure: the name of the function.
+    var function: String?
 }
 
 /// What starts code besides buttons, and which code only runs in some cases.
@@ -34,6 +38,10 @@ final class EventFinder: SyntaxVisitor {
     private static let gestureSteps: Set<String> = ["onChanged", "onEnded", "updating"]
 
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+        // `func receive() -> MIDIReceiveBlock { return { list, _ in … } }`
+        if let body = node.body, ["MIDIReceiveBlock", "MIDIReadBlock"].contains(node.signature.returnClause?.type.trimmedDescription) {
+            triggers.append((Trigger(kind: .message, event: "midi", lines: lines(body.statements)), position(node.positionAfterSkippingLeadingTrivia)))
+        }
         if node.signature.returnClause?.type.is(SomeOrAnyTypeSyntax.self) == true { drawing.insert(position(node.positionAfterSkippingLeadingTrivia)) }
         guard let body = node.body, !body.statements.isEmpty, node.parent?.is(MemberBlockItemSyntax.self) == true else { return .visitChildren }
         let labels = node.signature.parameterClause.parameters.map(\.firstName.text), name = node.name.text
@@ -153,10 +161,21 @@ final class EventFinder: SyntaxVisitor {
         case "scheduledTimer" where argument("repeats")?.trimmedDescription != "false":
             let every = (argument("withTimeInterval") ?? argument("timeInterval"))?.trimmedDescription
             if let selector { selected.append((Trigger(kind: .timer, event: "Timer", detail: every, lines: lines(node)), selector)) } else { add(.timer, "Timer", runs("block"), every) }
+        // `Timer(timeInterval: 10, repeats: true) { … }`, which a run loop gets later.
+        case "Timer" where (argument("timeInterval") ?? argument("fire")) != nil && argument("repeats")?.trimmedDescription != "false":
+            let every = (argument("timeInterval") ?? argument("interval"))?.trimmedDescription
+            if let selector { selected.append((Trigger(kind: .timer, event: "Timer", detail: every, lines: lines(node)), selector)) } else { add(.timer, "Timer", runs("block"), every) }
+        case "MIDIInputPortCreateWithProtocol", "MIDIInputPortCreateWithBlock", "MIDIDestinationCreateWithProtocol", "MIDIDestinationCreateWithBlock":
+            if node.trailingClosure != nil { add(.message, "midi", runs()) }
         case "setEventHandler":
             // A signal or a file can be behind it too: the function around it says which, and how often.
             var around = node.parent
             while let up = around, !up.is(MemberBlockItemSyntax.self) { around = up.parent }
+            // `source.setEventHandler { … }` after `let source = DispatchSource.makeReadSource(…)`: something can be read from a socket.
+            if let source = member?.base.flatMap({ FactCollector.chain($0)?.last }), around?.trimmedDescription.contains(try! Regex("\\b\(source) = DispatchSource\\.makeReadSource")) == true {
+                add(.message, "socket", runs("handler"))
+                break
+            }
             guard let code = around?.trimmedDescription, code.contains("makeTimerSource"), let every = code.firstMatch(of: /repeating: ([^,)]+\)?)/)?.1, every != ".never" else { break }
             add(.timer, "Timer", runs("handler"), Self.seconds(String(every)) ?? String(every))
         case "receiveMessage" where member != nil: add(.message, name, runs("completion"))
@@ -229,11 +248,13 @@ final class EventFinder: SyntaxVisitor {
     /// `listener.newConnectionHandler = { … }` is the system's; with another name it is the project's own.
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
         let parts = Array(node.elements)
-        if parts.count == 3, parts[1].is(AssignmentExprSyntax.self), let closure = parts[2].as(ClosureExprSyntax.self), !closure.statements.isEmpty,
-           let chain = FactCollector.chain(parts[0]), let property = chain.last {
-            let at = position(node.positionAfterSkippingLeadingTrivia), lines = lines(closure.statements)
-            if property == "newConnectionHandler" { triggers.append((Trigger(kind: .message, event: property, lines: lines), at)) } else {
-                callbacks.append((Callback(receiver: Array(chain.dropLast()), property: property, lines: lines), at))
+        if parts.count == 3, parts[1].is(AssignmentExprSyntax.self), let chain = FactCollector.chain(parts[0]), let property = chain.last {
+            let at = position(node.positionAfterSkippingLeadingTrivia), closure = parts[2].as(ClosureExprSyntax.self)
+            // `client.onEvent = handle` passes the function itself.
+            guard closure?.statements.isEmpty != true, closure != nil || FactCollector.chain(parts[2]) != nil else { return .visitChildren }
+            let lines = closure.map { lines($0.statements) } ?? lines(parts[2])
+            if property == "newConnectionHandler" { if closure != nil { triggers.append((Trigger(kind: .message, event: property, lines: lines), at)) } } else {
+                callbacks.append((Callback(receiver: Array(chain.dropLast()), property: property, lines: lines, line: at.line, function: closure == nil ? FactCollector.chain(parts[2]).flatMap { $0.count == 1 ? $0[0] : nil } : nil), at))
             }
         }
         return .visitChildren

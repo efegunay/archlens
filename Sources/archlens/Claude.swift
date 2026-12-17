@@ -17,8 +17,35 @@ struct Claude: Sendable {
         (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/claude") }
     }
 
-    /// `model`: `opus` or `sonnet`; nil for the one the person uses.
-    func answer(to text: String, instructions: String, model: String? = nil) async throws -> String {
+    /// An answer with what it took.
+    struct Report: Decodable, Sendable {
+        struct Usage: Decodable, Sendable {
+            var input_tokens: Int?
+            var cache_creation_input_tokens: Int?
+            var cache_read_input_tokens: Int?
+            var output_tokens: Int?
+            var into: Int { (input_tokens ?? 0) + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0) }
+        }
+        var result: String?
+        var is_error: Bool?
+        var usage: Usage?
+        /// What it would cost through the API, as the command says.
+        var total_cost_usd: Double?
+    }
+
+    func report(to text: String, instructions: String) async throws -> Report {
+        let answer = try await answer(to: text, instructions: instructions, format: "json")
+        guard let report = try? JSONDecoder().decode(Report.self, from: Data(answer.utf8)), report.is_error != true, report.result != nil else {
+            throw Problem("Claude could not answer: \(Self.said(answer).prefix(300))")
+        }
+        return report
+    }
+    /// The words of the command when the person's plan is used up, such as "You've hit your limit · resets 3pm".
+    static func isLimit(_ problem: String) -> Bool { problem.contains(/(?i)(usage|session|weekly|rate|hit your|reached your)[^.]{0,30}limit|limit reached/) }
+    /// The words in an answer, also when it is JSON.
+    private static func said(_ answer: String) -> String { (try? JSONDecoder().decode(Report.self, from: Data(answer.utf8)))?.result ?? answer }
+
+    func answer(to text: String, instructions: String, model: String? = nil, format: String = "text") async throws -> String {
         // An empty directory and no tools or customizations: nothing but `text` and `instructions` can be sent.
         let directory = URL.temporaryDirectory.appending(path: "archlens-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -34,24 +61,31 @@ struct Claude: Sendable {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/env")
         process.arguments = [command, "--print", "--safe-mode", "--tools", "", "--no-session-persistence",
-                             "--output-format", "text", "--system-prompt", instructions] + (model.map { ["--model", $0] } ?? [])
+                             "--output-format", format, "--system-prompt", instructions] + (model.map { ["--model", $0] } ?? [])
         process.currentDirectoryURL = directory
         process.standardInput = try file("input", text)
         process.standardOutput = output
         process.standardError = errors
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-            process.terminationHandler = { _ in done.resume() }
-            do { try process.run() } catch {
-                process.terminationHandler = nil
-                done.resume(throwing: error)
-                return
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+                process.terminationHandler = { _ in done.resume() }
+                do { try process.run() } catch {
+                    process.terminationHandler = nil
+                    done.resume(throwing: error)
+                    return
+                }
+                let pid = process.processIdentifier
+                // Stopped just before it ran.
+                if Task.isCancelled { kill(pid, SIGTERM) }
+                Task {
+                    try? await Task.sleep(for: timeout)
+                    if process.isRunning { kill(pid, SIGTERM) }
+                }
             }
-            let pid = process.processIdentifier
-            Task {
-                try? await Task.sleep(for: timeout)
-                if process.isRunning { kill(pid, SIGTERM) }
-            }
+        } onCancel: {
+            if process.isRunning { process.terminate() }
         }
+        try Task.checkCancellation()
 
         func read(_ handle: FileHandle) throws -> String {
             try handle.seek(toOffset: 0)
@@ -62,12 +96,13 @@ struct Claude: Sendable {
             guard !answer.isEmpty else { throw Problem("Claude gave an empty answer. Try again.") }
             return answer
         }
-        if process.terminationReason == .uncaughtSignal { throw Problem("Claude did not finish within \(timeout.components.seconds) seconds.") }
+        // 143: `claude` noticed the signal and left by itself.
+        if process.terminationReason == .uncaughtSignal || process.terminationStatus == 143 { throw Problem("Claude did not finish within \(timeout.components.seconds) seconds.") }
         if process.terminationStatus == 127 {
             throw Problem("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again.")
         }
         // `claude` reports some problems, such as a missing login, as its answer.
-        let problem = try [read(errors), answer].first { !$0.isEmpty } ?? "it stopped with code \(process.terminationStatus)"
+        let problem = try [read(errors), Self.said(answer)].first { !$0.isEmpty } ?? "it stopped with code \(process.terminationStatus)"
         throw Problem("Claude could not answer: \(problem)")
     }
 }

@@ -382,6 +382,11 @@ enum Secrets {
         }
     }
 
+    /// The same, with every line still at its number.
+    static func redactLines(_ text: String) -> String {
+        redact(text.replacing(/-----BEGIN[\s\S]*?(-----END[^-]*-----|$)/) { "…" + String(repeating: "\n", count: $0.output.0.count { $0.isNewline }) })
+    }
+
     static func redact(_ text: String) -> String {
         text.replacing(/-----BEGIN[\s\S]*?(-----END[^-]*-----|$)/, with: "…")
             .replacing(/(?i)((?:api_?key|secret|token|passw(?:or)?d|passphrase|credential|bearer|authorization)\w*"?\s*(?::\s*String\??\s*=|[:=,])\s*#*)"[^"]+"/) { "\($0.1)\"…\"" }

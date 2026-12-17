@@ -100,7 +100,7 @@ private struct Planner {
             // Much of Python is written outside classes: there a file is a piece too.
             else if graph.metadata.language == "python", let file { tops[node.id] = file }
         }
-        for edge in graph.edges where edge.kind != .contains {
+        for edge in graph.edges where edge.kind != .contains && edge.kind != .network {
             guard let from = tops[edge.from], let to = tops[edge.to], from != to else { continue }
             let pair = Pair(from: from, to: to), old = uses[pair] ?? (0, false)
             uses[pair] = (old.count + 1 + (edge.otherLines?.count ?? 0), old.sure || edge.source == .index)

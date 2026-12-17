@@ -173,6 +173,7 @@ final class FactCollector: SyntaxVisitor {
                          namePosition: start(of: nameNode), start: start(of: node), end: end(of: node),
                          isPrivate: Self.isPrivate(modifiers), doc: doc(node), labels: labels))
         facts.declarations[stack.last!].parameters = parameters.parameters.map { ($0.firstName.text, ($0.secondName ?? $0.firstName).text, $0.defaultValue.flatMap { Value($0.value) }) }
+        if let result = node.as(FunctionDeclSyntax.self)?.signature.returnClause?.type { facts.declarations[stack.last!].result = Self.chain(Self.unwrapped(result)) }
         if let body, keyword == "func", let function = node.as(FunctionDeclSyntax.self), let result = function.signature.returnClause?.type, !result.is(SomeOrAnyTypeSyntax.self), let value = Value(body.statements) {
             facts.formulas.append(Formula(type: scope.last, name: base, parameters: facts.declarations[stack.last!].parameters, locals: Self.locals(body.statements), value: value))
         }
@@ -271,6 +272,8 @@ final class FactCollector: SyntaxVisitor {
     override func visit(_ node: EnumCaseDeclSyntax) -> SyntaxVisitorContinueKind {
         if let owner = stack.last, !isLocal {
             facts.declarations[owner].members += node.elements.map { Member(name: $0.name.text, isCase: true) }
+            facts.declarations[owner].cases += node.elements.map { ($0.name.text, start(of: $0.name)) }
+            if node.elements.contains(where: { $0.parameterClause != nil }) { facts.declarations[owner].carriesValues = true }
             for element in node.elements {
                 if let raw = element.rawValue.flatMap({ Value($0.value) }) {
                     rawValues[facts.declarations[owner].baseName, default: [:]][element.name.text] = raw
@@ -303,6 +306,7 @@ final class FactCollector: SyntaxVisitor {
         if let owner = stack.last, !isLocal, let type = node.typeAnnotation?.type, Self.isAction(type) {
             facts.declarations[owner].closures[name] = name
         }
+        if let owner = stack.last, !isLocal, let type = node.typeAnnotation?.type, Self.isFunction(type) { facts.declarations[owner].closureProperties.insert(name) }
         return .visitChildren
     }
 
@@ -571,7 +575,8 @@ final class FactCollector: SyntaxVisitor {
                 trailing: call.trailingClosure.map { lines(of: $0) },
                 hints: Dictionary(closures.map { (lines(of: $0), Self.hint(name, icon: call.arguments.map { Syntax($0) }, action: $0)) },
                                   uniquingKeysWith: { _, last in last }),
-                look: look(of: call, label: call.arguments.map { Syntax($0) }, action: call.trailingClosure.map { Syntax($0) })))
+                look: look(of: call, label: call.arguments.map { Syntax($0) }, action: call.trailingClosure.map { Syntax($0) }),
+                passed: Dictionary(call.arguments.compactMap { argument in argument.label.flatMap { label in Self.chain(argument.expression).map { (label.text, $0) } } }, uniquingKeysWith: { first, _ in first })))
         }
         guard let action else { return }
         if let passed = action.as(DeclReferenceExprSyntax.self) { record(.passed, [passed.baseName.text], at: passed) }
@@ -648,6 +653,12 @@ final class FactCollector: SyntaxVisitor {
         }
         for (branch, at) in finder.branches { if let owner = owner(at) { facts.declarations[owner].branches.append(branch) } }
         for (callback, at) in finder.callbacks { if let owner = owner(at) { facts.declarations[owner].callbacks.append(callback) } }
+        let messages = MessageFinder(converter)
+        messages.walk(tree)
+        facts.given = messages.given.compactMap { found in owner(found.at).map { (found, $0) } }
+        facts.answered = messages.answered.compactMap { found in owner(found.at).map { (found, $0) } }
+        facts.coded = messages.coded.compactMap { found in owner(found.at).map { (found, $0) } }
+        facts.sockets = messages.sockets.compactMap { found in owner(found.at).map { (found.name, found.isScript, $0) } }
         for index in facts.declarations.indices { facts.declarations[index].isDrawing = finder.drawing.contains(facts.declarations[index].start) }
     }
 
@@ -855,6 +866,13 @@ final class FactCollector: SyntaxVisitor {
 
     private static func isPrivate(_ modifiers: DeclModifierListSyntax) -> Bool {
         modifiers.contains { $0.detail == nil && ["private", "fileprivate"].contains($0.name.text) }
+    }
+
+    private static func isFunction(_ type: TypeSyntax) -> Bool {
+        if let optional = type.as(OptionalTypeSyntax.self) { return isFunction(optional.wrappedType) }
+        if let attributed = type.as(AttributedTypeSyntax.self) { return isFunction(attributed.baseType) }
+        if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1 { return isFunction(tuple.elements.first!.type) }
+        return type.is(FunctionTypeSyntax.self)
     }
 
     /// `() -> Void`, also optional, in parentheses or `@escaping`.

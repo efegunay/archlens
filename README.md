@@ -48,6 +48,18 @@ Reload the page to scan again; only files that changed are read. Only this Mac c
 - `claude` runs without tools, plugins, project files or a saved session.
 - At most 60,000 characters of changed lines are sent, smallest files first; the page and the terminal name the files left out.
 
+## Let Claude read the code
+
+“Who draws the map” on the left switches “How it works” and “What happens when…” from ArchLens's own map to one that Claude writes. `archlens read --level 1 ~/MyApp` does the same in the terminal. It is off until you ask for it, and works the same for every language.
+
+- **Level 1** sends ArchLens's map as text (paths, names, comments, who calls whom), then the files Claude asks for: at most 12% of the code and 200,000 characters, in at most 4 requests.
+- **Level 2** (`--level 2`) sends all code, one piece after the other, and never anything that ArchLens found: Claude writes notes about each file, then draws the map from its notes. So a tick is a second opinion. You see the files, the size and a rough time first, and can leave out files or folders (`--skip Some/Folder/`). It takes much more of your plan than level 1.
+- The notes of level 2 are kept as they arrive. If you stop it, or your plan's limit is reached, the next start goes on from there; later only changed files are read again.
+- **Level 3** (`--level 3`) is level 2 with a team: ArchLens splits the files into at most 12 pieces, several Claudes read them at the same time (5, or `--helpers 1` to `8`), and one puts all notes together. Faster, for about the same usage. ArchLens's map only decides who reads which files; it is not sent. Levels 2 and 3 share their notes, so after one the other has little left to read. `--fresh` reads everything again.
+- You first see the exact text and the limit. Nothing is sent before you press Start, or answer `y`. `--dry-run` only shows it. Claude gets no tools; ArchLens reads the files itself, and only source files of the map inside the project. Tests and files whose names sound secret are never sent, and what looks like a key is cut out.
+- ArchLens then checks every link and step: **✓** it found that call too, **?** the code is there but ArchLens has no such link (often two programs that talk over a network), **!** the file or name is not in the project, **+** a link that Claude left out. A tick is about the link, not the sentence. Level 1 starts from ArchLens's map, so many ticks are expected. “How it works” shows the parts without lines; press one to see what it talks to.
+- The result is kept in `~/Library/Caches/ArchLens`. The ticks are made again for the code as it is now; after an edit only the changed files are sent again, when you ask for it.
+
 ## Make it clearer with Claude
 
 The switch on “What is this app?”, or `archlens describe ~/MyApp`, lets Claude correct what the pages say. It is off until you ask for it, and uses the same `claude` command. It only changes the pages, never your code.
@@ -138,8 +150,11 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 | `conforms`, `inherits` | between project types only; `inheritedTypes` has the rest |
 | `navigates` | `Tab`, sheet, fullScreenCover, popover, navigationDestination, NavigationLink, scenes to their first screen, `present`, `pushViewController` and the like, and `NSHostingView` or `UIHostingController` to theirs |
 | `ownsState` | a state wrapper whose type is in the project; `detail` says which (`@Bindable` borrows, it does not own) |
+| `network` | from code that sends a message to the code that answers it in another program, for Swift: an enum or type that one side encodes and the other decodes. `detail` is `message`, or `connection` between the functions that send and receive the bytes. Always a guess |
 
 `source` is `index` (resolved by the compiler, `confidence` 1) or `syntax` (read from the text). By name, `confidence` is 0.8 with one visible match and 0.6 when several match and the nearest was taken. Containment is always 1. `otherLines` has the repeated uses of the same connection.
+
+`callbacks` has links that nobody writes as a call, always with `confidence` 0.6. `callback`: code that runs a closure property, to what the closure calls. `answer`: `return [.play(id)]`, to what another function does in `case .play`. Edges of the kind `updates` go from a change of state to the screens that show it.
 
 ## Limits
 
@@ -157,12 +172,14 @@ A project with more `.py` and `.ipynb` than `.swift` files is read as Python. No
 - Plain names are only as good as the names in the code, and parts are grouped by the last word of a type's name (`Store`, `Monitor`, `Client`...). The arrow from a phone app to a Mac app means that both use the network, not that a link was found.
 - The tour shows at most 5 flows, from up to two apps: the ones that go through the most files and can update the most screens, each from another screen. The most code is not always what people use most.
 
-- A Flow shows everything that can run, not what runs each time: conditions are not read. Not followed: closures stored in a property and called later, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
+- A Flow shows everything that can run, not what runs each time: conditions are not read. Closures kept in a property and enum cases that other code answers are followed as guesses. Not followed: messages to another program (the graph has them as `network`), closures passed to a part that is used in more than 8 places, notifications, delegates called by the system, computed properties and `didSet`. The step before such a gap looks like the end.
 - The text and icon of a shared button are worked out from what is written in the code: cases, lists and `switch`es. What comes from a file, the network or a setting is not known, and such buttons stay one line.
 - Pictures of SF Symbols are drawn by this Mac while you look. A “?” means that the symbol does not exist here: often a wrong name in the code.
 - Taps are told apart by line: two buttons on one line share a Flow. `flow.json` also marks steps that changed in the compared commits (`added`, `modified`, or `uses` for direct users of changed code); for the tapped control only its own lines count. A control bound directly to a state (`$on`) and `.onChange` are not listed.
 - An index made before the project was moved to another directory does not count. Build once in the new place.
 - Network, file and system calls come from a list of common Apple APIs (`SystemCalls.swift`). Anything else, such as a third-party library, is not marked: "no effect found" does not mean that there is none.
+
+- Messages between programs are found when the source shows both ends: encoding and an enum case here, decoding and a `switch` there. Raw bytes, text protocols and scripts inside strings are not read. An enum counts as a message only when a case carries a value, and a state shown in more than 3 places gets no `updates`.
 
 ## Development
 
@@ -175,6 +192,8 @@ swift test
 `scripts/release.sh 0.1.0` makes the file that Homebrew installs, for a GitHub release; then change the version and `sha256` in `Formula/archlens.rb` of [homebrew-tap](https://github.com/efegunay/homebrew-tap).
 
 `scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or an IDE.
+
+`scripts/measure-ticks.sh` counts how many steps of Claude's cached flows a graph confirms, and how many wrong steps it would confirm too: new links must raise the first much more than the second.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 

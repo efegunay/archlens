@@ -70,6 +70,29 @@ for (let i = 0; i < 8; i++) await open("tour", i + 1)
 for (const app of D.plain.apps) { ui.app = app.id; await open("how") }
 ui.app = null
 for (const part of D.plain.parts) await open("how", part.id)
+if (Object.keys(D.reading?.levels ?? {}).length) {
+  localStorage[`drawer ${D.root}`] = "claude"
+  for (const level of Object.keys(D.reading.levels)) {
+    useLevel(Number(level))
+    const { parts, flows } = D.reading.record.reading
+    await open("how")
+    if (document.querySelector(".cmap path")) bad.add(`level ${level} lines without a picked part`)
+    for (const part of parts) {
+      await open("how", "claude", part.id)
+      const boxes = [...document.querySelectorAll(".cpart")].map(box => box.getBoundingClientRect())
+      for (const path of document.querySelectorAll(".cmap path:not(.tip)")) {
+        const matrix = path.getScreenCTM(), length = path.getTotalLength()
+        for (let at = 4; at < length - 4; at += 4) {
+          const { x, y } = path.getPointAtLength(at).matrixTransform(matrix)
+          if (boxes.some(box => x > box.left + 1 && x < box.right - 1 && y > box.top + 1 && y < box.bottom - 1)) { bad.add(`level ${level} ${part.id} line through a box`); break }
+        }
+      }
+    }
+    for (const index of flows.keys()) await open("flows", "claude", index)
+  }
+  await open("how", "levels")
+  localStorage[`drawer ${D.root}`] = "archlens"
+}
 for (const file of D.files) await open("file", file.path)
 for (const node of D.graph.nodes) if (node.kind === "screen") await open("screens", node.id)
 for (const view of ["Step by step", "Who asks whom", "Show the code"]) {

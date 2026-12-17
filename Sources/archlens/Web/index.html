@@ -137,7 +137,7 @@ button.row:hover { color: var(--link); }
 .listing { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
 .listing > .key { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 12px 12px 16px 24px; border-top: 1px solid var(--line); font-size: 12px; line-height: 16px; }
 .listing > .key i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.only { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 0 12px; font-size: 13px; }
+div.only { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 0 12px; font-size: 13px; }
 .listing summary { padding: 8px 12px; font-size: 13px; }
 .listing > div { padding: 24px 12px 8px 24px; }
 .listing > ul { overflow: auto; padding: 0 12px 32px; min-height: 0; }
@@ -624,6 +624,68 @@ button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
 .parts label:has(:disabled) { color: var(--second); }
 .fixes li { display: grid; gap: 2px; padding: 8px 0; }
 .fixes del { color: var(--second); }
+/* Claude's map */
+#drawer { margin: 20px 0 0; padding: 12px; border-radius: 14px; background: light-dark(#0000000a, #ffffff12); display: grid; gap: 8px; }
+#drawer:empty { display: none; }
+#drawer > b { font-size: 13px; line-height: 18px; font-weight: 600; }
+#drawer .seg { display: grid; grid-template-columns: 1fr; border-radius: 12px; }
+#drawer .seg button { height: 30px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+.tick { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--t); color: #fff; font: 700 12px/20px -apple-system, system-ui; letter-spacing: 0; }
+.tick.match { --t: #248a3d; } .tick.only { --t: #b85c00; } .tick.missing { --t: #d70015; } .tick.left { --t: light-dark(#6e6e73, #7c7c80); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; font-size: 13px; line-height: 18px; color: var(--second); }
+.legend > span { display: inline-flex; gap: 8px; align-items: center; }
+.legend > b { margin-left: auto; color: var(--text); font-weight: 600; }
+.levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.level { position: relative; display: grid; gap: 14px; align-content: start; }
+.level.on { box-shadow: inset 0 0 0 2.5px var(--blue); }
+.level .vtag { position: absolute; right: 24px; top: 26px; background: var(--fill); color: var(--second); }
+.level .vtag.now { background: var(--blue); color: #fff; }
+.level h2 { font-size: 21px; line-height: 26px; }
+.level dl { display: grid; gap: 10px; margin: 0; }
+.level dl > div { display: flex; justify-content: space-between; gap: 16px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-size: 14px; line-height: 20px; }
+.level dt { color: var(--second); } .level dd { margin: 0; text-align: right; }
+.uses { display: inline-flex; gap: 4px; } .uses i { width: 16px; height: 8px; border-radius: 4px; background: var(--fill); } .uses i.on { background: var(--blue); }
+.lead { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px 20px; align-items: center; } .lead .meter { grid-column: 1 / -1; } .lead > b { font-size: 15px; font-weight: 600; }
+.team { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.mate { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 16px; border-radius: 16px; background: var(--well); font-size: 13px; line-height: 18px; } .mate b { font-size: 14px; font-weight: 600; } .mate > span { color: var(--second); } .mate .meter { grid-column: 1 / -1; } .mate > small { grid-column: 1 / -1; } .mate .code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mate.reading { box-shadow: 0 0 0 1.5px var(--blue); } .mate.done > span { color: var(--green); } .mate.done .meter i { background: var(--green); } .mate.failed > span { color: var(--orange-text); }
+.folders { display: grid; gap: 8px; padding-top: 12px; max-height: 420px; overflow: auto; }
+.folder { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; } .folder > input { margin-top: 4px; }
+.folder summary small, .folder label small { margin-left: 10px; color: var(--second); } .folder summary .code { overflow-wrap: anywhere; }
+.cmap { position: relative; margin: 0 auto; }
+.cmap svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; animation: lines .25s var(--ease); }
+@keyframes lines { from { opacity: 0; } }
+:root[data-motion="off"] .cmap svg { animation: none; }
+.cmap path { fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
+.cmap .match { --c: var(--green); --ct: var(--green); } .cmap .only { --c: var(--orange); --ct: var(--orange-text); } .cmap .missing { --c: var(--red); --ct: var(--red); } .cmap .left { --c: var(--wire); --ct: var(--second); }
+.cmap path:is(.only, .missing):not(.tip) { stroke-dasharray: 6 5; }
+.cmap .rowname { position: absolute; font-size: 13px; line-height: 18px; color: var(--second); } .cmap .rowname b { font-weight: 600; }
+.cpart { position: absolute; display: grid; align-content: start; padding: 14px 16px; border-radius: 16px; background: var(--well); transition: background-color .2s var(--ease); }
+.cpart:hover { background: var(--fill); }
+.cpart[aria-pressed="true"] { box-shadow: 0 0 0 2.5px var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--card)); }
+.cpart.near { box-shadow: 0 0 0 1.5px var(--blue); } .cpart.dim { opacity: .3; } .cpart.dim:is(:hover, :focus-visible) { opacity: .7; }
+.cpart b { display: block; max-height: 40px; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 600; }
+.cpart > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--second); }
+.cpart.near > span { -webkit-line-clamp: 1; }
+.cpart .links { float: right; margin: 0 0 0 8px; padding: 0 8px; font-style: normal; border-radius: 10px; font: 600 12px/20px -apple-system, system-ui; color: var(--ct); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.cpart em { position: absolute; left: 10px; bottom: -13px; max-width: calc(100% - 20px); display: flex; gap: 6px; align-items: center; padding: 5px 10px; border-radius: 13px; font-style: normal; font-size: 12px; line-height: 16px; color: var(--ct); background: color-mix(in srgb, var(--c) 18%, var(--card)); }
+.cpart.below em { max-width: calc(100% - 42px); }
+.cpart em span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .cpart em small { font-size: 12px; line-height: 16px; color: inherit; }
+.score { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 28px; align-items: center; } .score > p:first-child { display: grid; } .score > p b { font: 600 32px/36px -apple-system, "SF Pro Display", system-ui; } .score > p span { font-size: 13px; line-height: 18px; } .score > div { display: grid; gap: 8px; justify-items: end; }
+.sum { --c: var(--orange); --ct: var(--orange-text); padding: 0 12px; border-radius: 14px; font-size: 13px; line-height: 28px; font-weight: 500; white-space: nowrap; color: var(--ct); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.sum.left { --c: var(--wire); --ct: var(--text); } .sum.missing { --c: var(--red); --ct: var(--red); } .sum:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.fold > summary .tick { margin: 0 8px; vertical-align: middle; } .fold > p { margin: 10px 0 4px; }
+@media (max-width: 1000px) { .score { grid-template-columns: minmax(0, 1fr); } .score > div { display: flex; flex-wrap: wrap; } }
+.claim { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 14px; align-items: start; padding: 12px 0; }
+.claim .tick { margin-top: 1px; }
+.claim p { overflow-wrap: anywhere; }
+.claim .why { grid-column: 2; } .claim .why, .story .why { font-size: 13px; line-height: 18px; color: var(--second); overflow-wrap: anywhere; }
+.claim .why.only, .story .why.only { color: var(--orange-text); } .claim .why.missing, .story .why.missing { color: var(--red); }
+.story .checked { display: grid; gap: 6px; align-content: center; justify-items: start; }
+.story .checked > div { display: flex; gap: 10px; align-items: center; }
+.count { margin-left: auto; flex: none; }
+@media (max-width: 1100px) { .levels { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { #drawer { margin: 8px 0 0; } #drawer .seg { grid-template-columns: 1fr 1fr; } .claim { grid-template-columns: 20px minmax(0, 1fr); } .claim .xcode { grid-column: 2; justify-self: start; } }
 </style>
 </head>
 <body>
@@ -633,6 +695,7 @@ button.vrow:hover { background: light-dark(#0000000a, #ffffff10); }
   <button class="find" id="find"></button>
   <nav aria-label="Pages"></nav>
   <div id="versionPick"></div>
+  <div id="drawer"></div>
   <footer>
     <div class="build" id="build" hidden><small class="num"></small><div class="meter"><i></i></div><small class="live" id="live" hidden></small><button class="link">Why some are guesses</button></div>
     <label class="bar spread" id="ide" hidden><small>IDE</small></label>
@@ -765,6 +828,7 @@ function load(data) {
   const links = graph.edges.filter(edge => edge.kind !== "contains"), index = graph.metadata.index
   const stale = new Set(index?.staleFiles), unbuilt = new Set(index?.missingFiles)
   D = { ...data, graph, python: graph.metadata.language === "python", root: graph.metadata.root, name: base(graph.metadata.root), index, tour: tour.steps, words: {}, links, incoming: group(links, edge => edge.to) }
+  useLevel()
   for (const kind of D.effectKinds) D.words[kind] = D.effectWords[kind].en
   // The index says nothing about manifests.
   D.allFiles = index ? index.indexedFiles + stale.size + unbuilt.size : graph.nodes.filter(node => node.kind === "file").length
@@ -2153,6 +2217,318 @@ function claudeStory(flow, told, all, says, kind) {
     el("ol", { className: "story" }, el("li", {}, el("div", { className: "box begin", style: `--c:${STARTS[kind].color}` }, el("p", {}, el("b", { textContent: "Starts" }), says)), el("div", { className: "pills" })), items),
     left ? el("div", { className: "left" }, el("details", {}, el("summary", { textContent: `Claude left out ${plural(left, "piece")} of code` }), el("ul", {}, told.left.map(group => el("li", {}, el("b", { textContent: sentence(group.why) }), el("div", {}, group.steps.map(code)))))), dotsOf(told.left.flatMap(group => group.steps), all)) : null,
     note("Claude chose, ordered and named the steps, and can be wrong. The pieces of code and the coloured squares come from ArchLens. “Step by step” shows it without Claude."))
+// MARK: Claude's map
+
+/** `offer` is what would be sent, while the person looks at it; `progress` while Claude reads. */
+const reader = { offer: null, progress: null, problem: null, loading: false }
+/** The result of one level at a time. The highest one there is, until the person chooses. */
+function useLevel(level) {
+  const { levels } = D.reading
+  if (level) localStorage[`level ${D.root}`] = level
+  level ??= Number(localStorage[`level ${D.root}`]) || Math.max(1, ...Object.keys(levels).map(Number))
+  Object.assign(D.reading, { record: null, checks: null, stale: 0 }, levels[level], { level })
+}
+/** Another level has another offer. */
+function chooseLevel(level) {
+  useLevel(level)
+  Object.assign(reader, { offer: null, problem: null, loading: false })
+  ui.keep = true
+}
+/** Who draws “How it works” and “What happens when…”. ArchLens, until the person chooses. */
+const byClaude = () => localStorage[`drawer ${D.root}`] === "claude"
+const TICKS = { match: ["✓", "ArchLens found it too"], only: ["?", "Only Claude says so"], left: ["+", "ArchLens found it, Claude left it out"], missing: ["!", "Claude names code that isn’t there"] }
+const tick = (kind, title = TICKS[kind][1]) => el("span", { className: `tick ${kind}`, title, textContent: TICKS[kind][0], data: { role: "img", "aria-label": title } })
+const readAt = iso => { const day = new Date(iso); return `${day.toDateString() === new Date().toDateString() ? "today" : day.toLocaleDateString("en", { month: "short", day: "numeric" })} ${timeOf(iso)}` }
+const matchedLinks = () => D.reading.checks.links.filter(({ verdict }) => verdict === "match").length
+const claudePart = id => D.reading.record.reading.parts.find(part => part.id === id)
+
+async function askReader(path, options) {
+  const answer = await fetch(`/reading/${path}`, options).catch(() => { throw new Error(STOPPED) })
+  if (!answer.ok) throw new Error(await answer.text())
+  return answer.json()
+}
+async function offerReading() {
+  if (reader.loading) return
+  const { level } = D.reading
+  Object.assign(reader, { loading: true, problem: null })
+  $("reader")?.draw()
+  let offer = null, problem = null
+  try { offer = await askReader(`preview?level=${level}`) } catch (error) { problem = error.message }
+  if (level !== D.reading.level) return
+  Object.assign(reader, { offer, problem, loading: false })
+  $("reader")?.draw()
+}
+async function startReading() {
+  const { id } = reader.offer
+  reader.offer = null
+  try {
+    reader.progress = await askReader(`start?id=${id}`, { method: "POST" })
+    $("reader")?.draw()
+    drawer()
+    await followReading()
+  } catch (error) {
+    Object.assign(reader, { progress: null, problem: error.message })
+    $("reader")?.draw()
+    drawer()
+  }
+}
+async function followReading() {
+  while (reader.progress?.running) {
+    await new Promise(done => setTimeout(done, 1000))
+    reader.progress = await askReader("progress")
+    $("reader")?.draw()
+  }
+  const { problem, level } = reader.progress
+  Object.assign(reader, { progress: null, offer: null, problem })
+  if (problem) useLevel(level)
+  else {
+    const answer = await fetch(`/map.json${location.search}`)
+    if (!answer.ok) throw new Error(await answer.text())
+    D.reading = (await answer.json()).reading
+    useLevel(level)
+    if (location.hash === "#how/levels") go("how")
+    toast("Claude has read the code", 4000)
+  }
+  ui.keep = true
+  render()
+}
+
+/** The switch on the left, and how far Claude is. */
+function drawer() {
+  const { record, checks } = D.reading, on = byClaude()
+  const choose = who => { localStorage[`drawer ${D.root}`] = who; drawer(); go("how") }
+  const state = reader.progress ? `Level ${reader.progress.level} · Claude is reading…` : record ? `Level ${record.level} · read ${readAt(record.date)} · ${matchedLinks()} of ${plural(checks.links.length, "link")} ticked` : "Not run yet"
+  $("drawer").replaceChildren(el("b", { textContent: "Who draws the map" }),
+    el("div", { className: "seg", data: { role: "group", "aria-label": "Who draws the map" } }, [["archlens", "ArchLens"], ["claude", "Claude reads the code"]].map(([who, name]) =>
+      el("button", { textContent: name, data: { "aria-pressed": String((who === "claude") === on) }, onclick: () => choose(who) }))),
+    ...on ? [el("small", { textContent: state })] : [],
+    ...on && (record || reader.progress) ? [el("small", {}, el("button", { className: "link", textContent: "See the levels", onclick: () => go("how", "levels") }))] : [])
+}
+
+/** shortcut: from one measured run (325,000 characters in 110 seconds); measure more when it is far off. */
+const readingTime = () => `about ${Math.max(1, Math.round(D.reading.budget / 100000))} min`
+const minutes = seconds => `about ${Math.max(1, Math.round(seconds / 60))} min`
+const kilobytes = characters => `${Math.max(1, Math.round(characters / 1000)).toLocaleString("en")} KB`
+/** Levels 2 and 3: what would be sent, with a choice of the files. The numbers come from ArchLens again after each change. */
+function aloneOffer(start) {
+  const without = new Set(reader.offer.files.filter(file => file.state === "skipped").map(file => file.path)), all = reader.offer.files
+  const text = el("p", { className: "second" }), see = el("pre", { tabIndex: 0, hidden: true }), team = el("ul", { className: "rows" }), { level } = D.reading
+  const folderOf = path => path.slice(0, path.lastIndexOf("/") + 1)
+  const show = () => {
+    const { files, estimate, pieces, helpers } = reader.offer, send = files.filter(file => file.state === "send"), known = files.filter(file => file.state === "known").length
+    text.textContent = (send.length ? `The code of ${plural(send.length, "file")}, ${kilobytes(estimate.characters)}, in ${plural(estimate.requests, "request")}, ${pieces.length > 1 ? `up to ${helpers} at the same time` : "one after the other"}, with the names of the other files. Nothing that ArchLens found is sent.${known ? ` Claude already has notes about ${plural(known, "other file")}.` : ""}`
+      : `Claude has notes about all ${plural(known, "file")}. It only puts them together, in one request.`) + ` It takes ${minutes(estimate.seconds)} and roughly ${Math.round((estimate.tokensIn + estimate.tokensOut) / 1000).toLocaleString("en")},000 tokens. It goes to Anthropic and counts toward your Claude plan.`
+    team.replaceChildren(...pieces.map(piece => el("li", { className: "bar spread" }, el("span", { textContent: piece.name }), el("small", { className: "num", textContent: `${plural(piece.files, "file")}, ${kilobytes(piece.characters)}` }))))
+    see.textContent = reader.offer.text
+    start.disabled = !reader.offer.hasClaude || !(send.length + known) || reader.offer.isUpToDate
+  }
+  let timer, round = 0
+  const change = () => {
+    start.disabled = true
+    text.textContent = "Counting again…"
+    clearTimeout(timer)
+    const own = ++round
+    timer = setTimeout(async () => {
+      // A whole folder goes as one, so that the address stays short.
+      const folders = new Set([...new Set(all.map(file => folderOf(file.path)))].filter(folder => folder && all.every(file => !file.path.startsWith(folder) || without.has(file.path))))
+      const skip = [...folders, ...[...without].filter(path => !folders.has(folderOf(path)))]
+      try {
+        const offer = await askReader(`preview?level=${level}${(skip.length ? skip : [""]).map(path => `&skip=${encodeURIComponent(path)}`).join("")}`)
+        if (own !== round || D.reading.level !== level || reader.progress) return
+        reader.offer = offer
+        show()
+      } catch (error) { if (own === round) text.textContent = error.message }
+    }, 500)
+  }
+  const choose = [...group(all, file => folderOf(file.path)).entries()].map(([folder, files]) => {
+    const boxes = files.map(file => el("input", { type: "checkbox", checked: !without.has(file.path), disabled: file.state === "long", onchange: event => { event.target.checked ? without.delete(file.path) : without.add(file.path); mark(); change() } }))
+    const whole = el("input", { type: "checkbox", data: { "aria-label": `Everything in ${folder || "the first folder"}` }, onchange: () => { files.forEach((file, i) => { if (boxes[i].disabled) return; boxes[i].checked = whole.checked; whole.checked ? without.delete(file.path) : without.add(file.path) }); mark(); change() } })
+    const mark = () => { const count = boxes.filter(box => box.checked).length; whole.checked = count === boxes.length; whole.indeterminate = count > 0 && count < boxes.length }
+    mark()
+    return el("div", { className: "folder" }, whole, el("details", {}, el("summary", {}, el("span", { className: "code", textContent: folder || "First folder" }), el("small", { className: "num", textContent: `${plural(files.length, "file")}, ${kilobytes(files.reduce((sum, file) => sum + file.characters, 0))}` })),
+      el("div", { className: "choose" }, files.map((file, i) => el("label", { title: file.path }, boxes[i], el("span", { textContent: base(file.path) }), el("small", { textContent: { known: "read before", long: "too long", skipped: "" }[file.state] ?? kilobytes(file.characters) }))))))
+  })
+  show()
+  return [text, el("div", { className: "stack", style: "gap:12px" }, level === 3 ? el("details", {}, el("summary", { textContent: "Who reads what" }), team) : null, el("details", {}, el("summary", { textContent: "Choose the files" }), el("div", { className: "folders" }, choose))), see]
+}
+
+/** From the estimate at the start, so it is rough. */
+const timeLeft = ({ ends }) => { if (!ends) return ""; const left = ends - Date.now() / 1000; return left > 90 ? `About ${Math.round(left / 60)} min left. ` : left > 0 ? "About a minute left. " : "Almost ready. " }
+/** The lead on top, and a card for each Claude of the team. */
+function teamProgress({ text, done, total, pieces, ends }) {
+  const words = { waiting: "Waiting", reading: "Reading", done: "Done", failed: "Stopped by a problem" }, leading = pieces.every(piece => piece.state === "done")
+  return el("div", { className: "block", style: "gap:20px" },
+    el("div", { className: "lead" }, el("div", { data: { "aria-live": "polite" } }, el("small", { textContent: "Lead Claude" }), el("h3", { textContent: leading ? text : `Waiting for the notes. ${text}.` })), el("b", { className: "num", textContent: timeLeft({ ends }).trim() }), btn("Stop", () => askReader("stop", { method: "POST" }).catch(() => {})),
+      el("div", { className: `meter ${leading ? "busy" : ""}`, data: { role: "progressbar", "aria-label": "All requests", "aria-valuenow": done, "aria-valuemax": total } }, el("i", leading ? {} : { style: `width:${Math.max(2, done / total * 100)}%` }))),
+    el("div", { className: "team" }, pieces.map(piece => el("div", { className: `mate ${piece.state}` }, el("b", { textContent: piece.name }), el("span", { className: "num", textContent: piece.state === "done" ? `✓ ${plural(piece.links, "link")}` : words[piece.state] }),
+      el("div", { className: "meter", data: { role: "progressbar", "aria-label": piece.name, "aria-valuenow": piece.read, "aria-valuemax": piece.files } }, el("i", { style: `width:${piece.read / piece.files * 100}%` })),
+      el("small", { className: "num", textContent: `${piece.read} of ${plural(piece.files, "file")}` }), el("small", { className: "code", title: piece.now ?? "", textContent: piece.now ? `${base(piece.now)}…` : "" })))),
+    note("You can look around; keep ArchLens running. If you stop, what the team read so far is kept."))
+}
+/** What would be sent and the button that sends it. Nothing is sent before that. */
+function sending() {
+  const box = el("section", { className: "card block", id: "reader" }), { record, stale } = D.reading
+  box.draw = () => {
+    const { offer, progress, problem, loading } = reader, { level } = D.reading, name = record ? "Update it" : `Start level ${level}`, start = el("button", { className: "btn first", textContent: name, disabled: !offer?.hasClaude, onclick: startReading })
+    const [facts, files, see] = offer && level > 1 ? aloneOffer(start) : [offer ? el("p", { className: "second", textContent: `${offer.changed ? `The last result and what changed in ${plural(offer.changed.length, "file")}` : "ArchLens’s map, with the names in your code"}: ${kilobytes(offer.text.length)}. Then the code of the files Claude asks for, at most ${kilobytes(offer.budget)}. At most ${offer.requests} requests, and each one sends everything before it again. It goes to Anthropic and counts toward your Claude plan.` }) : null, null, el("pre", { textContent: offer?.text ?? "", tabIndex: 0, hidden: true })]
+    box.replaceChildren(...[
+      problem ? notice(problem) : null,
+      progress?.pieces ? teamProgress(progress) : null,
+      progress && !progress.pieces ? el("div", { className: "block", style: "gap:10px", data: { "aria-live": "polite" } }, el("h3", { textContent: progress.text }), progress.total ? el("div", { className: "meter", data: { role: "progressbar", "aria-valuenow": progress.done, "aria-valuemax": progress.total } }, el("i", { style: `width:${Math.max(2, progress.done / progress.total * 100)}%` })) : el("div", { className: "meter busy" }, el("i")),
+        note(`${progress.total ? `${progress.done} of ${progress.total} requests done. ` : ""}${timeLeft(progress)}This takes some minutes. You can look around; keep ArchLens running.${progress.level > 1 ? " If you stop, what Claude read so far is kept." : ""}`), el("div", { className: "bar" }, btn("Stop", () => askReader("stop", { method: "POST" }).catch(() => {})))) : null,
+      loading ? note("Finding what would be sent…") : null,
+      offer?.isUpToDate && !progress ? note("Nothing changed since Claude read it. There is nothing to send.") : null,
+      offer && !progress && !offer.isUpToDate ? el("div", { className: "block" },
+        el("div", { className: "stack", style: "gap:6px" }, el("h3", { textContent: "Before anything is sent…" }),
+          facts,
+          offer.leftOut.length ? el("p", { className: "second", textContent: `Never sent, because the names sound secret: ${offer.leftOut.map(base).join(", ")}.` }) : null),
+        offer.hasClaude ? null : notice("The claude command was not found. Install Claude Code, run claude once to sign in, then start ArchLens again."),
+        files,
+        see,
+        el("div", { className: "bar", style: "gap:12px" }, btn(level > 1 ? "See the first request" : "See what is sent", event => { see.hidden = !see.hidden; event.target.textContent = see.hidden ? level > 1 ? "See the first request" : "See what is sent" : "Hide it" }), start)) : null,
+      !offer && !progress && !loading ? el("div", { className: "bar" }, record ? el("span", { textContent: `${plural(stale, "file")} changed since Claude read the code. The ticks are for the code as it is now.` }) : null, btn(record ? "See what would be sent" : "Try again", offerReading)) : null,
+    ].filter(Boolean))
+  }
+  box.draw()
+  if (!record && !reader.offer && !reader.progress && !reader.problem) setTimeout(offerReading)
+  return box
+}
+
+function levelPage() {
+  const { characters, budget, files, alone, team, levels, level: chosen } = D.reading, share = Math.round(budget / Math.max(1, characters) * 100)
+  const level = (number, title, text, facts, used) => {
+    const result = levels[number], on = number === chosen
+    return el("section", { className: `card level ${on ? "on" : ""}` },
+      number > 1 ? null : el("span", { className: "vtag now", textContent: "Recommended" }), el("small", { textContent: `Level ${number}` }), el("h2", { textContent: title }), el("p", { className: "second", textContent: text }),
+      el("dl", {}, facts.map(([name, value]) => el("div", {}, el("dt", { textContent: name }), el("dd", { textContent: value }))),
+        el("div", {}, el("dt", { textContent: "Plan usage" }), el("dd", {}, el("span", { className: "uses", data: { role: "img", "aria-label": `${used} of 5` } }, [1, 2, 3, 4, 5].map(each => el("i", { className: each <= used ? "on" : "" }))))),
+        result ? el("div", {}, el("dt", { textContent: "Result" }), el("dd", { textContent: `${result.checks.links.filter(({ verdict }) => verdict === "match").length} of ${plural(result.checks.links.length, "link")} ticked, ${readAt(result.record.date)}` })) : null),
+      el("div", { className: "bar", style: "gap:12px" }, result ? btn("Show the result", () => { chooseLevel(number); go("how") }) : null, on ? null : btn(`Choose level ${number}`, () => { chooseLevel(number); render() })))
+  }
+  return el("div", { className: "page" }, head("Let Claude read the code", "Claude explains the whole app and fills these pages. ArchLens checks every link in the code and ticks the ones it found too."),
+    el("div", { className: "levels" },
+      level(1, "Reads the map, opens what it needs", "Claude starts from ArchLens’s map and asks for the files it wants to see.", [["Time", readingTime()], ["Code sent", `at most ${share}% of ${plural(files, "file")}`], ["Next time", "changed files only"]], 1),
+      level(2, "Reads the code on its own", "Claude does not see ArchLens’s map, so a tick is a second opinion.", [["Time", minutes(alone.seconds)], ["Code sent", `all of ${plural(files, "file")}, ${kilobytes(characters)}`], ["Next time", "changed files only"]], 3),
+      level(3, "A team of Claudes", "Like level 2, but several read at the same time, and a lead puts their notes together.", [["Time", minutes(team.seconds)], ["Code sent", `all of ${plural(files, "file")}, ${kilobytes(characters)}`], ["Next time", "changed files only"]], 3)),
+    sending())
+}
+
+const CLAUDE_LAYERS = { see: "What you use", talks: "What connects them", does: "What does the work", shared: "Shared" }
+/** Claude does not say what kind of part it is; ArchLens's kinds of the code in it do, by their lines. */
+function claudeLayers() {
+  const { partOf } = D.reading.checks, all = new Map(), sums = id => all.get(id) ?? all.set(id, { lines: 0, see: 0, shared: 0, network: 0, outside: 0 }).get(id)
+  for (const part of D.plain.parts) for (const node of part.types.map(id => nodes.get(id))) {
+    if (!partOf[node?.path]) continue
+    const own = sums(partOf[node.path]), lines = (node.lineRange?.end ?? 0) - (node.lineRange?.start ?? 0) + 1
+    own.lines += lines
+    if (part.layer in own) own[part.layer] += lines
+  }
+  for (const node of D.graph.nodes) for (const { kind } of partOf[node.path] ? node.effects ?? [] : []) if (kind !== "state") { const own = sums(partOf[node.path]); own.outside++; if (kind === "network") own.network++ }
+  return id => { const own = sums(id); return own.see > own.lines * .4 ? "see" : own.lines && own.shared > own.lines * .8 ? "shared" : own.network * 3 >= own.outside && own.network ? "talks" : "does" }
+}
+const claudeClaims = () => { const { record: { reading }, checks } = D.reading; return [...reading.links.map((link, index) => ({ ...link, kind: checks.links[index].verdict, check: checks.links[index] })), ...checks.leftOut.map(link => ({ ...link, kind: "left", check: link }))] }
+
+/** Parts in layers, without lines. The picked one gets its own lines, between the boxes and never through them. */
+function claudeMap(picked) {
+  const { record: { reading: { parts } }, checks } = D.reading, claims = claudeClaims().filter(claim => claim.kind !== "left"), layerOf = claudeLayers()
+  const room = Math.max(260, Math.min(1128, innerWidth - (narrow() ? 72 : 348)) - 56), left = room > 640 ? 124 : 0, gapX = 32, columns = Math.max(1, Math.min(4, Math.floor((room - left + gapX) / (200 + gapX)))), w = (room - left - (columns - 1) * gapX) / columns, h = 116, gapY = 48
+  const spots = new Map(), names = []
+  let y = 0, row = 0
+  for (const [layer, name] of Object.entries(CLAUDE_LAYERS)) {
+    const own = parts.filter(part => layerOf(part.id) === layer)
+    if (!own.length) continue
+    if (!left) y += 28
+    names.push(el("div", { className: "rowname", style: at(0, left ? y + 14 : y - 28, left ? left - 16 : room) }, el("b", { textContent: name })))
+    for (let first = 0; first < own.length; first += columns, row++, y += h + gapY) own.slice(first, first + columns).forEach((part, column) => spots.set(part.id, { x: left + column * (w + gapX), y, row, column }))
+  }
+  const height = y - gapY + (picked ? 48 : 0), other = claim => claim.from === picked ? claim.to : claim.from, own = picked ? claims.filter(claim => claim.from === picked || claim.to === picked) : [], related = group(own, other)
+  const rank = ["missing", "only", "match"], worst = all => rank.find(kind => all.some(each => each.kind === kind))
+  const wires = svg("svg", { width: room, height, "aria-hidden": "true" })
+  if (columns > 1 && picked) {
+    const from = spots.get(picked), lines = [...related].map(([id, all]) => ({ to: spots.get(id), isOut: all.some(claim => claim.from === picked), isIn: all.some(claim => claim.to === picked), kind: worst(all) }))
+    // Lines that leave on the same side start in the order of where they go, so that fewer cross.
+    for (const line of lines) line.down = line.to.row >= from.row
+    for (const down of [true, false]) {
+      const side = lines.filter(line => line.down === down).sort((a, b) => a.to.x - b.to.x || a.to.row - b.to.row)
+      side.forEach((line, i) => Object.assign(line, { x: from.x + w * (i + 1) / (side.length + 1), lane: i - (side.length - 1) / 2, step: Math.min(6, 26 / side.length) }))
+    }
+    const gutter = (row, line) => [...spots.values()].find(spot => spot.row === row).y + h + 30 + line.lane * line.step
+    for (const line of lines) {
+      const { to, x } = line, start = line.down ? from.y + h : from.y, isTop = to.row > from.row, end = isTop ? to.y : to.y + h
+      // Into the top in the middle, into the bottom on the right: the words are on the left there.
+      const x2 = isTop ? to.x + w / 2 : to.x + w - 18, y1 = gutter(line.down ? from.row : from.row - 1, line), y2 = gutter(isTop ? to.row - 1 : to.row, line)
+      const points = [[x, start], [x, y1]]
+      if (Math.abs(y1 - y2) > 40) {
+        // Past other rows: in the space between two columns, the one that is closer.
+        const gaps = [to.column - 1, to.column].filter(gap => gap >= 0 && gap < columns - 1).map(gap => left + gap * (w + gapX) + w + gapX / 2).sort((a, b) => Math.abs(a - x) - Math.abs(b - x)), between = gaps[0] + line.lane * Math.min(5, 24 / lines.length)
+        points.push([between, y1], [between, y2])
+        points.push([x2, y2], [x2, end])
+      } else points.push([x2, y1], [x2, end])
+      const corner = 8, d = points.slice(1).reduce((path, [px, py], i) => {
+        const next = points[i + 2], [ax, ay] = points[i]
+        if (!next) return `${path}L${px} ${py}`
+        const near = (bx, by) => { const length = Math.hypot(bx - px, by - py) || 1, part = Math.min(corner, length / 2) / length; return `${px + (bx - px) * part} ${py + (by - py) * part}` }
+        return `${path}L${near(ax, ay)}Q${px} ${py} ${near(...next)}`
+      }, `M${points[0].join(" ")}`)
+      const tip = (x, y, down) => svg("path", { class: `tip ${line.kind}`, d: `M${x - 5} ${y + down * 8}L${x} ${y + down * 2}L${x + 5} ${y + down * 8}` })
+      wires.append(svg("path", { class: line.kind, d }), ...line.isOut ? [tip(x2, end, isTop ? -1 : 1)] : [], ...line.isIn ? [tip(x, start, line.down ? 1 : -1)] : [])
+    }
+  }
+  const focused = document.activeElement?.dataset?.part
+  const boxes = parts.map((part, index) => {
+    const all = claims.filter(claim => claim.from === part.id || claim.to === part.id), count = kind => all.filter(claim => claim.kind === kind).length, { verdict, why } = checks.parts[index], lost = verdict === "missing", spot = spots.get(part.id), mine = related.get(part.id)
+    const kind = count("missing") || lost ? "missing" : count("only") ? "only" : all.length ? "match" : "left", says = claim => claim.from === part.id ? `${claim.says} it` : `it ${claim.says} this`
+    const first = mine?.find(claim => claim.kind === worst(mine))
+    const box = el("button", { className: `cpart ${mine && spot.row <= spots.get(picked).row ? "below" : ""} ${mine ? "near" : picked && part.id !== picked ? "dim" : ""}`, style: at(spot.x, spot.y, w, h), data: { "data-part": part.id, "data-tip": mine ? mine.map(claim => `${TICKS[claim.kind][0]} ${says(claim)}`).join("\n") : part.text, "aria-pressed": String(part.id === picked) }, onclick: () => { ui.keep = true; part.id === picked ? go("how") : go("how", "claude", part.id) } },
+      el("b", {},
+      el("i", { className: `links num ${kind}`, textContent: [["match", "✓"], ["only", "?"], ["missing", "!"]].filter(([kind]) => count(kind)).map(([kind, sign]) => `${count(kind)}${sign}`).join(" ") || (lost ? "!" : "0"), data: { role: "img", "aria-label": `${count("match")} links that ArchLens found too, ${count("only")} that only Claude names${count("missing") ? `, ${count("missing")} to code that isn’t there` : ""}${why ? `. ${why}` : ""}` } }), part.title), el("span", { textContent: part.text }),
+      first ? el("em", { className: first.kind }, el("strong", { textContent: TICKS[first.kind][0] }), el("span", { textContent: says(first) }), mine.length > 1 ? el("small", { className: "num", textContent: `+${mine.length - 1}` }) : null) : null)
+    if (focused === part.id) setTimeout(() => box.focus({ preventScroll: true }))
+    return box
+  })
+  return el("div", { className: "cmap", style: `width:${room}px;height:${height}px` }, wires, names, boxes)
+}
+addEventListener("keydown", event => {
+  const [page, who, part] = location.hash.slice(1).split("/")
+  if (event.key !== "Escape" || event.defaultPrevented || page !== "how" || who !== "claude" || !part || document.querySelector("dialog[open]")) return
+  ui.keep = true
+  go("how")
+})
+const evidence = place => !place ? null : D.fileAt.has(place.path) ? xcode(place.path, place.line) : el("small", { className: "code", textContent: base(place.path) })
+const legend = (text, kinds = Object.keys(TICKS)) => el("div", { className: "legend" }, kinds.map(kind => [kind, TICKS[kind]]).map(([kind, [, name]]) => el("span", {}, tick(kind), name)), el("b", { className: "num", textContent: text }))
+const claimRow = each => el("li", { className: "claim" }, tick(each.kind), el("p", {}, el("b", { textContent: claudePart(each.from).title }), ` ${each.says ?? "uses"} `, el("b", { textContent: claudePart(each.to).title }), each.kind === "left" ? el("span", { className: "second", textContent: `, ${plural(each.count, "link")}` }) : null), evidence(each.check.place),
+  el("p", { className: `why ${each.kind}` }, each.kind === "left" ? `Most of all ${each.uses}.` : each.check.why ?? (each.check.isGuess ? `${each.uses}. ArchLens has it from the names only.` : each.uses)))
+function claudeHow(picked) {
+  const { record, checks, stale } = D.reading, { reading } = record, part = claudePart(picked)
+  const claims = claudeClaims(), count = kind => claims.filter(claim => claim.kind === kind).length, matched = matchedLinks()
+  const lists = { missing: "Claude names code that isn’t there. These are wrong, or the code has another name.", only: "The code is there, but ArchLens has no link. Often two programs that talk over the network. Look at the line to see.", left: "ArchLens found them between two parts." }
+  const more = { missing: n => `${plural(n, "link")} to code that isn’t there`, only: n => `${plural(n, "link")} that only Claude names`, left: n => `${plural(n, "link")} ArchLens found that Claude didn’t mention` }
+  const fold = kind => count(kind) ? el("details", { className: "fold", id: `fold-${kind}` }, el("summary", {}, tick(kind), el("span", { textContent: more[kind](count(kind)) })), note(lists[kind]), el("ul", { className: "rows" }, claims.filter(claim => claim.kind === kind).map(claimRow))) : null
+  const pill = (kind, text) => count(kind) ? el("button", { className: `sum ${kind}`, textContent: `${count(kind)} ${text}`, onclick: () => { const list = $(`fold-${kind}`); list.open = true; list.scrollIntoView({ block: "nearest" }) } }) : null
+  const own = claims.filter(each => each.from === picked || each.to === picked), files = Object.entries(checks.partOf).filter(([, id]) => id === picked).map(([path]) => D.fileAt.get(path)).filter(Boolean).sort((a, b) => b.lines - a.lines)
+  const why = part && checks.parts[reading.parts.indexOf(part)].why
+  return el("div", { className: "page" }, head("How does it work?", "As Claude tells it. Press a part to see what it talks to; press it again or Escape to close it."),
+    el("section", { className: "card score" }, el("p", {}, el("b", { className: "num", textContent: `${matched} of ${claims.length - count("left")}` }), el("span", { className: "second", textContent: "links ArchLens also found" })), el("p", { textContent: reading.summary }), el("div", {}, pill("missing", "not in the code"), pill("only", "only Claude"), pill("left", "Claude left out"))),
+    el("section", { className: "card block" }, claudeMap(part?.id), part ? null : ["missing", "only", "left"].map(fold)),
+    part ? el("div", { className: "block" }, card(cardHead(`${part.title} talks to`, part.text), why ? notice(why) : null, el("ul", { className: "rows" }, own.map(claimRow)),
+      el("h3", { textContent: plural(files.length, "file") }), ...rows(files, 6, file => el("li", {}, el("button", { className: "row", onclick: () => go("file", file.path) }, named(D.fileName(file), file.name), el("small", { className: "num", textContent: plural(file.lines, "line") })))))) : null,
+    note(`Claude can be wrong. A tick says that ArchLens found the link in the code, not that the sentence is right. ${record.level === 1 ? "Level 1 starts from ArchLens’s map, so many ticks are expected." : "At this level Claude did not see ArchLens’s map: both found it on their own."}`),
+    stale || reader.progress || reader.problem ? sending() : null,
+    card(cardHead("What Claude read.", `Level ${record.level}, ${readAt(record.date)}, ${Math.max(1, Math.round(record.seconds / 60))} min. ${record.level > 1 ? `The code of ${plural(record.sent.length, "file")}, ${kilobytes(record.characters)}, in ${plural(record.requests, "request")}, without ArchLens’s map${record.isUpdate ? ". The notes about the other files are from before" : ""}.` : `ArchLens’s map${record.isUpdate ? " of the changed files" : ""} and the code of ${plural(record.sent.length, "file")}, ${kilobytes(record.characters)}.`}`),
+      ...rows(record.sent, 4, path => el("li", {}, el("span", { className: "row" }, el("span", { className: "code", textContent: path }))))))
+}
+function claudeFlows(index = 0) {
+  const { record: { reading }, checks } = D.reading, all = reading.flows, current = all[index] ? Number(index) : 0, flow = all[current], found = number => checks.flows[number].filter(({ verdict }) => verdict === "match").length
+  const list = el("ul", {}, all.map((each, number) => el("li", {}, el("button", { className: "tap", onclick: () => go("flows", "claude", number), data: { "aria-current": number === current ? "true" : null } }, el("span", { textContent: each.trigger }),
+    el("small", { className: "num count", textContent: `${found(number)} of ${each.steps.length}`, title: "Steps that ArchLens found too" })))))
+  const step = (each, number) => {
+    const { verdict, why, place } = checks.flows[current][number]
+    return el("li", {}, el("div", { className: "box" }, el("p", {}, el("b", { className: "num", textContent: number + 1 }), each.text)), el("div", { className: "checked" }, el("div", {}, tick(verdict), evidence(place)), why ? el("small", { className: `why ${verdict}`, textContent: why }) : null))
+  }
+  const title = head(flow.trigger, "What happens then, step by step, as Claude tells it.")
+  title.firstChild.classList.add("hinted")
+  return el("div", { className: "split" }, el("div", { className: "listing" }, el("div", {}, el("h2", { textContent: "What happens when…" })), list),
+    el("div", { className: "flowpage" }, el("div", { className: "page" }, title, legend(`${found(current)} of ${plural(flow.steps.length, "step")} match`, ["match", "only", "missing"]), el("ol", { className: "story" }, flow.steps.map(step)))))
 }
 
 // MARK: Pictures of the screens
@@ -2732,7 +3108,10 @@ const pages = {
         ["Step", D.runs ? "One thing the code does after it starts." : "One thing the app does after you press a button."], ["Guess", "A dotted line. ArchLens is not 100% sure about it."]].map(([word, text]) => el("div", {}, el("dt", { textContent: word }), el("dd", { textContent: text }))))))
   },
 
-  how(id) {
+  how(id, claude) {
+    // ArchLens's own parts keep their address: other pages lead there.
+    if (byClaude() && id === "levels") return levelPage()
+    if (byClaude() && (!id || id === "claude")) return D.reading.record ? claudeHow(claude) : levelPage()
     const { apps, parts } = D.plain, part = parts.find(part => part.id === id)
     if (part?.app && ui.app !== part.app && !mainApps().some(app => app.id === part.app)) ui.app = part.app
     const one = apps.find(app => app.id === ui.app) ?? (apps.length === 1 ? apps[0] : null), shown = one ? [one] : mainApps(), drawn = isClaudeMap() ? claudeMap(id) : layers(shown, { each: one ? 2 : 1, picked: id, live: true }), trip = journey(drawn, shown)
@@ -2810,6 +3189,7 @@ const pages = {
   },
 
   flows(id, index) {
+    if (byClaude() && (!id || id === "claude")) return D.reading.record ? claudeFlows(index) : levelPage()
     // The first page of a project without buttons: what starts the work of the others.
     if (!id && (D.python || !D.taps.length)) id = (D.starts.find(each => each.kind === "script" && lines().some(line => line.from.includes(each.node.path))) ?? D.starts.find(each => D.links.some(edge => edge.from === each.node.id && edge.kind === "calls" && nodes.get(edge.to)?.kind === "function")) ?? D.starts[0])?.id
     // A drag is in the list as a gesture.
@@ -3049,6 +3429,7 @@ function render() {
     el("button", { data: { "aria-current": id === (UNDER[page] ?? page) ? "page" : null }, onclick: () => { ui.zoom = ui.app = null; go(id) } }, icon(id), name)))
   versionChip()
   if (!D) return
+  drawer()
   const place = $("main").scrollTop, body = pages[page](...picked)
   if (!D.index && !D.python && page !== "build") (body.querySelector(".page") ?? body).prepend(notice("This project was never built, so its links are guesses and some can be wrong. Build it once in Xcode and reload."))
   $("main").replaceChildren(body)
@@ -3292,6 +3673,9 @@ async function start() {
   // Still taking pictures for a page that was reloaded.
   shots.progress = await askScreens("progress").catch(() => null)
   if (shots.progress?.running) { $("shooting")?.draw(); followShots().catch(error => { Object.assign(shots, { progress: null, problem: error.message }); $("shooting")?.draw() }) } else shots.progress = null
+  // Still reading for a page that was reloaded.
+  reader.progress = await askReader("progress").catch(() => null)
+  if (reader.progress?.running) { useLevel(reader.progress.level); ui.keep = true; render(); $("reader")?.draw(); followReading().catch(error => { Object.assign(reader, { progress: null, problem: error.message }); $("reader")?.draw() }) } else reader.progress = null
   // Still writing for a page that was reloaded.
   texts.progress = await askServer("progress").catch(() => null)
   if (texts.progress?.running) { $("describing")?.draw(); followTexts().catch(error => { Object.assign(texts, { progress: null, problem: error.message }); $("describing")?.draw() }) } else texts.progress = null
@@ -3415,6 +3799,13 @@ followIndex()
       const meter = document.querySelector("#build .meter i")
       if (meter) { meter.style.transformOrigin = "left"; play(meter, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 600 }) }
     },
+    how(main) {
+      const map = main.querySelector(".cmap")
+      if (!map) { main.querySelectorAll(".level").forEach((c, i) => rise(c, 80 + i * 70, 14, 400)); return }
+      head(main)
+      const boxes = [...map.querySelectorAll(".cpart")].sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft), gap = step(boxes.length, 420, 50), end = 120 + boxes.length * gap
+      boxes.forEach((box, i) => { rise(box, 120 + i * gap, 10, 320); pop(box.querySelector(".links"), end + 120 + i * 20) })
+    },
     home(main) {
       head(main)
       main.querySelectorAll(".page > .card, .asks > .ask").forEach((c, i) => rise(c, 80 + i * 60, 14, 400))
@@ -3438,7 +3829,7 @@ followIndex()
     // Loading and error screens are not pages.
     if (!D) return
     const [page, ...rest] = (location.hash.slice(1) || "home").split("/")
-    const key = page === "tour" || page === "flows" ? location.hash : page
+    const key = page === "tour" || page === "flows" ? location.hash : page === "how" && byClaude() ? "how claude" : page
     if (key === lastKey && !waiting) return
     waiting = false
     const back = page === "tour" && lastKey?.startsWith("#tour") && Number(rest[0] || 1) < Number(lastKey.split("/")[1] || 1)

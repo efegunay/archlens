@@ -105,7 +105,8 @@ extension Impact {
         for edge in graph.edges {
             let weight: Double
             switch edge.kind {
-            case .contains: continue
+            case .contains, .updates: continue
+            case .network: continue   // Another program: it was built on its own.
             case .calls, .inherits, .conforms, .ownsState: weight = 1
             case .navigates: continue   // The same place also constructs the screen: a call.
             case .references:
@@ -126,7 +127,7 @@ extension Impact {
 
         /// The modules that use each module.
         var clients: [String: Set<String>] = [:]
-        for edge in graph.edges where edge.kind != .contains {
+        for edge in graph.edges where edge.kind != .contains && edge.kind != .network {
             if let from = module(edge.from), let to = module(edge.to) { clients[to.id, default: []].insert(from.id) }
         }
 
