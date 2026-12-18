@@ -193,7 +193,7 @@ swift test
 
 `scripts/check-page.py` opens every page of a running map in Chrome and reports errors, bad text, overlaps and crossing lines. It uses the page on disk, so no build is needed after an edit, and never reaches Claude or an IDE.
 
-`scripts/measure-ticks.sh` counts how many steps of Claude's cached flows a graph confirms, and how many wrong steps it would confirm too: new links must raise the first much more than the second.
+`scripts/measure-ticks.sh` counts steps and links by verdict (`match`, `only`, `missing`), reports how many matching links were guessed, and totals the pairs of parts and uses Claude left out without capping the list. Because readings go stale, manually check that a map change does not lower `all` or raise `control, wrong steps` on the same saved readings.
 
 `indexstore-db` is pinned to the Swift release of the installed Xcode: update it and `swift-syntax` together.
 
