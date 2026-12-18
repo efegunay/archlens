@@ -48,10 +48,11 @@ public struct Comparison: Codable, Sendable, Equatable {
 
     /// How far a step may be from the one before it: people leave out the small calls in between.
     static let reach = 3
-    static let leftOutLimit = 8
+    @usableFromInline static let leftOutLimit = 8
 
     /// `source` reads a file of the project by its path.
-    public init(_ reading: Reading, graph: Graph, source: @escaping (String) -> String?) {
+    /// Pass nil for `leftOutLimit` to include every qualifying pair.
+    public init(_ reading: Reading, graph: Graph, leftOutLimit: Int? = Self.leftOutLimit, source: @escaping (String) -> String?) {
         let code = Code(graph, source: source)
 
         // The longest name wins: a file, then the folder closest to it.
@@ -112,7 +113,7 @@ public struct Comparison: Codable, Sendable, Equatable {
             return LeftOut(from: pair[0], to: pair[1], count: count, uses: String(code.nodes.label(most.key).prefix { $0 != "(" }),
                            place: Place(path: most.value.edge.path ?? code.nodes[most.value.edge.from]!.path, line: most.value.edge.line))
         }.sorted { (-$0.count, $0.from, $0.to) < (-$1.count, $1.from, $1.to) }
-        leftOut = Array(leftOut.prefix(Self.leftOutLimit))
+        if let leftOutLimit { leftOut = Array(leftOut.prefix(leftOutLimit)) }
     }
 }
 

@@ -20,9 +20,17 @@ struct Answer: Decodable { var reading: Reading }
         let modules = Dictionary(graph.nodes.filter { $0.kind == .file }.map { ($0.path, nodes[$0.parent ?? ""]?.name ?? "") }) { first, _ in first }
         var all: [String: (ticked: Int, count: Int)] = [:]
         var wrong = (ticked: 0, count: 0)
+        let list = CommandLine.arguments.contains("--list")
+        // "only" includes wrong claims by Claude, so it isn't the analyzer's miss count.
+        var steps: [Comparison.Verdict: Int] = [:], links: [Comparison.Verdict: Int] = [:]
+        var guesses = 0, pairs = 0, uses = 0
         for file in files.dropFirst() {
             let reading = try decoder.decode(Answer.self, from: Data(contentsOf: URL(filePath: file))).reading
-            let result = Comparison(reading, graph: graph) { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+            let result = Comparison(reading, graph: graph, leftOutLimit: nil) { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+            for check in result.links {
+                links[check.verdict, default: 0] += 1
+                if check.verdict == .match && check.isGuess == true { guesses += 1 }
+            }
             var ticked = 0, count = 0
             for (flow, checks) in zip(reading.flows, result.flows) {
                 var last = ""
@@ -31,13 +39,23 @@ struct Answer: Decodable { var reading: Reading }
                     let kind = index == 0 ? "start" : module != last ? "other program" : step.evidence.path == flow.steps[index - 1].evidence.path ? "same file" : "other file"
                     last = module
                     let isTicked = check.verdict == .match
+                    steps[check.verdict, default: 0] += 1
                     (ticked, count) = (ticked + (isTicked ? 1 : 0), count + 1)
                     all[kind, default: (0, 0)].count += 1
                     if isTicked { all[kind]!.ticked += 1 }
-                    if CommandLine.arguments.contains("--list") {
+                    if list {
                         if index == 0 { print("\n# \(flow.trigger)") }
-                        print("\(isTicked ? "✓" : "✗") [\(kind)] \(step.evidence.path):\(step.evidence.line ?? 0) \(step.evidence.symbol ?? "-") | \(step.text)")
+                        let why = check.why.map { " | \($0)" } ?? ""
+                        print("\(check.verdict.rawValue) [\(kind)] \(step.evidence.path):\(step.evidence.line ?? 0) \(step.evidence.symbol ?? "-") | \(step.text)\(why)")
                     }
+                }
+            }
+            for pair in result.leftOut {
+                pairs += 1
+                uses += pair.count
+                if list {
+                    let location = pair.place.map { " @\($0.path):\($0.line ?? 0)" } ?? ""
+                    print("\(pair.from) -> \(pair.to) (\(pair.count)) \(pair.uses)\(location)")
                 }
             }
             // Every start of a flow, followed by a step of another flow that this one never comes to.
@@ -59,12 +77,15 @@ struct Answer: Decodable { var reading: Reading }
                 wrong.count += 1
                 guard checks.last?.verdict == .match else { continue }
                 wrong.ticked += 1
-                if CommandLine.arguments.contains("--list") { print("wrong ✓ \(flow.steps.dropLast().last.map { "\($0.evidence.path):\($0.evidence.line ?? 0)" } ?? "") -> \(flow.steps.last!.evidence.path):\(flow.steps.last!.evidence.line ?? 0) \(flow.steps.last!.evidence.symbol ?? "-")") }
+                if list { print("wrong ✓ \(flow.steps.dropLast().last.map { "\($0.evidence.path):\($0.evidence.line ?? 0)" } ?? "") -> \(flow.steps.last!.evidence.path):\(flow.steps.last!.evidence.line ?? 0) \(flow.steps.last!.evidence.symbol ?? "-")") }
             }
             print("\(URL(filePath: file).lastPathComponent): \(ticked) of \(count) steps, \(result.matched) of \(reading.links.count) links")
         }
         for (kind, sum) in all.sorted(by: { $0.key < $1.key }) { print("  \(kind): \(sum.ticked) of \(sum.count)") }
-        defer { print("  control, wrong steps: \(wrong.ticked) of \(wrong.count)") }
+        print("  steps: match \(steps[.match, default: 0]), only \(steps[.only, default: 0]), missing \(steps[.missing, default: 0])")
+        print("  links: match \(links[.match, default: 0]) (guess \(guesses)), only \(links[.only, default: 0]), missing \(links[.missing, default: 0])")
+        print("  left out: \(pairs) pairs, \(uses) uses")
         print("  all: \(all.values.reduce(0) { $0 + $1.ticked }) of \(all.values.reduce(0) { $0 + $1.count })")
+        print("  control, wrong steps: \(wrong.ticked) of \(wrong.count)")
     }
 }
