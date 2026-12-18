@@ -202,6 +202,20 @@ private func compare(_ root: URL, _ answer: String) async throws -> Comparison {
 
 // MARK: What is sent
 
+@Test func mapShowsEntriesThenGuessedLinksBeforeOtherFiles() {
+    let files = ["A.swift", "B.swift", "Z.swift"].map { Node(id: $0, kind: .file, name: $0, path: $0) }
+    let entry = Node(id: "main", kind: .function, name: "main", path: "Z.swift", parent: "Z.swift", isEntry: true)
+    let helper = Node(id: "helper", kind: .function, name: "helper", path: "A.swift", parent: "A.swift")
+    var graph = Graph(metadata: .init(root: "/", language: "Swift", analyzer: "test"), nodes: files + [entry, helper], edges: [
+        Edge(from: "Z.swift", to: "main", kind: .contains, confidence: 1),
+        Edge(from: "A.swift", to: "helper", kind: .contains, confidence: 1),
+    ])
+    graph.callbacks = [Edge(from: "main", to: "B.swift", kind: .calls, source: .syntax, confidence: 0.5)]
+    let plan = ReadingPlan(graph) { _ in "code" }
+    #expect(plan.map.hasPrefix("Z.swift"))
+    #expect(plan.map == plan.map(of: ["Z.swift", "B.swift", "A.swift"]))
+}
+
 @Test func sendsTheMapWithoutCode() async throws {
     try await project { root in
         let offer = ReadingOffer(try await scan(root), root: root, old: nil)
