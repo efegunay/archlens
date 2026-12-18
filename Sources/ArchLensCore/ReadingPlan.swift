@@ -41,8 +41,13 @@ public struct ReadingPlan: Sendable {
 
         var children: [String: [Node]] = [:], uses: [String: [Edge]] = [:]
         for node in graph.nodes { if let parent = node.parent { children[parent, default: []].append(node) } }
-        for edge in graph.edges + (graph.callbacks ?? []) where edge.kind != .contains {
-            guard let from = nodes[edge.from], let to = nodes[edge.to], from.path != to.path, files[from.path] != nil, files[to.path] != nil else { continue }
+        var guessed = Set<String>()
+        for edge in graph.edges + (graph.callbacks ?? []) {
+            if edge.source == .syntax {
+                if let from = nodes[edge.from] { guessed.insert(from.path) }
+                if let to = nodes[edge.to] { guessed.insert(to.path) }
+            }
+            guard edge.kind != .contains, let from = nodes[edge.from], let to = nodes[edge.to], from.path != to.path, files[from.path] != nil, files[to.path] != nil else { continue }
             uses[edge.from, default: []].append(edge)
         }
         /// 0: everything. 1: only functions that do or use something outside their file. 2: without their comments. 3: only types, and what each uses.
@@ -74,7 +79,15 @@ public struct ReadingPlan: Sendable {
             for kid in (children[file.id] ?? []).sorted(by: { ($0.lineRange?.start ?? 0, $0.id) < ($1.lineRange?.start ?? 0, $1.id) }) { add(kid, 1) }
             return Secrets.redact(lines.joined(separator: "\n"))
         }
-        let shown = all.filter { files[$0.path] != nil }
+        // Keep starting points and links Claude should check first if the map is cut short.
+        func hasStart(_ node: Node) -> Bool {
+            node.isEntry == true || node.triggers?.isEmpty == false || node.taps?.isEmpty == false
+                || children[node.id]?.contains(where: hasStart) == true
+        }
+        var shown = all.filter { files[$0.path] != nil }
+        let starts = Set(shown.filter(hasStart).map(\.path))
+        func rank(_ path: String) -> Int { starts.contains(path) ? 0 : guessed.contains(path) ? 1 : 2 }
+        shown.sort { (rank($0.path), $0.path) < (rank($1.path), $1.path) }
         for detail in 0...3 {
             blocks = Dictionary(uniqueKeysWithValues: shown.map { ($0.path, block($0, detail)) })
             if blocks.values.reduce(0, { $0 + $1.count }) <= Self.mapLimit { break }
